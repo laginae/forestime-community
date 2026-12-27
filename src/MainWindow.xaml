@@ -1,0 +1,1380 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="森时社区版 · 计时与提醒" Width="1060" Height="830" MinWidth="960" MinHeight="770"
+        WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResize"
+        Background="{DynamicResource FT.Canvas}" FontFamily="Microsoft YaHei UI" FontSize="13" Foreground="{DynamicResource FT.Ink}"
+        UseLayoutRounding="True" SnapsToDevicePixels="True">
+  <shell:WindowChrome.WindowChrome>
+    <shell:WindowChrome CaptionHeight="64" CornerRadius="16" GlassFrameThickness="0" ResizeBorderThickness="6"/>
+  </shell:WindowChrome.WindowChrome>
+  <Window.Resources>
+    <SolidColorBrush x:Key="Forest" Color="#3E6854"/>
+    <SolidColorBrush x:Key="Muted" Color="#829084"/>
+    <ControlTemplate x:Key="ThinScroll" TargetType="ScrollBar">
+      <Grid Background="Transparent">
+        <Track x:Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True">
+          <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Focusable="False" Opacity="0"/></Track.DecreaseRepeatButton>
+          <Track.Thumb><Thumb MinHeight="28"><Thumb.Template><ControlTemplate TargetType="Thumb">
+            <Border x:Name="Bar" Background="{DynamicResource FT.Edge}" Margin="2,2,1,2" CornerRadius="3" Opacity="0.28"/>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bar" Property="Opacity" Value="0.72"/></Trigger>
+              <Trigger Property="IsDragging" Value="True"><Setter TargetName="Bar" Property="Opacity" Value="0.92"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+          <Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Focusable="False" Opacity="0"/></Track.IncreaseRepeatButton>
+        </Track>
+      </Grid>
+    </ControlTemplate>
+    <Style TargetType="ScrollBar">
+      <Style.Triggers><Trigger Property="Orientation" Value="Vertical">
+        <Setter Property="Width" Value="7"/><Setter Property="Template" Value="{StaticResource ThinScroll}"/>
+      </Trigger></Style.Triggers>
+    </Style>
+    <Style TargetType="CheckBox">
+      <Setter Property="Foreground" Value="{DynamicResource FT.Text}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+        <Grid Background="Transparent">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+          <Border x:Name="Box" Width="16" Height="16" BorderThickness="1" CornerRadius="5"
+                  BorderBrush="{DynamicResource FT.Edge}" Background="{DynamicResource FT.Paper}" VerticalAlignment="Center">
+            <Path x:Name="Mark" Data="M1,5 L4,8 L10,1.5" StrokeThickness="1.8" Stroke="{DynamicResource FT.OnPrimary}"
+                  StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed"/>
+          </Border>
+          <ContentPresenter Grid.Column="1" Margin="7,0,0,0" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True"/>
+        </Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsChecked" Value="True">
+            <Setter TargetName="Box" Property="Background" Value="{DynamicResource FT.Primary}"/>
+            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource FT.Primary}"/>
+            <Setter TargetName="Mark" Property="Visibility" Value="Visible"/>
+          </Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource FT.Primary}"/></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Box" Property="BorderThickness" Value="2"/><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource FT.Ink}"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.64"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style TargetType="Expander"><Setter Property="Foreground" Value="{DynamicResource FT.Text}"/></Style>
+    <Style TargetType="ComboBoxItem">
+      <Setter Property="Foreground" Value="{DynamicResource FT.Text}"/>
+      <Setter Property="Padding" Value="8,5"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">
+        <Border x:Name="Item" Background="{DynamicResource FT.Paper}" Padding="{TemplateBinding Padding}" CornerRadius="5">
+          <ContentPresenter/>
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsSelected" Value="True"><Setter TargetName="Item" Property="Background" Value="{DynamicResource FT.Selected}"/></Trigger>
+          <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Item" Property="Background" Value="{DynamicResource FT.Soft}"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style TargetType="PasswordBox">
+      <Setter Property="Background" Value="{DynamicResource FT.Field}"/><Setter Property="BorderBrush" Value="{DynamicResource FT.Edge}"/>
+      <Setter Property="Foreground" Value="{DynamicResource FT.Text}"/>
+    </Style>
+    <Style x:Key="LeafProgress" TargetType="ProgressBar">
+      <Setter Property="Foreground" Value="{DynamicResource FT.Leaf}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ProgressBar">
+        <Grid>
+          <Border x:Name="PART_Track" Background="{DynamicResource FT.Line}" CornerRadius="3"/>
+          <Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="{TemplateBinding Foreground}" CornerRadius="3"/>
+        </Grid>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="DiaryCalendarDayButton" TargetType="CalendarDayButton">
+      <Setter Property="Foreground" Value="{DynamicResource FT.Ink}"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="MinWidth" Value="30"/><Setter Property="MinHeight" Value="28"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CalendarDayButton">
+        <Border x:Name="Bg" CornerRadius="7" Margin="1" Background="Transparent" BorderBrush="Transparent" BorderThickness="1">
+          <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsInactive" Value="True"><Setter Property="Opacity" Value="0.4"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bg" Property="Background" Value="{DynamicResource FT.Soft}"/></Trigger>
+          <Trigger Property="IsToday" Value="True"><Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource FT.Edge}"/><Setter Property="FontWeight" Value="SemiBold"/></Trigger>
+          <Trigger Property="IsSelected" Value="True">
+            <Setter TargetName="Bg" Property="Background" Value="{DynamicResource FT.Primary}"/>
+            <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource FT.Primary}"/>
+            <Setter Property="Foreground" Value="{DynamicResource FT.OnPrimary}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+          </Trigger>
+          <Trigger Property="IsBlackedOut" Value="True"><Setter Property="Opacity" Value="0.25"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="DiaryCalendarButton" TargetType="CalendarButton">
+      <Setter Property="Foreground" Value="{DynamicResource FT.Ink}"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="MinWidth" Value="48"/><Setter Property="MinHeight" Value="34"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CalendarButton">
+        <Border x:Name="Bg" CornerRadius="8" Margin="2" Background="Transparent">
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsInactive" Value="True"><Setter Property="Opacity" Value="0.4"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bg" Property="Background" Value="{DynamicResource FT.Soft}"/></Trigger>
+          <Trigger Property="HasSelectedDays" Value="True"><Setter TargetName="Bg" Property="Background" Value="{DynamicResource FT.Selected}"/><Setter Property="FontWeight" Value="SemiBold"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="DiaryCalendarItem" TargetType="CalendarItem">
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CalendarItem">
+        <ControlTemplate.Resources>
+          <DataTemplate x:Key="{x:Static CalendarItem.DayTitleTemplateResourceKey}">
+            <TextBlock Text="{Binding}" FontSize="11" Foreground="{DynamicResource FT.Muted}" HorizontalAlignment="Center" Margin="0,4,0,6"/>
+          </DataTemplate>
+        </ControlTemplate.Resources>
+        <Border x:Name="PART_Root" Background="{DynamicResource FT.Paper}" BorderBrush="{DynamicResource FT.Line}" BorderThickness="1" CornerRadius="12" Padding="10,8,10,10" Margin="0,3,0,0">
+          <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <Grid Margin="0,0,0,6">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition/><ColumnDefinition Width="28"/></Grid.ColumnDefinitions>
+              <Button x:Name="PART_PreviousButton" Width="26" Height="26" Focusable="False" Cursor="Hand" Background="Transparent" BorderThickness="0">
+                <Button.Template><ControlTemplate TargetType="Button">
+                  <Border x:Name="Btn" CornerRadius="7" Background="Transparent"><Path Data="M4,0 L0,4 L4,8" Stroke="{DynamicResource FT.Text}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                  <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Btn" Property="Background" Value="{DynamicResource FT.Soft}"/></Trigger></ControlTemplate.Triggers>
+                </ControlTemplate></Button.Template>
+              </Button>
+              <Button x:Name="PART_HeaderButton" Grid.Column="1" Focusable="False" Cursor="Hand" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource FT.Ink}">
+                <Button.Template><ControlTemplate TargetType="Button">
+                  <Border x:Name="Btn" CornerRadius="7" Background="Transparent" Padding="6,3"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                  <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Btn" Property="Background" Value="{DynamicResource FT.Soft}"/></Trigger></ControlTemplate.Triggers>
+                </ControlTemplate></Button.Template>
+              </Button>
+              <Button x:Name="PART_NextButton" Grid.Column="2" Width="26" Height="26" Focusable="False" Cursor="Hand" Background="Transparent" BorderThickness="0">
+                <Button.Template><ControlTemplate TargetType="Button">
+                  <Border x:Name="Btn" CornerRadius="7" Background="Transparent"><Path Data="M0,0 L4,4 L0,8" Stroke="{DynamicResource FT.Text}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                  <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Btn" Property="Background" Value="{DynamicResource FT.Soft}"/></Trigger></ControlTemplate.Triggers>
+                </ControlTemplate></Button.Template>
+              </Button>
+            </Grid>
+            <Grid x:Name="PART_MonthView" Grid.Row="1" HorizontalAlignment="Center">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            </Grid>
+            <Grid x:Name="PART_YearView" Grid.Row="1" Visibility="Hidden" HorizontalAlignment="Center">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            </Grid>
+            <Border x:Name="PART_DisabledVisual" Grid.RowSpan="2" Background="{DynamicResource FT.Paper}" Opacity="0.45" CornerRadius="12" Visibility="Collapsed"/>
+          </Grid>
+        </Border>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="DiaryCalendar" TargetType="Calendar">
+      <Setter Property="Foreground" Value="{DynamicResource FT.Ink}"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CalendarItemStyle" Value="{StaticResource DiaryCalendarItem}"/>
+      <Setter Property="CalendarDayButtonStyle" Value="{StaticResource DiaryCalendarDayButton}"/>
+      <Setter Property="CalendarButtonStyle" Value="{StaticResource DiaryCalendarButton}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Calendar">
+        <StackPanel x:Name="PART_Root" HorizontalAlignment="Center"><CalendarItem x:Name="PART_CalendarItem" Style="{TemplateBinding CalendarItemStyle}"/></StackPanel>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="DiaryDatePicker" TargetType="DatePicker">
+      <Setter Property="Foreground" Value="{DynamicResource FT.Ink}"/>
+      <Setter Property="Background" Value="{DynamicResource FT.Field}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource FT.Line}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="MinHeight" Value="31"/>
+      <Setter Property="CalendarStyle" Value="{StaticResource DiaryCalendar}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DatePicker">
+        <Border x:Name="PickerFrame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9">
+          <Grid x:Name="PART_Root" VerticalAlignment="Center">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <DatePickerTextBox x:Name="PART_TextBox" Foreground="{TemplateBinding Foreground}" CaretBrush="{DynamicResource FT.Primary}"
+                               FontSize="{TemplateBinding FontSize}" Background="Transparent" BorderThickness="0" Padding="9,4,3,4" VerticalContentAlignment="Center">
+              <DatePickerTextBox.Template><ControlTemplate TargetType="DatePickerTextBox">
+                <Grid Background="Transparent">
+                  <ScrollViewer x:Name="PART_ContentHost" Margin="0" VerticalAlignment="Center" Focusable="False"/>
+                  <ContentControl x:Name="PART_Watermark" Margin="2,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" Opacity="0.55" Foreground="{DynamicResource FT.Muted}" Visibility="Collapsed"/>
+                </Grid>
+              </ControlTemplate></DatePickerTextBox.Template>
+            </DatePickerTextBox>
+            <Button x:Name="PART_Button" Grid.Column="1" Width="28" Height="27" Margin="0,1,2,1" Focusable="False" Cursor="Hand">
+              <Button.Template><ControlTemplate TargetType="Button">
+                <Border x:Name="IconBg" CornerRadius="6" Background="Transparent">
+                  <Canvas Width="14" Height="14" IsHitTestVisible="False">
+                    <Rectangle Canvas.Left="1" Canvas.Top="2.5" Width="12" Height="10.5" RadiusX="2" RadiusY="2" Stroke="{DynamicResource FT.Muted}" StrokeThickness="1.3"/>
+                    <Path Data="M1,6 H13 M4.5,1 V3.5 M9.5,1 V3.5" Stroke="{DynamicResource FT.Muted}" StrokeThickness="1.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                  </Canvas>
+                </Border>
+                <ControlTemplate.Triggers>
+                  <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="IconBg" Property="Background" Value="{DynamicResource FT.Selected}"/></Trigger>
+                  <Trigger Property="IsPressed" Value="True"><Setter TargetName="IconBg" Property="Opacity" Value="0.72"/></Trigger>
+                </ControlTemplate.Triggers>
+              </ControlTemplate></Button.Template>
+            </Button>
+            <Popup x:Name="PART_Popup" AllowsTransparency="True" Placement="Bottom" PlacementTarget="{Binding ElementName=PART_TextBox}" StaysOpen="False"/>
+          </Grid>
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="PickerFrame" Property="BorderBrush" Value="{DynamicResource FT.Edge}"/></Trigger>
+          <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="PickerFrame" Property="BorderBrush" Value="{DynamicResource FT.Edge}"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.48"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style TargetType="DatePicker" BasedOn="{StaticResource DiaryDatePicker}"/>
+    <Style x:Key="WorkPicker" TargetType="ComboBox">
+      <Setter Property="Foreground" Value="{DynamicResource FT.Text}"/><Setter Property="FontSize" Value="12"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
+        <Grid x:Name="PickerFace">
+          <ToggleButton x:Name="PickerToggle" Focusable="False" ClickMode="Press"
+              IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+            <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+              <Border x:Name="PickerBorder" CornerRadius="8" Background="{DynamicResource FT.Soft}" BorderBrush="{DynamicResource FT.Line}" BorderThickness="1"/>
+              <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="PickerBorder" Property="BorderBrush" Value="{DynamicResource FT.Edge}"/></Trigger>
+                <Trigger Property="IsChecked" Value="True"><Setter TargetName="PickerBorder" Property="BorderBrush" Value="{DynamicResource FT.Edge}"/></Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate></ToggleButton.Template>
+          </ToggleButton>
+          <ContentPresenter IsHitTestVisible="False" Margin="10,1,20,1" VerticalAlignment="Center" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
+          <Path HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,9,0" Data="M0,0 L3,3 L6,0" Stroke="{DynamicResource FT.Muted}" StrokeThickness="1.4" StrokeLineJoin="Round" IsHitTestVisible="False"/>
+          <Border x:Name="PickerFocus" CornerRadius="8" BorderThickness="1" BorderBrush="Transparent" IsHitTestVisible="False"/>
+          <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False">
+            <Border MinWidth="{Binding ActualWidth, ElementName=PickerFace}" Background="{DynamicResource FT.Paper}" BorderBrush="{DynamicResource FT.Line}" BorderThickness="1" CornerRadius="8" Padding="4" Margin="0,2,0,0">
+              <ScrollViewer MaxHeight="225"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer>
+            </Border>
+          </Popup>
+        </Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="PickerFocus" Property="BorderBrush" Value="{DynamicResource FT.Edge}"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="PickerFace" Property="Opacity" Value=".55"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style TargetType="Button" x:Key="SoftButton">
+      <Setter Property="Background" Value="{DynamicResource FT.Soft}"/>
+      <Setter Property="Foreground" Value="{DynamicResource FT.Text}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="14,10"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="surface" Background="{TemplateBinding Background}" CornerRadius="12" Padding="{TemplateBinding Padding}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="surface" Property="Background" Value="{DynamicResource FT.HoverSoft}"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="surface" Property="Opacity" Value="0.78"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="surface" Property="Opacity" Value="0.42"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="surface" Property="BorderBrush" Value="{DynamicResource FT.Edge}"/><Setter TargetName="surface" Property="BorderThickness" Value="2"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="Button" x:Key="HistoryAction">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource FT.Text}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Padding" Value="8,2"/>
+      <Setter Property="MinHeight" Value="24"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="surface" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="surface" Property="Background" Value="{DynamicResource FT.Selected}"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="surface" Property="Opacity" Value="0.76"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="surface" Property="Opacity" Value="0.42"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="surface" Property="BorderBrush" Value="{DynamicResource FT.Edge}"/><Setter TargetName="surface" Property="BorderThickness" Value="1.5"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="Button" x:Key="PrimaryButton">
+      <Setter Property="Background" Value="{DynamicResource FT.Primary}"/>
+      <Setter Property="Foreground" Value="{DynamicResource FT.OnPrimary}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
+      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Padding" Value="22,15"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="surface" Background="{TemplateBinding Background}" CornerRadius="12" Padding="{TemplateBinding Padding}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="surface" Property="Background" Value="{DynamicResource FT.HoverPrimary}"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="surface" Property="Opacity" Value="0.82"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="surface" Property="Opacity" Value="0.42"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="surface" Property="BorderBrush" Value="{DynamicResource FT.Edge}"/><Setter TargetName="surface" Property="BorderThickness" Value="2"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="Button" x:Key="ChromeButton">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource FT.Text}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Width" Value="34"/>
+      <Setter Property="Height" Value="32"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="surface" Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="surface" Property="Background" Value="{DynamicResource FT.Soft}"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="surface" Property="Opacity" Value="0.72"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="surface" Property="BorderBrush" Value="{DynamicResource FT.Edge}"/><Setter TargetName="surface" Property="BorderThickness" Value="1.5"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="Button" x:Key="CloseChromeButton" BasedOn="{StaticResource ChromeButton}">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="surface" Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="surface" Property="Background" Value="{DynamicResource FT.CloseHover}"/>
+                <Setter Property="Foreground" Value="{DynamicResource FT.CloseInk}"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="surface" Property="Opacity" Value="0.78"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="surface" Property="BorderBrush" Value="{DynamicResource FT.Edge}"/><Setter TargetName="surface" Property="BorderThickness" Value="1.5"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="RadioButton" x:Key="ModeTab">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Foreground" Value="{DynamicResource FT.Muted}"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Padding" Value="18,10"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Grid>
+              <Border x:Name="pillBg" Background="Transparent" CornerRadius="10" BorderBrush="Transparent" BorderThickness="1"/>
+              <Border x:Name="surface" Background="Transparent" CornerRadius="10" Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="pillBg" Property="Background" Value="{DynamicResource FT.Paper}"/>
+                <Setter TargetName="pillBg" Property="BorderBrush" Value="{DynamicResource FT.Line}"/>
+                <Setter TargetName="pillBg" Property="Effect">
+                  <Setter.Value><DropShadowEffect BlurRadius="8" ShadowDepth="1" Direction="270" Opacity="0.06" Color="#1F3329"/></Setter.Value>
+                </Setter>
+                <Setter Property="Foreground" Value="{DynamicResource FT.Ink}"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+              </Trigger>
+              <MultiTrigger>
+                <MultiTrigger.Conditions>
+                  <Condition Property="IsMouseOver" Value="True"/>
+                  <Condition Property="IsChecked" Value="False"/>
+                </MultiTrigger.Conditions>
+                <Setter TargetName="pillBg" Property="Background" Value="{DynamicResource FT.HoverSoft}"/>
+                <Setter Property="Foreground" Value="{DynamicResource FT.Text}"/>
+              </MultiTrigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="surface" Property="Opacity" Value="0.4"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="pillBg" Property="BorderBrush" Value="{DynamicResource FT.Edge}"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="TextBox" x:Key="Field">
+      <Setter Property="Background" Value="{DynamicResource FT.Field}"/>
+      <Setter Property="Foreground" Value="{DynamicResource FT.Ink}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource FT.Line}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="12,11"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="TextBox">
+            <Border x:Name="surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10">
+              <ScrollViewer x:Name="PART_ContentHost" Margin="0" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="surface" Property="BorderBrush" Value="{DynamicResource FT.Edge}"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="surface" Property="Opacity" Value="0.45"/></Trigger>
+              <Trigger Property="IsReadOnly" Value="True"><Setter TargetName="surface" Property="Opacity" Value="0.7"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="TextBox" x:Key="TimeField" BasedOn="{StaticResource Field}">
+      <Setter Property="TextAlignment" Value="Center"/>
+      <Setter Property="FontFamily" Value="Segoe UI"/>
+      <Setter Property="FontSize" Value="22"/>
+      <Setter Property="MaxLength" Value="2"/>
+      <Setter Property="Padding" Value="4,8"/>
+      <Setter Property="Height" Value="48"/>
+    </Style>
+    <Style TargetType="CheckBox" x:Key="Toggle">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Foreground" Value="{DynamicResource FT.Muted}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="42"/></Grid.ColumnDefinitions>
+              <ContentPresenter VerticalAlignment="Center"/>
+              <Border x:Name="track" Grid.Column="1" Height="23" CornerRadius="12" Background="{DynamicResource FT.Line}" BorderBrush="{DynamicResource FT.Edge}" BorderThickness="0.6">
+                <Ellipse x:Name="thumb" Width="17" Height="17" Fill="{DynamicResource FT.Paper}" HorizontalAlignment="Left" Margin="2.5,0,0,0">
+                  <Ellipse.RenderTransform><TranslateTransform x:Name="thumbShift" X="0"/></Ellipse.RenderTransform>
+                </Ellipse>
+              </Border>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="track" Property="Background" Value="{DynamicResource FT.Primary}"/>
+                <Setter TargetName="track" Property="BorderBrush" Value="{DynamicResource FT.Primary}"/>
+                <Setter TargetName="thumb" Property="Fill" Value="{DynamicResource FT.OnPrimary}"/>
+                <Setter TargetName="thumb" Property="Margin" Value="21.5,0,0,0"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="track" Property="BorderBrush" Value="{DynamicResource FT.Primary}"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="track" Property="BorderBrush" Value="{DynamicResource FT.Edge}"/><Setter TargetName="track" Property="BorderThickness" Value="1.5"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="ListBoxItem" x:Key="ChecklistRow">
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter/></ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style TargetType="ListBox" x:Key="RoundedPlanList">
+      <Setter Property="Background" Value="{DynamicResource FT.Field}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource FT.Line}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBox">
+        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="{TemplateBinding Padding}">
+          <ScrollViewer Focusable="False" HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}" VerticalScrollBarVisibility="Auto">
+            <ItemsPresenter/>
+          </ScrollViewer>
+        </Border>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <DataTemplate x:Key="PlanReviewTemplate">
+      <StackPanel>
+        <Grid Margin="0,2,0,6">
+          <TextBlock Text="{Binding PlanLabel}" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource FT.Text}"/>
+          <TextBlock Text="{Binding ProgressLabel}" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource FT.Muted}"/>
+        </Grid>
+        <ListBox x:Name="PlanChecks" Style="{StaticResource RoundedPlanList}" ItemsSource="{Binding ReviewItems}" MaxHeight="156"
+                 Padding="5,3" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingStackPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel"
+                 VirtualizingStackPanel.VirtualizationMode="Recycling" AutomationProperties.Name="逐项核对计划" ItemContainerStyle="{StaticResource ChecklistRow}">
+          <ListBox.ItemTemplate><DataTemplate>
+            <CheckBox IsEnabled="{Binding Included}" IsChecked="{Binding Done, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Padding="4,0" Margin="4,4"
+                      VerticalContentAlignment="Center" AutomationProperties.Name="{Binding Text}">
+              <TextBlock Text="{Binding Display}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource FT.Text}"/>
+            </CheckBox>
+          </DataTemplate></ListBox.ItemTemplate>
+        </ListBox>
+        <Expander x:Name="EarlierPlanChecks" Header="{Binding EarlierCheckedLabel}" Margin="2,7,0,0" FontSize="12" Foreground="{DynamicResource FT.Text}">
+          <ListBox x:Name="EarlierPlanList" Style="{StaticResource RoundedPlanList}" ItemsSource="{Binding EarlierCheckedItems}" ItemContainerStyle="{StaticResource ChecklistRow}"
+                   MaxHeight="106" Margin="0,5,0,0" Padding="5,3"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="前轮已勾选的事项">
+            <ListBox.ItemTemplate><DataTemplate>
+              <TextBlock Text="{Binding Display}" TextWrapping="Wrap" Margin="5,4" FontSize="12" Foreground="{DynamicResource FT.Text}"/>
+            </DataTemplate></ListBox.ItemTemplate>
+          </ListBox>
+        </Expander>
+        <CheckBox x:Name="ReviewConfirmed" Content="已核对本次计划" IsChecked="{Binding Reviewed, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                  Margin="2,9,0,1" Foreground="{DynamicResource FT.Text}" FontSize="12" VerticalContentAlignment="Center"
+                  ToolTip="核对后勾选；本次完成 0 项也可以确认。"/>
+      </StackPanel>
+      <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding ReviewItems.Count}" Value="0"><Setter TargetName="PlanChecks" Property="Visibility" Value="Collapsed"/></DataTrigger>
+        <DataTrigger Binding="{Binding EarlierCheckedItems.Count}" Value="0"><Setter TargetName="EarlierPlanChecks" Property="Visibility" Value="Collapsed"/></DataTrigger>
+        <DataTrigger Binding="{Binding CanReview}" Value="False"><Setter TargetName="ReviewConfirmed" Property="Visibility" Value="Collapsed"/></DataTrigger>
+      </DataTemplate.Triggers>
+    </DataTemplate>
+  </Window.Resources>
+  <Border BorderThickness="1" BorderBrush="{DynamicResource FT.Line}" CornerRadius="16" Background="{DynamicResource FT.Canvas}">
+    <Grid Margin="30,0,30,0">
+      <Grid.RowDefinitions><RowDefinition Height="86"/><RowDefinition Height="*"/><RowDefinition Height="48"/></Grid.RowDefinitions>
+      <Grid>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Border Background="{DynamicResource FT.Primary}" CornerRadius="14" Width="44" Height="44" Margin="0,0,12,0">
+            <Viewbox Margin="9"><Canvas Width="32" Height="32">
+              <Path Data="M 6,24 C 1,10 15,4 28,4 C 29,19 17,30 6,24 Z" Fill="{DynamicResource FT.OnPrimary}"/>
+              <Path Data="M 5,28 C 10,19 17,13 24,9" Stroke="{DynamicResource FT.Primary}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+            </Canvas></Viewbox>
+          </Border>
+          <StackPanel VerticalAlignment="Center"><TextBlock Text="森时" FontSize="24" FontWeight="SemiBold"/><TextBlock Text="COMMUNITY" FontSize="9" Foreground="{DynamicResource FT.Muted}" Margin="1,2,0,0"/></StackPanel>
+          <Border Width="1" Height="28" Background="{DynamicResource FT.Line}" Margin="22,0,20,0"/>
+          <Border Background="{DynamicResource FT.Soft}" CornerRadius="13" Padding="3" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+            <StackPanel Orientation="Horizontal">
+              <RadioButton x:Name="TimerNav" Content="计时" GroupName="MainPage" IsChecked="True" Style="{StaticResource ModeTab}" Padding="15,8"/>
+              <RadioButton x:Name="ForestNav" Content="工作森林" GroupName="MainPage" Style="{StaticResource ModeTab}" Padding="15,8"/>
+              <RadioButton x:Name="CalendarNav" Content="月历" GroupName="MainPage" Style="{StaticResource ModeTab}" Padding="15,8"/>
+              <RadioButton x:Name="NotesNav" Content="工作记录" GroupName="MainPage" Style="{StaticResource ModeTab}" Padding="15,8"/>
+              <RadioButton x:Name="DiaryNav" Content="三行日志" GroupName="MainPage" Style="{StaticResource ModeTab}" Padding="15,8"/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <Button x:Name="MiniButton" Content="迷你窗" ToolTip="显示 / 隐藏迷你悬浮窗" Style="{StaticResource ChromeButton}" Width="54" FontSize="12" Margin="0,0,3,0"/>
+          <Button x:Name="Appearance" Content="外观" Style="{StaticResource ChromeButton}" Width="44" FontSize="12" Margin="0,0,2,0" ToolTip="界面配色、跟随系统夜间模式、动效与迷你窗布局"/>
+          <Button x:Name="MiniAppearanceButton" ToolTip="迷你窗外观与显示文字" Style="{StaticResource ChromeButton}" Width="30" Margin="0,0,3,0" AutomationProperties.Name="迷你窗外观"><Canvas Width="16" Height="16" IsHitTestVisible="False"><Path Data="M2 3.5 H5.5 M9 3.5 H14 M2 8 H9.5 M13 8 H14 M2 12.5 H3.5 M7 12.5 H14 M5.5 3.5 A1.75 1.75 0 1 0 9 3.5 A1.75 1.75 0 1 0 5.5 3.5 M9.5 8 A1.75 1.75 0 1 0 13 8 A1.75 1.75 0 1 0 9.5 8 M3.5 12.5 A1.75 1.75 0 1 0 7 12.5 A1.75 1.75 0 1 0 3.5 12.5" Stroke="{DynamicResource FT.Text}" StrokeThickness="1.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Button>
+          <Button x:Name="PinButton" Content="置顶" ToolTip="切换始终置顶" Style="{StaticResource ChromeButton}" Width="48" FontSize="12" Margin="0,0,2,0"/>
+          <Border Width="1" Height="16" Background="{DynamicResource FT.Line}" Margin="6,0,6,0" VerticalAlignment="Center"/>
+          <Button x:Name="TrayButton" AutomationProperties.Name="收起到托盘" ToolTip="收起到托盘，继续计时" Style="{StaticResource ChromeButton}"><Canvas Width="16" Height="16" IsHitTestVisible="False"><Path Data="M8 2 V10 M4.5 6.5 L8 10 L11.5 6.5 M2 11 V13.5 H14 V11" Stroke="{DynamicResource FT.Text}" StrokeThickness="1.35" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Button>
+          <Button x:Name="MinButton" AutomationProperties.Name="最小化" ToolTip="最小化" Style="{StaticResource ChromeButton}"><Canvas Width="16" Height="16" IsHitTestVisible="False"><Path Data="M3 8 H13" Stroke="{DynamicResource FT.Text}" StrokeThickness="1.35" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Button>
+          <Button x:Name="CloseButton" AutomationProperties.Name="关闭" ToolTip="关闭（正在计时则收起到托盘）" Style="{StaticResource CloseChromeButton}"><Canvas Width="16" Height="16" IsHitTestVisible="False"><Path Data="M4 4 L12 12 M12 4 L4 12" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.35" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Button>
+        </StackPanel>
+      </Grid>
+      <Grid x:Name="TimerPage" Grid.Row="1">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="1.28*"/><ColumnDefinition Width="24"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
+        <Grid>
+          <Border Background="{DynamicResource FT.Paper}" CornerRadius="24" BorderBrush="{DynamicResource FT.Line}" BorderThickness="1" IsHitTestVisible="False">
+            <Border.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="2" Direction="270" Opacity="{DynamicResource FT.ShadowOpacity}" Color="{DynamicResource FT.ShadowColorColor}"/></Border.Effect>
+          </Border>
+          <Border Background="Transparent" CornerRadius="24">
+          <Grid Margin="24,22,24,20">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <Border Background="{DynamicResource FT.Field}" CornerRadius="14" Padding="4" HorizontalAlignment="Center">
+              <StackPanel Orientation="Horizontal">
+                <RadioButton x:Name="CountdownTab" GroupName="Mode" Content="倒计时" IsChecked="True" Style="{StaticResource ModeTab}"/>
+                <RadioButton x:Name="AlarmTab" GroupName="Mode" Content="定点提醒" Style="{StaticResource ModeTab}"/>
+                <RadioButton x:Name="StopwatchTab" GroupName="Mode" Content="秒表" Style="{StaticResource ModeTab}"/>
+              </StackPanel>
+            </Border>
+            <Viewbox Grid.Row="1" Stretch="Uniform" MaxWidth="360" MaxHeight="360" Margin="0,12,0,0">
+              <Grid Width="360" Height="360">
+                <Ellipse Width="280" Height="280"><Ellipse.Fill><LinearGradientBrush StartPoint=".15,0" EndPoint=".85,1">
+                  <GradientStop Color="{DynamicResource FT.ClockTopColor}"/><GradientStop Color="{DynamicResource FT.ClockBottomColor}" Offset="1"/>
+                </LinearGradientBrush></Ellipse.Fill></Ellipse>
+                <Canvas x:Name="TicksCanvas" Width="360" Height="360"/>
+                <Ellipse Width="294" Height="294" Stroke="{DynamicResource FT.Track}" StrokeThickness="9"/>
+                <Path x:Name="ProgressArc" Stroke="{DynamicResource FT.Arc}" StrokeThickness="9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Fill="Transparent"/>
+                <Canvas Width="360" Height="360" IsHitTestVisible="False">
+                  <Ellipse x:Name="ProgressHead" Width="13" Height="13" Fill="{DynamicResource FT.Paper}" Stroke="{DynamicResource FT.Arc}" StrokeThickness="3" Visibility="Collapsed"/>
+                </Canvas>
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                  <Border x:Name="StatusBadge" Background="{DynamicResource FT.Soft}" CornerRadius="10" Padding="12,5" HorizontalAlignment="Center" Margin="0,0,0,12">
+                    <TextBlock x:Name="StatusLabel" Text="准备好了" Foreground="{DynamicResource FT.Muted}" FontSize="12"/>
+                  </Border>
+                  <TextBlock x:Name="TimeDisplay" Text="25:00" FontFamily="Segoe UI Variable Display, Segoe UI" FontWeight="Light" FontSize="67" Foreground="{DynamicResource FT.Ink}" TextAlignment="Center" Typography.NumeralAlignment="Tabular" TextOptions.TextFormattingMode="Ideal" AutomationProperties.Name="剩余时间"/>
+                  <TextBlock x:Name="TimeCaption" Text="一小段时间，一点点专注" Foreground="{DynamicResource FT.Muted}" FontSize="12" TextAlignment="Center" MaxWidth="220" TextTrimming="CharacterEllipsis" Margin="0,10,0,0"/>
+                  <StackPanel x:Name="CycleDotsPanel" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,11,0,0" Visibility="Collapsed"/>
+                </StackPanel>
+              </Grid>
+            </Viewbox>
+            <StackPanel Grid.Row="2" Margin="4,3,4,22">
+              <TextBlock x:Name="ReminderEyebrow" Text="到 时 提 醒" Foreground="{DynamicResource FT.Muted}" FontSize="12" TextAlignment="Center" Margin="0,0,0,7"/>
+              <TextBlock x:Name="ActiveTaskLabel" Text="给下一刻，留一句提醒" FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource FT.Ink}" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="430"/>
+              <Border x:Name="ActiveProjectBadge" Visibility="Collapsed" HorizontalAlignment="Center" Margin="0,5,0,0"
+                      Background="{DynamicResource FT.Soft}" BorderBrush="{DynamicResource FT.Line}" BorderThickness="1"
+                      CornerRadius="9" Padding="8,2" MaxWidth="290">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <TextBlock x:Name="ActiveProjectSymbol" FontSize="11" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                  <TextBlock x:Name="ActiveProjectName" FontSize="11.5" Foreground="{DynamicResource FT.Muted}"
+                             TextTrimming="CharacterEllipsis" MaxWidth="236" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Border>
+              <TextBlock x:Name="FocusPlanLine" Visibility="Collapsed" FontSize="12" Foreground="{DynamicResource FT.Muted}" Margin="4,6,4,0" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="420"/>
+              <Grid x:Name="TaskNamePanel" MaxWidth="410" Margin="0,9,0,0" Visibility="Collapsed">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <TextBlock Text="任务名（选填）" VerticalAlignment="Center" Foreground="{DynamicResource FT.Text}" FontSize="12" Margin="0,0,9,0"/>
+                <TextBox Grid.Column="1" x:Name="TaskNameBox" Style="{StaticResource Field}" Height="31" Padding="8,3" FontSize="13" AutomationProperties.Name="本次任务名"
+                         ToolTip="可手动命名。工作记录会依次采用任务名、计划第一项、结束补充首行。"/>
+              </Grid>
+              <StackPanel x:Name="TimerPlanPanel" Visibility="Collapsed" MaxWidth="410" Margin="0,6,0,0">
+                <Grid Margin="1,0,0,3">
+                  <TextBlock Text="开始前计划 · 每行一项" Foreground="{DynamicResource FT.Text}" FontSize="12" VerticalAlignment="Center"/>
+                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="BudgetBeforeWork" Content="预计用时" Style="{StaticResource HistoryAction}" ToolTip="选填整项任务需要的分钟或番茄数"/>
+                    <Button x:Name="ExpandPlan" Content="展开写" Style="{StaticResource HistoryAction}" AutomationProperties.Name="展开或收起计划输入区"/>
+                  </StackPanel>
+                </Grid>
+                <TextBox x:Name="TimerPlanBox" Style="{StaticResource Field}" Height="93" Padding="9,5" FontSize="13"
+                         TextWrapping="Wrap" AcceptsReturn="True" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="本次任务的工作计划"/>
+              </StackPanel>
+              <Button x:Name="OpenTaskNote" Content="查看本次工作记录" Style="{StaticResource HistoryAction}" Visibility="Collapsed" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+            </StackPanel>
+            <StackPanel Grid.Row="3">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <Button x:Name="ResetButton"  Width="48" Height="50" FontSize="24" Padding="0" Margin="0,0,10,0" Style="{StaticResource SoftButton}" ToolTip="重置当前计时（Ctrl+R）" AutomationProperties.Name="重置"><Canvas Width="21" Height="21" IsHitTestVisible="False"><Path Data="M3 2 V7 H8 M3 7 C5 -1 16 1 16 9 A7 7 0 1 1 2 10" Stroke="{DynamicResource FT.Text}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Button>
+                <Button x:Name="StartButton" Content="开始计时" Width="184" Height="50" Padding="8,0" Style="{StaticResource PrimaryButton}" ToolTip="开始或暂停（空格）">
+                  <Button.ContentTemplate><DataTemplate>
+                    <StackPanel Orientation="Horizontal">
+                      <Canvas x:Name="Glyph" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center">
+                        <Path x:Name="ActionIcon" Stroke="{DynamicResource FT.OnPrimary}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round" Data="M4 2.5 L13 8 L4 13.5 Z"/>
+                      </Canvas>
+                      <TextBlock Text="{Binding}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <DataTemplate.Triggers>
+                      <DataTrigger Binding="{Binding}" Value="暂停"><Setter TargetName="ActionIcon" Property="Data" Value="M5 3 V13 M11 3 V13"/></DataTrigger>
+                      <DataTrigger Binding="{Binding}" Value="取消提醒"><Setter TargetName="ActionIcon" Property="Data" Value="M3 3 L13 13 M3 13 L13 3"/></DataTrigger>
+                      <DataTrigger Binding="{Binding}" Value="再来一次"><Setter TargetName="ActionIcon" Property="Data" Value="M2 2 V7 H7 M2 7 A6 6 0 1 1 3 11"/></DataTrigger>
+                      <DataTrigger Binding="{Binding}" Value="Pause"><Setter TargetName="ActionIcon" Property="Data" Value="M5 3 V13 M11 3 V13"/></DataTrigger>
+                      <DataTrigger Binding="{Binding}" Value="Cancel"><Setter TargetName="ActionIcon" Property="Data" Value="M3 3 L13 13 M3 13 L13 3"/></DataTrigger>
+                      <DataTrigger Binding="{Binding}" Value="Repeat"><Setter TargetName="ActionIcon" Property="Data" Value="M2 2 V7 H7 M2 7 A6 6 0 1 1 3 11"/></DataTrigger>
+                      <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" Value="plain"><Setter TargetName="Glyph" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                    </DataTemplate.Triggers>
+                  </DataTemplate></Button.ContentTemplate>
+                </Button>
+                <Button x:Name="AddButton" Content="+5 分" Width="65" Height="50" Padding="0" Margin="10,0,0,0" Style="{StaticResource SoftButton}" ToolTip="增加 5 分钟"/>
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <Button x:Name="BreakButton" Content="立即休息" Style="{StaticResource SoftButton}" MinHeight="34" MaxWidth="200" Padding="12,6" Margin="0,9,0,0" Visibility="Collapsed" ToolTip="暂停工作，立即休息 5 分钟"/>
+                <Button x:Name="StartPreparedWork" Style="{StaticResource PrimaryButton}" MinWidth="158" MinHeight="42" MaxWidth="202" Margin="7,9,0,0" Padding="12,6" Visibility="Collapsed" AutomationProperties.Name="开始下一项工作"/>
+                <Button x:Name="FinishCountdown" Content="提前完成" Style="{StaticResource SoftButton}" Height="34" Padding="14,5" Margin="8,9,0,0" Visibility="Collapsed" ToolTip="按实际用时收工，可选择工作结果"/>
+                <Button x:Name="FinishStopwatchNote" Content="结束并记录" Style="{StaticResource SoftButton}" Height="33" Padding="14,5" Margin="8,10,0,0" Visibility="Collapsed" ToolTip="结束本次秒表任务，保存工作记录"/>
+              </StackPanel>
+              <WrapPanel HorizontalAlignment="Center">
+                <Button x:Name="ShowBreakOverlayButton" Content="显示中央休息框" Style="{StaticResource HistoryAction}" HorizontalAlignment="Center" Padding="12,3" Margin="2,5,2,0" Visibility="Collapsed" ToolTip="将休息倒计时弹出到桌面中央"/>
+                <Button x:Name="BreakWalk" Content="林间漫步" Style="{StaticResource HistoryAction}" Padding="12,3" Margin="2,5,2,0" Visibility="Collapsed" ToolTip="进入三维林地，休息倒计时继续"/>
+                <Button x:Name="BreakCoach" Content="林间小憩" Style="{StaticResource HistoryAction}" Padding="12,3" Margin="2,5,2,0" Visibility="Collapsed" ToolTip="查看休息提示或大字倒计时，跟练示范仍待复核"/>
+              </WrapPanel>
+              <Button x:Name="BreakIdeas" Content="待处理想法" Style="{StaticResource HistoryAction}" HorizontalAlignment="Center" Padding="12,3" Margin="0,5,0,0" Visibility="Collapsed"/>
+              <TextBlock x:Name="FeedbackLabel" Text="按照自己的节奏来。" Foreground="{DynamicResource FT.Muted}" FontSize="12" TextAlignment="Center" Margin="0,15,0,0" TextWrapping="Wrap" MinHeight="18"/>
+            </StackPanel>
+          </Grid>
+          </Border>
+        </Grid>
+        <Grid x:Name="TimerSidebar" Grid.Column="2">
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="16"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+          <Grid>
+            <Border Background="{DynamicResource FT.Panel}" CornerRadius="24" BorderBrush="{DynamicResource FT.Line}" BorderThickness="1" IsHitTestVisible="False">
+              <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="2" Direction="270" Opacity="{DynamicResource FT.ShadowOpacity}" Color="{DynamicResource FT.ShadowColorColor}"/></Border.Effect>
+            </Border>
+            <Border x:Name="TimerSettings" Background="Transparent" CornerRadius="24" Padding="22,18" MaxHeight="570">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+              <Grid>
+                <TextBlock x:Name="ConfigTitle" Text="安排这一刻" VerticalAlignment="Center" FontSize="19" FontWeight="SemiBold"/>
+                <StackPanel x:Name="CategoryPickerPanel" HorizontalAlignment="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                  <TextBlock Text="工作类型" Foreground="{DynamicResource FT.Muted}" VerticalAlignment="Center" FontSize="12" Margin="0,0,7,0"/>
+                  <ComboBox x:Name="CategoryPicker" Width="93" Height="29" Style="{StaticResource WorkPicker}" VerticalContentAlignment="Center"
+                            AutomationProperties.Name="工作类型" ToolTip="工作时长和种下的树按所选类型记录"/>
+                </StackPanel>
+              </Grid>
+              <Grid x:Name="ProjectSelectorRow" Margin="0,6,0,0" Visibility="Collapsed">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBlock Text="所属项目" Foreground="{DynamicResource FT.Muted}" VerticalAlignment="Center" FontSize="12" Margin="0,0,7,0"/>
+                <Button x:Name="ProjectPickerButton" Grid.Column="1" Height="29" Cursor="Hand"
+                        AutomationProperties.Name="选择所属项目"
+                        ToolTip="可选：将本轮工作归入项目，或设置近期默认">
+                  <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                      <Border x:Name="surface" Background="{DynamicResource FT.Soft}" BorderBrush="{DynamicResource FT.Line}"
+                              BorderThickness="1" CornerRadius="8" Padding="9,1,8,1">
+                        <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+                      </Border>
+                      <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="surface" Property="BorderBrush" Value="{DynamicResource FT.Edge}"/></Trigger>
+                        <Trigger Property="IsPressed" Value="True"><Setter TargetName="surface" Property="Opacity" Value="0.78"/></Trigger>
+                        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="surface" Property="Opacity" Value="0.48"/></Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="surface" Property="BorderBrush" Value="{DynamicResource FT.Edge}"/><Setter TargetName="surface" Property="BorderThickness" Value="1.5"/></Trigger>
+                      </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                  </Button.Template>
+                  <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <TextBlock x:Name="ProjectPickerSymbol" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,5,0" Visibility="Collapsed"/>
+                    <TextBlock x:Name="ProjectPickerLabel" Grid.Column="1" Text="未归类" FontSize="12" Foreground="{DynamicResource FT.Text}"
+                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                    <Path Grid.Column="2" VerticalAlignment="Center" Margin="6,0,1,0" Data="M0,0 L3,3 L6,0"
+                          Stroke="{DynamicResource FT.Muted}" StrokeThickness="1.4" StrokeLineJoin="Round" IsHitTestVisible="False"/>
+                  </Grid>
+                </Button>
+                <Button x:Name="ClearDefaultProjectButton" Grid.Column="2" Content="取消默认" Style="{StaticResource HistoryAction}"
+                        FontSize="11.5" Padding="6,2" Margin="5,0,0,0" Visibility="Collapsed"
+                        ToolTip="取消当前近期默认项目，后续新任务默认未归类"/>
+              </Grid>
+              <Border x:Name="ArchivedDraftProjectBanner" Visibility="Collapsed" Background="{DynamicResource FT.WarnSurface}"
+                      BorderBrush="{DynamicResource FT.Line}" BorderThickness="1" CornerRadius="10" Padding="9,6" Margin="0,6,0,0">
+                <StackPanel>
+                  <TextBlock x:Name="ArchivedDraftProjectText" FontSize="11.5" Foreground="{DynamicResource FT.Alert}" TextWrapping="Wrap"/>
+                  <WrapPanel Margin="0,5,0,0">
+                    <Button x:Name="RestoreArchivedDraftProject" Content="恢复该项目" Style="{StaticResource HistoryAction}" FontSize="11.5" Padding="7,2"/>
+                    <Button x:Name="ChangeArchivedDraftProject" Content="换一个项目" Style="{StaticResource HistoryAction}" FontSize="11.5" Padding="7,2" Margin="4,0,0,0"/>
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+              <Border x:Name="ProjectPickerDrawer" Visibility="Collapsed" Background="{DynamicResource FT.Field}"
+                      BorderBrush="{DynamicResource FT.Line}" BorderThickness="1" CornerRadius="12" Padding="10,8" Margin="0,6,0,4">
+                <StackPanel>
+                  <DockPanel Margin="0,0,0,6">
+                    <Button x:Name="CloseProjectDrawer" DockPanel.Dock="Right" Content="收起" Style="{StaticResource HistoryAction}" FontSize="11" Padding="6,1"/>
+                    <TextBlock x:Name="ProjectDefaultSummary" FontSize="11.5" Foreground="{DynamicResource FT.Muted}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                  </DockPanel>
+                  <TextBlock x:Name="ProjectRunningHint" Visibility="Collapsed" Text="修改将更正本轮项目归属（不切分已计工时）。"
+                             FontSize="11" Foreground="{DynamicResource FT.Muted}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                  <WrapPanel Margin="0,0,0,6">
+                    <Button x:Name="ProjectChoiceAuto" Content="跟随近期默认" Style="{StaticResource HistoryAction}" FontSize="11.5" Padding="7,3" Margin="0,0,4,3" Visibility="Collapsed"/>
+                    <Button x:Name="ProjectChoiceNone" Content="仅本轮不归项目" Style="{StaticResource HistoryAction}" FontSize="11.5" Padding="7,3" Margin="0,0,4,3"/>
+                    <Button x:Name="ProjectNewButton" Content="+ 新建项目…" Style="{StaticResource SoftButton}" FontSize="11.5" Padding="8,4" Margin="0,0,4,3"/>
+                    <Button x:Name="ProjectManageButton" Content="管理 / 默认期限…" Style="{StaticResource HistoryAction}" FontSize="11.5" Padding="7,3" Margin="0,0,4,3"/>
+                    <Button x:Name="ProjectHideEntryButton" Content="隐藏项目入口" Style="{StaticResource HistoryAction}" FontSize="11" Padding="6,3" Margin="0,0,0,3"
+                            ToolTip="隐藏计时页与列表中的项目入口，可在「工作记录 → 记录设置」随时恢复"/>
+                  </WrapPanel>
+                  <StackPanel x:Name="ProjectChoiceList"/>
+                </StackPanel>
+              </Border>
+              <TextBlock x:Name="ConfigSubtitle" Text="留一段时间，做一件小事。" Foreground="{DynamicResource FT.Muted}" FontSize="12" Margin="0,6,0,22"/>
+              <Border x:Name="RecentRoundBox" Visibility="Collapsed" Background="{DynamicResource FT.Soft}" Padding="12" CornerRadius="12" Margin="0,0,0,12">
+                <StackPanel>
+                  <DockPanel>
+                    <Button x:Name="ReviewLastRound" DockPanel.Dock="Right" Content="核对补记" Style="{StaticResource HistoryAction}"/>
+                    <TextBlock x:Name="LastRoundTitle" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                  </DockPanel>
+                  <TextBlock x:Name="LastRoundSummary" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{DynamicResource FT.Text}"/>
+                  <TextBlock x:Name="LastRoundSnippet" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource FT.Muted}" Margin="0,4,0,0"/>
+                </StackPanel>
+              </Border>
+              <StackPanel x:Name="LiveWorkspace" Visibility="Collapsed" Margin="0,0,0,10">
+                <StackPanel x:Name="LivePlan">
+                  <DockPanel>
+                    <Button x:Name="LiveEditPlan" DockPanel.Dock="Right" Content="调整计划…" Style="{StaticResource HistoryAction}"/>
+                    <TextBlock Text="本轮计划" VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="LivePlanCount" VerticalAlignment="Center" Margin="10,0,0,0" FontSize="12" Foreground="{DynamicResource FT.Text}"/>
+                  </DockPanel>
+                  <ProgressBar x:Name="LivePlanProgress" Margin="0,8,0,7" Height="5" Style="{StaticResource LeafProgress}" AutomationProperties.Name="本轮完成进度"/>
+                  <TextBlock x:Name="LiveEmpty" Text="可以在下方补充本轮事项。" Foreground="{DynamicResource FT.Muted}" Margin="0,5,0,6" FontSize="12"/>
+                  <ListBox x:Name="LivePlanRows" MaxHeight="143" Padding="0,2" Background="Transparent" BorderThickness="0"
+                           ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemContainerStyle="{StaticResource ChecklistRow}"
+                           AutomationProperties.Name="工作中的计划事项" VirtualizingPanel.ScrollUnit="Pixel">
+                    <ListBox.ItemTemplate><DataTemplate>
+                      <CheckBox IsEnabled="{Binding Included}" IsChecked="{Binding Done,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
+                                Padding="6,0" Margin="2,6" VerticalContentAlignment="Center" AutomationProperties.Name="{Binding Text}">
+                        <TextBlock Text="{Binding Display}" TextWrapping="Wrap" FontSize="14">
+                          <TextBlock.Style><Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="{DynamicResource FT.Ink}"/>
+                            <Style.Triggers><DataTrigger Binding="{Binding Done}" Value="True">
+                              <Setter Property="Foreground" Value="{DynamicResource FT.Muted}"/><Setter Property="TextDecorations" Value="Strikethrough"/>
+                            </DataTrigger></Style.Triggers>
+                          </Style></TextBlock.Style>
+                        </TextBlock>
+                      </CheckBox>
+                    </DataTemplate></ListBox.ItemTemplate>
+                  </ListBox>
+                </StackPanel>
+                <DockPanel Margin="0,12,0,6">
+                  <Button x:Name="LiveOpenSticky" Content="浮动便签" DockPanel.Dock="Right" Style="{StaticResource HistoryAction}"/>
+                  <TextBlock Text="随手记" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </DockPanel>
+                <Grid>
+                  <TextBox x:Name="LiveDraft" Padding="10,7" Height="72" Style="{StaticResource Field}" VerticalContentAlignment="Top"
+                           AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="专注中的随手记"/>
+                  <TextBlock x:Name="LiveHint" IsHitTestVisible="False" Margin="12,9,10,0" FontSize="12" Foreground="{DynamicResource FT.Muted}" TextWrapping="Wrap"
+                             Text="记下想法，休息时再处理"/>
+                </Grid>
+                <Grid Margin="0,7,0,0">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock x:Name="LiveDraftState" TextWrapping="Wrap" Foreground="{DynamicResource FT.Text}" VerticalAlignment="Center" FontSize="12" Margin="0,0,6,0"/>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <Button x:Name="LiveAddPlan" Style="{StaticResource SoftButton}" Content="加入本轮计划" FontSize="12" Padding="10,7"
+                            ToolTip="将草稿按每行一项补入本轮，不写入随手记"/>
+                    <Button x:Name="LiveSaveIdea" Style="{StaticResource PrimaryButton}" Content="记下" FontSize="12" Margin="7,0,0,0"
+                            Padding="16,7" ToolTip="存入待处理想法（Ctrl+Enter）"/>
+                  </StackPanel>
+                </Grid>
+              </StackPanel>
+              <Grid x:Name="InheritWorkPanel" Visibility="Collapsed" Margin="0,0,0,10">
+                <CheckBox x:Name="AutoInheritWork" Content="默认继承上项" Width="145" HorizontalAlignment="Left" Style="{StaticResource Toggle}" FontSize="12"
+                          ToolTip="下一项还没有填写时，自动带入上一项任务的名称、类型、开始计划和计划时长。"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                  <Button x:Name="InheritLastWork" Content="继承上项" Style="{StaticResource HistoryAction}" Padding="6,3" ToolTip="带入上一项任务；已填写的预设会先请你确认替换。"/>
+                  <Button x:Name="ClearStartWork" Content="清除" Style="{StaticResource HistoryAction}" Padding="6,3" Visibility="Collapsed" ToolTip="清除当前下一项预设"/>
+                </StackPanel>
+              </Grid>
+              <DockPanel x:Name="InheritedHint" Visibility="Collapsed" Margin="0,2,0,9">
+                <Button x:Name="ClearInheritedPlan" DockPanel.Dock="Right" Style="{StaticResource HistoryAction}" Content="仅清空计划" Padding="8,3" ToolTip="保留新任务名、类型和时长"/>
+                <TextBlock x:Name="InheritedFrom" Foreground="{DynamicResource FT.Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="12"/>
+              </DockPanel>
+              <StackPanel x:Name="NextWorkPanel" Visibility="Collapsed">
+                <Grid><TextBlock Text="下一项任务名" Foreground="{DynamicResource FT.Text}" VerticalAlignment="Center"/>
+                  <Button x:Name="ClearNextWork" Content="清除预设" Style="{StaticResource HistoryAction}" HorizontalAlignment="Right"/>
+                </Grid>
+                <TextBox x:Name="NextWorkName" Style="{StaticResource Field}" Height="36" Padding="9,5" Margin="0,5,0,0" MaxLength="120" AutomationProperties.Name="下一项任务名"/>
+                <TextBlock x:Name="NextDurationHint" Foreground="{DynamicResource FT.Muted}" FontSize="12" Margin="0,8,0,4"/>
+                <WrapPanel VerticalAlignment="Center">
+                  <TextBox x:Name="NextDuration" Width="82" Height="29" Padding="5,2" MaxLength="8" Style="{StaticResource Field}" AutomationProperties.Name="下一项工作时长" ToolTip="小时:分钟:秒，留空沿用默认专注时长"/>
+                  <Button x:Name="Next5" Content="5 分" Style="{StaticResource HistoryAction}" Margin="5,0,0,0"/>
+                  <Button x:Name="Next15" Content="15 分" Style="{StaticResource HistoryAction}"/>
+                  <Button x:Name="Next25" Content="25 分" Style="{StaticResource HistoryAction}"/>
+                  <Button x:Name="Next45" Content="45 分" Style="{StaticResource HistoryAction}"/>
+                </WrapPanel>
+                <StackPanel x:Name="NextPlanPanel" Margin="0,9,0,0">
+                  <DockPanel><Button x:Name="BudgetDuringBreak" DockPanel.Dock="Right" Content="预计用时" Style="{StaticResource HistoryAction}"/>
+                    <TextBlock Text="开始计划 · 每行一项（选填）" VerticalAlignment="Center" Foreground="{DynamicResource FT.Text}" FontSize="12"/></DockPanel>
+                  <TextBox x:Name="NextWorkPlan" Style="{StaticResource Field}" Height="83" Margin="0,5,0,0" Padding="9,5" MaxLength="32000" AcceptsReturn="True"
+                      VerticalContentAlignment="Top" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="下一项工作计划"/>
+                </StackPanel>
+              </StackPanel>
+              <Border x:Name="FocusSummary" Margin="0,0,0,3" Padding="13,11" CornerRadius="12" BorderBrush="{DynamicResource FT.Line}" BorderThickness="1" Background="{DynamicResource FT.Soft}" Visibility="Collapsed">
+                <StackPanel><TextBlock Text="本轮时长" Foreground="{DynamicResource FT.Muted}" FontSize="12"/><TextBlock x:Name="FocusLength" Foreground="{DynamicResource FT.Ink}" FontSize="20" FontWeight="SemiBold" Margin="0,2,0,0"/></StackPanel>
+              </Border>
+              <StackPanel x:Name="CountdownPanel">
+                <TextBlock Text="计时时长" Foreground="{DynamicResource FT.Muted}" FontSize="12" Margin="0,0,0,9"/>
+                <UniformGrid Columns="4" Margin="-3,0,-3,12">
+                  <Button x:Name="Preset5" Content="5 分钟" Style="{StaticResource SoftButton}" Margin="3,0" Padding="0,9" FontSize="12"/>
+                  <Button x:Name="Preset15" Content="15 分钟" Style="{StaticResource SoftButton}" Margin="3,0" Padding="0,9" FontSize="12"/>
+                  <Button x:Name="Preset25" Content="25 分钟" Style="{StaticResource SoftButton}" Margin="3,0" Padding="0,9" FontSize="12" Background="{DynamicResource FT.Selected}"/>
+                  <Button x:Name="Preset45" Content="45 分钟" Style="{StaticResource SoftButton}" Margin="3,0" Padding="0,9" FontSize="12"/>
+                </UniformGrid>
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="20"/><ColumnDefinition/><ColumnDefinition Width="20"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                  <StackPanel><TextBox x:Name="HoursBox" Text="00" Style="{StaticResource TimeField}" AutomationProperties.Name="倒计时小时"/><TextBlock Text="小时" FontSize="12" Foreground="{DynamicResource FT.Muted}" TextAlignment="Center" Margin="0,5,0,0"/></StackPanel>
+                  <TextBlock Grid.Column="1" Text=":" FontSize="22" Foreground="{DynamicResource FT.Muted}" HorizontalAlignment="Center" Margin="0,7,0,0"/>
+                  <StackPanel Grid.Column="2"><TextBox x:Name="MinutesBox" Text="25" Style="{StaticResource TimeField}" AutomationProperties.Name="倒计时分钟"/><TextBlock Text="分钟" FontSize="12" Foreground="{DynamicResource FT.Muted}" TextAlignment="Center" Margin="0,5,0,0"/></StackPanel>
+                  <TextBlock Grid.Column="3" Text=":" FontSize="22" Foreground="{DynamicResource FT.Muted}" HorizontalAlignment="Center" Margin="0,7,0,0"/>
+                  <StackPanel Grid.Column="4"><TextBox x:Name="SecondsBox" Text="00" Style="{StaticResource TimeField}" AutomationProperties.Name="倒计时秒"/><TextBlock Text="秒" FontSize="12" Foreground="{DynamicResource FT.Muted}" TextAlignment="Center" Margin="0,5,0,0"/></StackPanel>
+                </Grid>
+                <Grid Margin="0,16,0,0">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <CheckBox x:Name="AutoBreakToggle" Content="结束后自动休息" Style="{StaticResource Toggle}" VerticalAlignment="Center" AutomationProperties.Name="结束后自动休息"/>
+                  <Button x:Name="BreakOptionsButton" Grid.Column="1" Content="休息设置" Style="{StaticResource HistoryAction}" Margin="6,0,0,0" ToolTip="配置短休息与长休息周期、延时上限、桌面中央休息框与暂停提醒"/>
+                </Grid>
+                <TextBlock x:Name="BreakSummaryText" Text="倒计时结束后先缓冲 30 秒，自动休息 5 分钟；休息时桌面中央弹出休息框。" FontSize="12" Foreground="{DynamicResource FT.Muted}" TextWrapping="Wrap" LineHeight="16" Margin="0,7,0,0"/>
+              </StackPanel>
+              <StackPanel x:Name="AlarmPanel" Visibility="Collapsed">
+                <TextBlock Text="提醒时间 · 24 小时制" Foreground="{DynamicResource FT.Muted}" FontSize="12" Margin="0,0,0,12"/>
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="26"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                  <TextBox x:Name="AlarmHoursBox" Text="09" Style="{StaticResource TimeField}" Height="58" FontSize="28" AutomationProperties.Name="定点提醒小时"/>
+                  <TextBlock Grid.Column="1" Text=":" FontSize="28" Foreground="{DynamicResource FT.Muted}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  <TextBox x:Name="AlarmMinutesBox" Text="00" Grid.Column="2" Style="{StaticResource TimeField}" Height="58" FontSize="28" AutomationProperties.Name="定点提醒分钟"/>
+                </Grid>
+                <TextBlock x:Name="AlarmNextLabel" Text="下一次提醒：今天 09:00" Foreground="{DynamicResource FT.Muted}" FontSize="12" Margin="0,12,0,0"/>
+              </StackPanel>
+              <StackPanel x:Name="StopwatchPanel" Visibility="Collapsed">
+                <Border Background="{DynamicResource FT.Soft}" CornerRadius="13" Padding="16,19"><StackPanel><TextBlock Text="记录每一段投入" FontSize="16" Foreground="{DynamicResource FT.Text}"/><TextBlock Text="点击开始，即可正向计时。&#x0a;计时中可以记录分段用时。" LineHeight="22" Foreground="{DynamicResource FT.Muted}" FontSize="12" Margin="0,9,0,0"/></StackPanel></Border>
+              </StackPanel>
+              <StackPanel x:Name="TaskPanel" Margin="0,22,0,0">
+                <Grid Margin="0,0,0,7">
+                  <TextBlock Text="到时提醒我" Foreground="{DynamicResource FT.Muted}" FontSize="12" VerticalAlignment="Center"/>
+                  <Button x:Name="DefaultReminderButton" Content="恢复默认" Style="{StaticResource HistoryAction}" HorizontalAlignment="Right" Padding="8,2"/>
+                </Grid>
+                <Grid>
+                  <TextBox x:Name="TaskBox" Style="{StaticResource Field}" Height="70" VerticalScrollBarVisibility="Auto" Padding="10,7" TextWrapping="Wrap" AcceptsReturn="False" MaxLength="120" VerticalContentAlignment="Top" AutomationProperties.Name="提醒内容"/>
+                  <TextBlock x:Name="TaskPlaceholder" Text="留空时提醒：站起来走一走，喝口水。" Foreground="{DynamicResource FT.Muted}" FontSize="12" Margin="13,13,8,0" IsHitTestVisible="False"/>
+                </Grid>
+              </StackPanel>
+              <Grid x:Name="SoundPanel" Margin="0,11,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="105"/><ColumnDefinition Width="43"/></Grid.ColumnDefinitions>
+                <CheckBox x:Name="SoundToggle" Content="到时提示音" Style="{StaticResource Toggle}" IsChecked="True" VerticalAlignment="Center"/>
+                <ComboBox x:Name="ChimePicker" Grid.Column="1" Style="{StaticResource WorkPicker}" Height="29" Margin="9,0,0,0" AutomationProperties.Name="提示音音色" ToolTip="选择到时提示音，可点右侧试听"/>
+                <Button x:Name="SoundPreview" Grid.Column="2" Content="试听" Background="Transparent" Style="{StaticResource SoftButton}" FontSize="12" Padding="0,6" Margin="5,0,0,0"/>
+              </Grid>
+              <CheckBox x:Name="GentleAlerts" Content="温和提醒 · 屏幕一角" Style="{StaticResource Toggle}" Margin="0,9,0,0" ToolTip="到时在角落提示，打字时保持输入焦点"/>
+              <TextBlock x:Name="BackgroundHint" Text="收起到托盘后仍会提醒。&#x0a;电脑休眠时，将在唤醒后提示。" FontSize="12" Foreground="{DynamicResource FT.Muted}" LineHeight="18" Margin="0,13,0,0"/>
+            </StackPanel></ScrollViewer>
+          </Border>
+          </Grid>
+          <Border x:Name="HistoryBox" Grid.Row="2" Background="{DynamicResource FT.Soft}" CornerRadius="22" Padding="22,17">
+            <Grid>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+              <Grid MinHeight="24">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBlock x:Name="HistoryTitle" Text="最近提醒" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource FT.Muted}" VerticalAlignment="Center"/>
+                <StackPanel x:Name="HistoryActions" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                  <Button x:Name="OpenReminderList" Content="提醒清单" Style="{StaticResource HistoryAction}" Margin="0,0,5,0"/>
+                  <TextBlock x:Name="HistoryCount" FontSize="10" Foreground="{DynamicResource FT.Muted}" VerticalAlignment="Center"/>
+                  <Button x:Name="RequestClearReminders" Content="清空" Style="{StaticResource HistoryAction}" Margin="6,0,0,0" Visibility="Collapsed"
+                          AutomationProperties.Name="清空最近提醒" ToolTip="清空所有已保留的提醒记录"/>
+                </StackPanel>
+                <StackPanel x:Name="ClearRemindersPrompt" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+                  <TextBlock x:Name="ClearRemindersQuestion" FontSize="12" Foreground="{DynamicResource FT.Text}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                  <Button x:Name="CancelClearReminders" Content="取消" Style="{StaticResource HistoryAction}"/>
+                  <Button x:Name="ConfirmClearReminders" Content="确认清空" Style="{StaticResource HistoryAction}" Background="{DynamicResource FT.Selected}" Margin="3,0,0,0"
+                          AutomationProperties.Name="确认清空最近提醒"/>
+                </StackPanel>
+              </Grid>
+              <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,5,0,0"><StackPanel x:Name="HistoryList"/></ScrollViewer>
+            </Grid>
+          </Border>
+          <Border x:Name="BreakInbox" Grid.Row="2" Background="{DynamicResource FT.Soft}" CornerRadius="20" Visibility="Collapsed" Padding="20,12">
+            <Grid>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+              <DockPanel Margin="0,0,0,4">
+                <Button x:Name="BrowsePending" Content="查看全部" DockPanel.Dock="Right" Style="{StaticResource HistoryAction}"/>
+                <Button x:Name="RestReminderList" Content="提醒清单" DockPanel.Dock="Right" Style="{StaticResource HistoryAction}" Margin="0,0,5,0"/>
+                <TextBlock x:Name="BreakInboxCount" FontSize="14" VerticalAlignment="Center" FontWeight="SemiBold"/>
+              </DockPanel>
+              <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="RestIdeas"/></ScrollViewer>
+            </Grid>
+          </Border>
+        </Grid>
+      </Grid>
+      <ContentControl x:Name="JournalHost" Grid.Row="1" Visibility="Collapsed" Focusable="False"
+                      HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+      <Grid x:Name="DiaryLibraryPage" Grid.Row="1" Visibility="Collapsed">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="16"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <Border Background="{DynamicResource FT.Panel}" BorderBrush="{DynamicResource FT.Line}" BorderThickness="1" CornerRadius="20" Padding="22,16">
+          <StackPanel>
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="DiaryWeekly" Content="本周回看" Style="{StaticResource SoftButton}" Padding="13,7" Margin="0,0,7,0"/>
+                <Button x:Name="DiaryToday" Content="今天" Style="{StaticResource SoftButton}" Padding="14,7" ToolTip="打开今天的三行日志"/>
+                <Button x:Name="DiaryOptionsButton" Content="日志设置" Style="{StaticResource SoftButton}" Padding="13,7" Margin="7,0,0,0"/>
+                <Button x:Name="DiaryExportButton" Content="导出 Markdown" Style="{StaticResource SoftButton}" Padding="13,7" Margin="7,0,0,0"/>
+              </StackPanel>
+              <TextBlock Text="三行日志" FontSize="23" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </DockPanel>
+            <WrapPanel x:Name="DiaryOptions" Visibility="Collapsed" Margin="0,13,0,0">
+              <CheckBox x:Name="DiaryPromptOption" Content="开工时提醒" Style="{StaticResource Toggle}" Width="132" Margin="0,0,22,0"/>
+                <CheckBox x:Name="RecallPriority" Content="显示昨天重点" Style="{StaticResource Toggle}" Width="154" Margin="0,0,22,0"/>
+              <CheckBox x:Name="DiaryCloudOption" Content="同步到坚果云" Style="{StaticResource Toggle}" Width="154" Margin="0,0,22,0" ToolTip="允许三行日志及使用过日志的 AI 报告同步到坚果云"/>
+              <CheckBox x:Name="DiaryAiOption" Content="纳入 MiMo 工作总结" Style="{StaticResource Toggle}" Width="190" ToolTip="允许 MiMo 在工作总结中使用已保存的三行日志"/>
+            </WrapPanel>
+            <StackPanel x:Name="DiaryExportPanel" Visibility="Collapsed" Margin="0,12,0,0">
+              <WrapPanel>
+                <TextBlock Text="从" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                <DatePicker x:Name="DiaryExportFrom" Style="{StaticResource DiaryDatePicker}" Width="150" SelectedDateFormat="Short" Language="zh-CN" AutomationProperties.Name="导出起始日期"/>
+                <TextBlock Text="至" VerticalAlignment="Center" Margin="9,0"/>
+                <DatePicker x:Name="DiaryExportTo" Style="{StaticResource DiaryDatePicker}" Width="150" SelectedDateFormat="Short" Language="zh-CN" AutomationProperties.Name="导出结束日期"/>
+                <Button x:Name="DiaryExportRun" Content="导出所选日期" Style="{StaticResource SoftButton}" Padding="13,6" Margin="12,0,0,0"/>
+              </WrapPanel>
+              <TextBlock x:Name="DiaryExportStatus" Margin="0,5,0,0" Foreground="{DynamicResource FT.Text}" FontSize="12" TextWrapping="Wrap"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+        <Grid Grid.Row="2">
+          <Grid.ColumnDefinitions><ColumnDefinition Width=".78*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="1.4*"/></Grid.ColumnDefinitions>
+          <Border Background="{DynamicResource FT.Soft}" CornerRadius="20" BorderBrush="{DynamicResource FT.Line}" BorderThickness="1" Padding="16">
+            <Grid>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <DockPanel Margin="4,2,4,11">
+                <TextBlock x:Name="DiarySavedCount" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource FT.Muted}" VerticalAlignment="Center"/>
+                <TextBlock Text="日志日期" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource FT.Text}"/>
+              </DockPanel>
+              <ListBox x:Name="DiaryDays" Grid.Row="1" SelectedValuePath="Key" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                       VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling" AutomationProperties.Name="按日期浏览三行日志">
+                <ListBox.ItemTemplate><DataTemplate>
+                  <StackPanel>
+                    <DockPanel>
+                      <TextBlock DockPanel.Dock="Right" Text="{Binding State}" FontSize="12" Foreground="{DynamicResource FT.Text}" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                      <TextBlock Text="{Binding Caption}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource FT.Text}" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                    <TextBlock Text="{Binding Preview}" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" FontSize="12" Foreground="{DynamicResource FT.Muted}"/>
+                  </StackPanel>
+                </DataTemplate></ListBox.ItemTemplate>
+              </ListBox>
+              <StackPanel Grid.Row="2" Margin="4,13,4,1">
+                <TextBlock Text="选择日期查看或补写" FontSize="12" Foreground="{DynamicResource FT.Text}" Margin="0,0,0,5"/>
+                <DatePicker x:Name="DiaryPickDay" Style="{StaticResource DiaryDatePicker}" Width="157" HorizontalAlignment="Left" Language="zh-CN" SelectedDateFormat="Short" AutomationProperties.Name="查看或补写的日志日期"/>
+              </StackPanel>
+            </Grid>
+          </Border>
+          <Border Grid.Column="2" Background="{DynamicResource FT.Paper}" BorderBrush="{DynamicResource FT.Line}" BorderThickness="1" CornerRadius="20" Padding="25,20">
+            <Grid>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <DockPanel>
+                <Button x:Name="DiaryEdit" DockPanel.Dock="Right" Content="编辑日志" Style="{StaticResource SoftButton}" Padding="13,7" VerticalAlignment="Center"/>
+                <StackPanel>
+                  <TextBlock x:Name="DiaryTitle" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource FT.Ink}"/>
+                  <TextBlock x:Name="DiaryDayState" FontSize="12" Foreground="{DynamicResource FT.Muted}" Margin="1,5,0,0"/>
+                </StackPanel>
+              </DockPanel>
+              <ScrollViewer x:Name="DiaryScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,12,0,0">
+                <StackPanel>
+                  <StackPanel x:Name="DiaryRecall" Visibility="Collapsed"/>
+                <StackPanel x:Name="DiarySections" Margin="0,0,6,0"/>
+                  <WrapPanel x:Name="SavedDayReview" Margin="0,12,0,0" Visibility="Collapsed"/>
+                </StackPanel>
+              </ScrollViewer>
+              <DockPanel Grid.Row="2" LastChildFill="True" Margin="0,10,0,0">
+                <StackPanel DockPanel.Dock="Left" x:Name="DiaryEditActions" Orientation="Horizontal" Margin="0,0,10,0">
+                  <Button x:Name="DiarySave" Content="保存日志" Style="{StaticResource PrimaryButton}" FontSize="13" Padding="16,8"/>
+                  <Button x:Name="DiaryCancel" Content="取消修改" Style="{StaticResource HistoryAction}" Margin="6,0,0,0" Padding="9,6"/>
+                  <StackPanel x:Name="DiaryReminderActions" Orientation="Horizontal">
+                    <Button x:Name="DiaryLater" Content="一小时后提醒" Style="{StaticResource HistoryAction}" Margin="6,0,0,0" Padding="7,6"/>
+                    <Button x:Name="DiarySkip" Content="今天跳过" Style="{StaticResource HistoryAction}" Padding="7,6"/>
+                  </StackPanel>
+                </StackPanel>
+                <TextBlock x:Name="DiaryWriteStatus" FontSize="12" Foreground="{DynamicResource FT.Muted}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+              </DockPanel>
+            </Grid>
+          </Border>
+        </Grid>
+      </Grid>
+      <Grid x:Name="NotesPage" Grid.Row="1" Visibility="Collapsed">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="16"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <Border Background="{DynamicResource FT.Panel}" BorderBrush="{DynamicResource FT.Line}" BorderThickness="1" CornerRadius="20" Padding="22,16">
+          <StackPanel>
+            <Grid>
+              <TextBlock x:Name="NotesHeading" Text="工作记录" FontSize="23" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="RecordSettings" Content="记录设置" Style="{StaticResource HistoryAction}" FontSize="13" Padding="12,6" Margin="0,0,6,0"/>
+                <Button x:Name="SwitchIdeaInbox" Content="随手记" Style="{StaticResource SoftButton}" Padding="13,7" Margin="0,0,7,0"/>
+                <Button x:Name="OpenInsights" Content="专注规律" Style="{StaticResource SoftButton}" Padding="13,7" Margin="0,0,7,0"/>
+                <Button x:Name="ExportTaskNotes" Content="导出工作记录" Style="{StaticResource SoftButton}" Padding="13,7" ToolTip="导出逐任务 JSONL，可用于 AI 复盘"/>
+              </StackPanel>
+            </Grid>
+            <StackPanel x:Name="RecordPreferences" Visibility="Collapsed" Margin="0,13,0,4">
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                  <Button x:Name="ManageProjectsFromSettings" Content="管理项目…" Style="{StaticResource HistoryAction}" Margin="0,0,6,0"/>
+                  <Button x:Name="OpenJournalBook" Content="三行日志" Style="{StaticResource HistoryAction}"/>
+                </StackPanel>
+                <WrapPanel VerticalAlignment="Center">
+                  <CheckBox x:Name="EnableTaskNotes" Content="启用任务记录" Style="{StaticResource Toggle}" Width="145" HorizontalAlignment="Left"/>
+                  <CheckBox x:Name="ShowProjectEntryOption" Content="显示项目入口" Style="{StaticResource Toggle}" Width="145" Margin="20,0,0,0"
+                            ToolTip="隐藏后不再显示项目选择与筛选栏；已有项目数据仍保留"/>
+                </WrapPanel>
+              </DockPanel>
+            <StackPanel x:Name="NoteOptions" Orientation="Horizontal" Margin="0,12,0,0" Visibility="Collapsed">
+              <CheckBox x:Name="ShowPlanOption" Content="开始前显示计划栏" Style="{StaticResource Toggle}" Width="169" Margin="0,0,23,0"/>
+              <CheckBox x:Name="ShowFinishOption" Content="结束时显示补记入口" Style="{StaticResource Toggle}" Width="182"/>
+              <CheckBox x:Name="ExpandFinishOption" Content="默认展开补记" Style="{StaticResource Toggle}" Width="150" Margin="18,0,0,0"/>
+              <CheckBox x:Name="ShowFocusPlan" Content="计时中显示首项计划" Style="{StaticResource Toggle}" Width="177" Margin="18,0,0,0"/>
+            </StackPanel>
+            </StackPanel>
+            <DockPanel x:Name="WeekProgressRow" Margin="0,9,0,0">
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="OpenPlanCheck" Content="核对计划" Style="{StaticResource SoftButton}" Padding="11,5" Margin="5,0,6,0"
+                        Visibility="Collapsed" ToolTip="查看可关联的旧轮次和待确认事项"/>
+                <Button x:Name="OpenWeekReview" Content="本地周复盘  ›" Style="{StaticResource SoftButton}" Padding="11,5"/>
+              </StackPanel>
+              <Grid Margin="0,0,14,0"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <TextBlock x:Name="WeekPlanReview" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource FT.Text}" TextWrapping="Wrap"
+                         ToolTip="已复盘的轮次界定本周的事项，后续关联轮次的明确勾选也会计入。待确认表示尚无逐项完成标记。"/>
+                <Button x:Name="WeekProgressLink" Background="Transparent" BorderThickness="0" Style="{StaticResource SoftButton}"
+                        AutomationProperties.Name="核对本周计划" ToolTip="点这里核对本周计划" Padding="0" MinHeight="0"/>
+                <ProgressBar x:Name="WeekProgressBar" Grid.Row="1" Margin="0,6,0,0" Height="5" Style="{StaticResource LeafProgress}" AutomationProperties.Name="本周计划勾选进度"/>
+              </Grid>
+            </DockPanel>
+            <Border x:Name="NotesProjectSummaryCard" Visibility="Collapsed" Background="{DynamicResource FT.Soft}"
+                    BorderBrush="{DynamicResource FT.Line}" BorderThickness="1" CornerRadius="12" Padding="12,8" Margin="0,10,0,0">
+              <DockPanel LastChildFill="True">
+                <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,0,0">
+                  <Button x:Name="NotesJumpToForest" Content="看这片林" Style="{StaticResource PrimaryButton}" FontSize="12" Padding="11,5" Margin="0,0,6,0"
+                          ToolTip="在三维林地中按此项目高亮并回看生长过程"/>
+                  <Button x:Name="NotesExportProject" Content="导出项目…" Style="{StaticResource SoftButton}" FontSize="12" Padding="10,5"
+                          ToolTip="显式导出所选项目与日期范围的 CSV 或 Markdown 报告"/>
+                  <Button x:Name="NotesProjectConflicts" Content="核对重叠" Style="{StaticResource HistoryAction}" FontSize="12" Padding="8,4" Margin="4,0,0,0" Visibility="Collapsed"/>
+                </WrapPanel>
+                <StackPanel VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="NotesProjectSummarySymbol" FontSize="12.5" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                    <TextBlock x:Name="NotesProjectSummaryTitle" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource FT.Ink}"
+                               TextTrimming="CharacterEllipsis" MaxWidth="260" VerticalAlignment="Center"/>
+                  </StackPanel>
+                  <TextBlock x:Name="NotesProjectSummaryStats" FontSize="12" Foreground="{DynamicResource FT.Text}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                  <TextBlock x:Name="NotesProjectSummarySub" FontSize="11.5" Foreground="{DynamicResource FT.Muted}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+        <Grid x:Name="TaskRecordsBody" Grid.Row="2">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="0.78*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="1.4*"/></Grid.ColumnDefinitions>
+          <Border Background="{DynamicResource FT.Soft}" BorderBrush="{DynamicResource FT.Line}" BorderThickness="1" CornerRadius="20" Padding="16">
+            <Grid>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+              <Grid Margin="4,1,4,12">
+                <TextBlock x:Name="NoteScope" Text="计时任务" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource FT.Text}"/>
+                <TextBlock x:Name="NoteCount" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource FT.Muted}"/>
+              </Grid>
+              <StackPanel Grid.Row="1" Margin="1,0,1,8">
+                <Grid><TextBox x:Name="NoteSearch" Height="33" Style="{StaticResource Field}" Padding="9,4" AutomationProperties.Name="搜索任务名、计划和补记"/>
+                  <TextBlock x:Name="NoteSearchHint" Text="搜索任务名、计划或补记" IsHitTestVisible="False" Margin="10,0" VerticalAlignment="Center" Foreground="{DynamicResource FT.Muted}" FontSize="12"/>
+                </Grid>
+                <UniformGrid Columns="4" Margin="0,6,0,0">
+                  <RadioButton x:Name="FilterAll" Content="全部" GroupName="RecordRange" IsChecked="True" Style="{StaticResource ModeTab}" Padding="5,5"/>
+                  <RadioButton x:Name="FilterToday" Content="今天" GroupName="RecordRange" Style="{StaticResource ModeTab}" Padding="5,5"/>
+                  <RadioButton x:Name="FilterWeek" Content="本周" GroupName="RecordRange" Style="{StaticResource ModeTab}" Padding="5,5"/>
+                  <RadioButton x:Name="FilterPending" Content="待复盘" GroupName="RecordRange" Style="{StaticResource ModeTab}" Padding="5,5"/>
+                </UniformGrid>
+                <UniformGrid Columns="2" Margin="0,4,0,0">
+                  <RadioButton x:Name="FilterRecent7" Content="最近 7 天" GroupName="RecordRange" Style="{StaticResource ModeTab}" Padding="5,4" FontSize="12"/>
+                  <RadioButton x:Name="FilterCustomRange" Content="自定义日期" GroupName="RecordRange" Style="{StaticResource ModeTab}" Padding="5,4" FontSize="12"/>
+                </UniformGrid>
+                <WrapPanel x:Name="CustomRangePanel" Visibility="Collapsed" Margin="0,6,0,0">
+                  <DatePicker x:Name="FilterFromDate" Style="{StaticResource DiaryDatePicker}" Width="122" SelectedDateFormat="Short" Language="zh-CN" AutomationProperties.Name="筛选起始日期"/>
+                  <TextBlock Text="至" VerticalAlignment="Center" Margin="5,0" FontSize="12" Foreground="{DynamicResource FT.Muted}"/>
+                  <DatePicker x:Name="FilterToDate" Style="{StaticResource DiaryDatePicker}" Width="122" SelectedDateFormat="Short" Language="zh-CN" AutomationProperties.Name="筛选结束日期"/>
+                </WrapPanel>
+                <DockPanel Margin="0,8,0,1">
+                  <ComboBox x:Name="RecordCategoryFilter" DockPanel.Dock="Right" Width="105" Height="30" Style="{StaticResource WorkPicker}" AutomationProperties.Name="按工作类型筛选"/>
+                  <CheckBox x:Name="CollapseNoteRounds" Content="合并关联轮次" Style="{StaticResource Toggle}" FontSize="12" Width="132"
+                            HorizontalAlignment="Left" Margin="3,0" ToolTip="同一任务显示筛选范围内的最近一轮，时间轴可查看任务全部轮次。"/>
+                </DockPanel>
+                <DockPanel x:Name="NotesProjectFilterRow" Margin="0,7,0,1" Visibility="Collapsed">
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="NotesBatchRetag" Content="批量归类" Style="{StaticResource HistoryAction}" Padding="7,3" Margin="5,0,0,0"
+                            ToolTip="展开当前筛选范围内的实际轮次，勾选并预览批量归入项目"/>
+                    <Button x:Name="NotesManageProjects" Content="管理" Style="{StaticResource HistoryAction}" Padding="6,3" Margin="2,0,0,0"
+                            ToolTip="新建、重命名、归档项目或设置近期默认"/>
+                  </StackPanel>
+                  <ComboBox x:Name="RecordProjectFilter" Height="30" Style="{StaticResource WorkPicker}" AutomationProperties.Name="按项目筛选">
+                    <ComboBox.ItemTemplate><DataTemplate>
+                      <TextBlock Text="{Binding Label}" ToolTip="{Binding Tooltip}" TextTrimming="CharacterEllipsis" MaxWidth="185"/>
+                    </DataTemplate></ComboBox.ItemTemplate>
+                  </ComboBox>
+                </DockPanel>
+                <Border x:Name="BatchRetagBar" Visibility="Collapsed" Background="{DynamicResource FT.Paper}"
+                        BorderBrush="{DynamicResource FT.Line}" BorderThickness="1" CornerRadius="10" Padding="8,6" Margin="0,7,0,0">
+                  <StackPanel>
+                    <DockPanel>
+                      <Button x:Name="BatchExitButton" DockPanel.Dock="Right" Content="退出" Style="{StaticResource HistoryAction}" FontSize="11.5" Padding="6,1"/>
+                      <TextBlock x:Name="BatchSelectedCount" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource FT.Ink}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <WrapPanel x:Name="BatchSelectActions" Margin="0,5,0,0">
+                      <Button x:Name="BatchSelectUnassigned" Content="仅选未归类" Style="{StaticResource HistoryAction}" FontSize="11" Padding="6,2"/>
+                      <Button x:Name="BatchSelectAll" Content="全选当前" Style="{StaticResource HistoryAction}" FontSize="11" Padding="6,2"/>
+                      <Button x:Name="BatchSelectNone" Content="清空勾选" Style="{StaticResource HistoryAction}" FontSize="11" Padding="6,2"/>
+                    </WrapPanel>
+                    <WrapPanel Margin="0,5,0,0">
+                      <Button x:Name="BatchPreviewButton" Content="预览批量归类…" Style="{StaticResource PrimaryButton}" FontSize="12" Padding="10,5" Margin="0,0,6,2"/>
+                      <Button x:Name="BatchUndoButton" Content="撤销上次批量" Style="{StaticResource SoftButton}" FontSize="11.5" Padding="8,4" Margin="0,0,0,2" Visibility="Collapsed"/>
+                    </WrapPanel>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+              <Grid Grid.Row="2">
+              <ListBox x:Name="NoteList" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                       VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling" AutomationProperties.Name="计时任务列表">
+                <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem">
+                  <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="11,9"/>
+                  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="EntryFace" Background="Transparent" CornerRadius="9" BorderThickness="1" BorderBrush="Transparent" Padding="{TemplateBinding Padding}" Margin="0,1">
+                      <ContentPresenter/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="EntryFace" Property="Background" Value="{DynamicResource FT.Selected}"/></Trigger>
+                      <Trigger Property="IsSelected" Value="True"><Setter TargetName="EntryFace" Property="Background" Value="{DynamicResource FT.Paper}"/><Setter TargetName="EntryFace" Property="BorderBrush" Value="{DynamicResource FT.Line}"/></Trigger>
+                      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="EntryFace" Property="BorderBrush" Value="{DynamicResource FT.Edge}"/></Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate></Setter.Value></Setter>
+                </Style></ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate><DataTemplate><StackPanel>
+                  <DockPanel>
+                    <Border x:Name="ListRoundsBadge" DockPanel.Dock="Right" Margin="7,0,0,0" Padding="6,2" CornerRadius="7" Background="{DynamicResource FT.Selected}"
+                            ToolTip="当前筛选下的轮次">
+                      <TextBlock Text="{Binding ListRoundsLabel}" FontSize="12" Foreground="{DynamicResource FT.Text}" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource FT.Text}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                  </DockPanel>
+                  <TextBlock Text="{Binding Caption}" Margin="0,4,0,0" FontSize="12" Foreground="{DynamicResource FT.Muted}" TextWrapping="Wrap"/>
+                </StackPanel><DataTemplate.Triggers>
+                  <DataTrigger Binding="{Binding ListRoundsLabel}" Value="{x:Null}"><Setter TargetName="ListRoundsBadge" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                </DataTemplate.Triggers></DataTemplate></ListBox.ItemTemplate>
+              </ListBox>
+              <ListBox x:Name="BatchNoteList" Visibility="Collapsed" Background="Transparent" BorderThickness="0"
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch"
+                       VirtualizingStackPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel"
+                       AutomationProperties.Name="批量归类轮次选择列表" ItemContainerStyle="{StaticResource ChecklistRow}">
+                <ListBox.ItemTemplate><DataTemplate>
+                  <Border Background="{DynamicResource FT.Paper}" BorderBrush="{DynamicResource FT.Line}" BorderThickness="1"
+                          CornerRadius="9" Padding="8,7" Margin="0,0,0,4">
+                    <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                              VerticalContentAlignment="Top" AutomationProperties.Name="{Binding Title}">
+                      <StackPanel>
+                        <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource FT.Ink}"
+                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding FullTooltip}"/>
+                        <TextBlock Text="{Binding Meta}" FontSize="11.5" Foreground="{DynamicResource FT.Muted}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                        <TextBlock Text="{Binding ProjectTag}" FontSize="11" Foreground="{DynamicResource FT.Text}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                      </StackPanel>
+                    </CheckBox>
+                  </Border>
+                </DataTemplate></ListBox.ItemTemplate>
+              </ListBox>
+              </Grid>
+            </Grid>
+          </Border>
+          <Border Grid.Column="2" Background="{DynamicResource FT.Paper}" BorderBrush="{DynamicResource FT.Line}" BorderThickness="1" CornerRadius="20" Padding="24,20">
+            <Grid>
+              <StackPanel x:Name="NoNotes" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="340">
+                <TextBlock x:Name="NoNotesTitle" Text="还没有任务记录" TextAlignment="Center" FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource FT.Text}"/>
+                <TextBlock x:Name="NoNotesHint" Margin="0,10,0,0" TextAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource FT.Muted}" LineHeight="22"/>
+              </StackPanel>
+              <ScrollViewer x:Name="NoteEditor" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed">
+                <StackPanel>
+                  <TextBlock x:Name="NoteHeading" FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource FT.Ink}" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="NoteDetails" Margin="0,7,0,15" TextWrapping="Wrap" FontSize="12" LineHeight="19" Foreground="{DynamicResource FT.Muted}"/>
+                  <WrapPanel x:Name="RoundActions" Margin="0,0,0,12">
+                    <Button x:Name="ContinueNote" Content="接着做…" Style="{StaticResource SoftButton}" Padding="11,5"/>
+                    <Button x:Name="RelatedRounds" Content="查看关联轮次" Style="{StaticResource HistoryAction}" Margin="6,0,0,0"/>
+                  </WrapPanel>
+                  <Border x:Name="RoundHistory" Background="{DynamicResource FT.Field}" Padding="11,9" CornerRadius="12" Visibility="Collapsed" Margin="0,0,0,12">
+                    <StackPanel>
+                      <TextBlock x:Name="RoundHistoryTitle" FontSize="12" Foreground="{DynamicResource FT.Text}" Margin="2,0,0,6"/>
+                      <ListBox x:Name="RoundTimeline" MaxHeight="180" Background="Transparent" BorderThickness="0"
+                           ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingStackPanel.IsVirtualizing="True"
+                           VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="按时间查看该任务全部轮次">
+                        <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem">
+                          <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                          <Setter Property="Cursor" Value="Hand"/>
+                          <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+                            <Border x:Name="RoundFace" Background="Transparent" Padding="4,0" CornerRadius="7">
+                              <ContentPresenter/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="RoundFace" Property="Background" Value="{DynamicResource FT.Selected}"/></Trigger>
+                              <Trigger Property="IsSelected" Value="True"><Setter TargetName="RoundFace" Property="Background" Value="{DynamicResource FT.Paper}"/></Trigger>
+                            </ControlTemplate.Triggers>
+                          </ControlTemplate></Setter.Value></Setter>
+                        </Style></ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate><DataTemplate>
+                          <Grid ToolTip="{Binding Description}">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Border Background="{DynamicResource FT.Line}" Width="2" HorizontalAlignment="Center"/>
+                            <Ellipse Width="9" Height="9" Fill="{DynamicResource FT.Leaf}" VerticalAlignment="Top" Margin="0,12,0,0"/>
+                            <StackPanel Grid.Column="1" Margin="6,6,4,6">
+                              <DockPanel>
+                                <TextBlock Text="{Binding Duration}" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource FT.Text}" Margin="6,0,0,0"/>
+                                <TextBlock Text="{Binding Period}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource FT.Ink}" TextTrimming="CharacterEllipsis"/>
+                              </DockPanel>
+                              <TextBlock Text="{Binding Description}" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource FT.Text}" Margin="0,3,0,0"/>
+                            </StackPanel>
+                          </Grid>
+                        </DataTemplate></ListBox.ItemTemplate>
+                      </ListBox>
+                    </StackPanel>
+                  </Border>
+                  <Grid Margin="0,0,0,14">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <TextBlock Text="任务名称" VerticalAlignment="Center" Foreground="{DynamicResource FT.Text}" Margin="0,0,10,0"/>
+                    <TextBox x:Name="NoteName" Grid.Column="1" Style="{StaticResource Field}" Height="36" Padding="9,5"
+                             AutomationProperties.Name="编辑任务名称" ToolTip="留空时按计划或结束记录自动命名"/>
+                  </Grid>
+                  <StackPanel x:Name="NoteCategoryPanel" Orientation="Horizontal" Margin="0,0,0,10">
+                    <TextBlock Text="工作类型" VerticalAlignment="Center" Foreground="{DynamicResource FT.Text}" Margin="0,0,10,0"/>
+                    <ComboBox x:Name="NoteCategory" Width="126" Height="31" Style="{StaticResource WorkPicker}" AutomationProperties.Name="调整本次工作类型"/>
+                    <TextBlock Text="工作结果" VerticalAlignment="Center" Foreground="{DynamicResource FT.Text}" Margin="18,0,8,0"/>
+                    <ComboBox x:Name="NoteAchievement" Width="104" Height="31" Style="{StaticResource WorkPicker}" AutomationProperties.Name="本次工作结果"/>
+                  </StackPanel>
+                  <WrapPanel x:Name="NoteProjectPanel" Visibility="Collapsed" Margin="0,0,0,12">
+                    <TextBlock Text="所属项目" VerticalAlignment="Center" Foreground="{DynamicResource FT.Text}" Margin="0,0,10,0"/>
+                    <ComboBox x:Name="NoteProject" Width="180" Height="31" Style="{StaticResource WorkPicker}" AutomationProperties.Name="调整本次所属项目"
+                              ToolTip="默认仅更正本轮的项目归属">
+                      <ComboBox.ItemTemplate><DataTemplate>
+                        <TextBlock Text="{Binding Label}" ToolTip="{Binding Tooltip}" TextTrimming="CharacterEllipsis" MaxWidth="165"/>
+                      </DataTemplate></ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button x:Name="NoteProjectApplyGroup" Content="同步同组轮次…" Style="{StaticResource HistoryAction}" Margin="8,0,0,0"
+                            Visibility="Collapsed" ToolTip="预览并将该任务组的其他轮次一并归入此项目"/>
+                    <TextBlock Text="默认仅改本轮" VerticalAlignment="Center" FontSize="11.5" Foreground="{DynamicResource FT.Muted}" Margin="8,0,0,0"/>
+                  </WrapPanel>
+                  <Border x:Name="TaskProgressStrip" Background="{DynamicResource FT.Soft}" CornerRadius="10" Padding="10,6" Margin="0,0,0,12">
+                    <StackPanel>
+                    <DockPanel><Button x:Name="ManageTaskPlan" DockPanel.Dock="Right" Style="{StaticResource HistoryAction}" Content="调整计划…" Padding="8,5" ToolTip="修改或取消事项、估算用时、关联同名轮次"/>
+                      <TextBlock x:Name="GroupProgressText" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource FT.Text}"/></DockPanel>
+                      <ProgressBar x:Name="TaskPlanProgress" Height="4" Style="{StaticResource LeafProgress}" Margin="1,5,1,4" AutomationProperties.Name="全部轮次计划进度"/>
+                      <TextBlock x:Name="TaskEstimateDelta" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource FT.Text}" Margin="0,3,0,2"/>
+                    </StackPanel>
+                  </Border>
+                  <ContentControl x:Name="NoteChecklist" ContentTemplate="{StaticResource PlanReviewTemplate}" HorizontalContentAlignment="Stretch" Focusable="False"/>
+                  <TextBlock Text="结束记录 · 实际完成与补充" FontWeight="SemiBold" FontSize="13" Margin="0,18,0,7"/>
+                  <TextBox x:Name="NoteResult" Style="{StaticResource Field}" Height="136" TextWrapping="Wrap" AcceptsReturn="True" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="编辑实际完成与补充"/>
+                  <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                    <Button x:Name="SaveTaskNote" Content="保存修改" Style="{StaticResource SoftButton}" Padding="16,8"/>
+                    <Button x:Name="DeleteTaskNote" Content="删除这条记录" Style="{StaticResource HistoryAction}" Margin="10,0,0,0" Padding="8,6"/>
+                    <TextBlock x:Name="NoteSaveStatus" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource FT.Muted}"/>
+                  </StackPanel>
+                  <Border x:Name="DeleteNotePrompt" Visibility="Collapsed" Background="{DynamicResource FT.WarnSurface}" CornerRadius="9" Padding="10,7" Margin="0,9,0,0">
+                    <StackPanel>
+                      <TextBlock x:Name="DeleteNoteMessage" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource FT.Alert}"/>
+                      <CheckBox x:Name="DeleteNoteClearProject" Visibility="Collapsed" Content="同时清除该轮次的项目归属" Margin="0,6,0,0" FontSize="12"/>
+                      <TextBlock x:Name="DeleteNoteProjectImpact" Visibility="Collapsed" TextWrapping="Wrap" FontSize="11.5" Foreground="{DynamicResource FT.Muted}" Margin="23,2,0,0"/>
+                      <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                        <Button x:Name="CancelDeleteNote" Content="取消" Style="{StaticResource SoftButton}" Padding="11,5"/>
+                        <Button x:Name="ConfirmDeleteNote" Content="确认删除" Style="{StaticResource HistoryAction}" Padding="11,5" Margin="6,0,0,0"/>
+                      </StackPanel>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </ScrollViewer>
+            </Grid>
+          </Border>
+        </Grid>
+        <Border x:Name="IdeaBody" Grid.Row="2" Visibility="Collapsed" Background="{DynamicResource FT.Paper}" CornerRadius="20" Padding="24,18" BorderBrush="{DynamicResource FT.Line}" BorderThickness="1">
+          <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+            <TextBlock Text="记下一个想法" Foreground="{DynamicResource FT.Text}" FontWeight="SemiBold" Margin="0,0,0,6"/>
+            <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <TextBox x:Name="InboxDraft" Style="{StaticResource Field}" Height="62" TextWrapping="Wrap" AcceptsReturn="True" Padding="9,6"
+                       VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="随手记草稿"/>
+              <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                <Button x:Name="InboxSave" Content="记下" Style="{StaticResource SoftButton}" Padding="18,7"/>
+                <Button x:Name="OpenStickyDraft" Content="浮动便签" Style="{StaticResource HistoryAction}" Margin="0,3,0,0"
+                        ToolTip="用可拖动、可缩放的置顶窗口编辑这份草稿"/>
+              </StackPanel>
+            </Grid>
+            <Grid Grid.Row="2" Margin="0,17,0,10">
+              <StackPanel Orientation="Horizontal">
+                <RadioButton x:Name="IdeasPending" GroupName="IdeasFilter" Content="待处理" IsChecked="True" Style="{StaticResource ModeTab}" Padding="13,6"/>
+                <RadioButton x:Name="IdeasHandled" GroupName="IdeasFilter" Content="已处理" Style="{StaticResource ModeTab}" Padding="13,6"/>
+              </StackPanel>
+              <TextBlock x:Name="InboxStatus" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource FT.Muted}"/>
+            </Grid>
+            <ListBox x:Name="IdeaList" Grid.Row="3" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     HorizontalContentAlignment="Stretch" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="随手记列表">
+              <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem">
+                <Setter Property="Focusable" Value="False"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter/></ControlTemplate></Setter.Value></Setter>
+              </Style></ListBox.ItemContainerStyle>
+              <ListBox.ItemTemplate><DataTemplate>
+                <Border Padding="11,9" Margin="0,0,4,5" CornerRadius="10" Background="{DynamicResource FT.Field}">
+                  <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <DockPanel>
+                    <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsHandled, Mode=OneWay}" VerticalAlignment="Top" Margin="0,3,8,0" AutomationProperties.Name="{Binding Text}"/>
+                    <StackPanel><TextBox Text="{Binding Text, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent"
+                        Padding="0" TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource FT.Ink}" Cursor="IBeam" ToolTip="可选中复制。点「编辑」可剪切或改写。"/>
+                      <TextBlock Text="{Binding Caption}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource FT.Muted}" Margin="0,4,0,0"/>
+                    </StackPanel>
+                  </DockPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="6,0,0,0" VerticalAlignment="Top">
+                    <Button x:Name="PlanIdea" Content="设为下一项" Style="{StaticResource HistoryAction}" Padding="6,4"/>
+                    <Button x:Name="RemindIdea" Content="设提醒" Style="{StaticResource HistoryAction}" Padding="6,4"/>
+                    <Button x:Name="EditIdea" Content="编辑" Style="{StaticResource HistoryAction}" Padding="6,4" AutomationProperties.Name="编辑这条随手记"/>
+                  </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate></ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock x:Name="EmptyIdeas" Grid.Row="3" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource FT.Muted}"/>
+          </Grid>
+        </Border>
+      </Grid>
+      <Grid Grid.Row="2">
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+          <TextBlock x:Name="StorageLabel" Text="●  记录保存在本机" FontSize="12" Foreground="{DynamicResource FT.Muted}" VerticalAlignment="Center"/>
+          <Button x:Name="OpenCloud" Content="坚果云同步 · 实验" Style="{StaticResource HistoryAction}" Margin="9,0,0,0" Padding="5,1"/>
+          <Button x:Name="OpenGuide" Content="使用指南" Style="{StaticResource HistoryAction}" Margin="8,0,0,0" Padding="5,1" ToolTip="打开离线新手教程（F1）"/>
+        </StackPanel>
+        <TextBlock x:Name="ShortcutHint" Text="空格  开始 / 暂停     ·     Ctrl + R  重置" FontSize="12" Foreground="{DynamicResource FT.Muted}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+      </Grid>
+    </Grid>
+  </Border>
+</Window>

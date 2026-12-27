@@ -1,0 +1,1 @@
+{"name":"森时社区版 · Forestime Community","short_name":"森时社区版","id":"./forestime-community-app","start_url":"./index.html","scope":"./","display":"standalone","orientation":"any","background_color":"#f5f5ed","theme_color":"#f5f5ed","icons":[{"src":"app-icon.png","sizes":"256x256","type":"image/png"},{"src":"pine.svg","type":"image/svg+xml","sizes":"any","purpose":"any maskable"}]}

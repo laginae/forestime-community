@@ -1,0 +1,40 @@
+森时 · 林间环境音
+
+下列自然录音由各位作者以 CC0 1.0 发布。
+https://creativecommons.org/publicdomain/zero/1.0/
+
+制作时截取片段，调整频谱、声像和音量，收敛瞬间峰值。部分雨滴错时叠放。播放时分轨混音，风、水、雨和炉火在循环边界交叉淡化。
+
+wind 和 brook 使用 Freesound 提供的高质量试听文件。其他录音使用 graphoflife/meditation-sounds 收录的 CC0 片段。
+https://github.com/graphoflife/meditation-sounds/blob/6aa742d1c1d5aa3308cc1ee3905626b4516e5d3a/CREDITS.md
+
+wind.ogg  ·  Kinoton  ·  wind-352436.mp3
+https://freesound.org/people/Kinoton/sounds/352436/
+https://cdn.freesound.org/previews/352/352436_2247456-hq.mp3
+
+brook.ogg  ·  TRP  ·  brook-567730.mp3
+https://freesound.org/people/TRP/sounds/567730/
+https://cdn.freesound.org/previews/567/567730_97550-hq.mp3
+
+birds.ogg  ·  bajko  ·  birds-forest.mp3
+https://freesound.org/people/bajko/sounds/385280/
+https://raw.githubusercontent.com/graphoflife/meditation-sounds/6aa742d1c1d5aa3308cc1ee3905626b4516e5d3a/sounds/birds-forest.mp3
+
+insects.ogg  ·  sengjinn  ·  crickets-night.mp3
+https://freesound.org/people/sengjinn/sounds/175020/
+https://raw.githubusercontent.com/graphoflife/meditation-sounds/6aa742d1c1d5aa3308cc1ee3905626b4516e5d3a/sounds/crickets-night.mp3
+
+hearth.ogg  ·  moxobna  ·  fire-crackling.mp3
+https://freesound.org/people/moxobna/sounds/145774/
+https://raw.githubusercontent.com/graphoflife/meditation-sounds/6aa742d1c1d5aa3308cc1ee3905626b4516e5d3a/sounds/fire-crackling.mp3
+
+waves.ogg  ·  DylanTheFish  ·  ocean-gentle.mp3
+https://freesound.org/people/DylanTheFish/sounds/463250/
+https://raw.githubusercontent.com/graphoflife/meditation-sounds/6aa742d1c1d5aa3308cc1ee3905626b4516e5d3a/sounds/ocean-gentle.mp3
+
+rain.ogg  ·  AlanCat  ·  rain-forest.mp3
+https://freesound.org/people/AlanCat/sounds/383064/
+https://raw.githubusercontent.com/graphoflife/meditation-sounds/6aa742d1c1d5aa3308cc1ee3905626b4516e5d3a/sounds/rain-forest.mp3
+
+piano.ogg 为森时自行合成的六个单音，按原创乐句在本机组合播放。
+制作方法见 qa/PrepareSounds.py。

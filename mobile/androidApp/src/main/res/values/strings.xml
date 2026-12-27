@@ -1,0 +1,21 @@
+<resources>
+    <string name="app_name">森时社区版</string>
+    <string name="ch_alarms">到时提醒</string>
+    <string name="ch_silent">静音提醒</string>
+    <string name="ch_running">计时进度</string>
+    <string name="web_failed">无法打开森时社区版。请更新 Android 系统 WebView 后重试。</string>
+    <string name="try_again">重试</string>
+    <string name="widget_name">森时社区版 · 计时和随手记</string>
+    <string name="quick_note">随手记</string>
+    <string name="open_timer">打开计时</string>
+    <style name="ForestTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">#F6F7F0</item>
+        <item name="android:colorAccent">#35634C</item>
+        <item name="android:statusBarColor">#F6F7F0</item>
+        <item name="android:navigationBarColor">#F6F7F0</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+</resources>

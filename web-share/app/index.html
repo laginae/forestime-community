@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>森时 · 社区版</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M5 26C0 9 17 4 29 5c0 13-8 26-24 21C11 20 17 14 23 10 14 14 9 19 5 26' fill='%235b865c'/></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-theme="0">
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <svg class="brandLeaf" viewBox="0 0 30 30" aria-hidden="true"><path d="M4 24C-1 8 16 3 27 4c0 12-7 25-21 22C10 19 16 13 22 9 13 13 8 18 4 24" fill="currentColor"/></svg>
+        <div>
+          <strong>森时 <span class="communityBadge">社区版</span></strong>
+          <small id="brandSub">独立档案 · 离线运行</small>
+        </div>
+      </div>
+      <nav class="nav" role="tablist">
+        <button data-tab="timer" aria-selected="true">专注计时</button>
+        <button data-tab="walk" aria-selected="false" class="walkNavBtn">✦ 林间漫步 3D</button>
+        <button data-tab="forest" aria-selected="false">森林与月历</button>
+        <button data-tab="diary" aria-selected="false">三行日志</button>
+        <button data-tab="transfer" aria-selected="false">迁移与设置</button>
+      </nav>
+      <div class="topRight">
+        <span class="pillStat" id="topTrees">0 棵树</span>
+        <span class="pillStat" id="topRealms">0/21 地标</span>
+      </div>
+    </header>
+
+    <main class="main">
+      <!-- 1. 专注计时 -->
+      <section id="view-timer" class="view">
+        <div class="timerGrid">
+          <div class="card clockCard">
+            <div class="modeRow">
+              <div class="seg" id="timerModeSeg">
+                <button data-tmode="countdown" aria-pressed="true">倒计时</button>
+                <button data-tmode="stopwatch" aria-pressed="false">秒表</button>
+              </div>
+              <div class="cycleBadge" id="cycleBadge" title="每完成 2 轮有效专注（≥15分）自动进入长休息">
+                <span id="cycleText">短/长休周期</span>
+                <span class="cycleDots" id="cycleDots"></span>
+              </div>
+            </div>
+
+            <div class="ringWrap">
+              <svg class="ringSvg" viewBox="0 0 260 260" aria-hidden="true">
+                <circle class="ringTrack" cx="130" cy="130" r="110"/>
+                <circle class="ringFill" id="ringFill" cx="130" cy="130" r="110" stroke-dasharray="691.15" stroke-dashoffset="0"/>
+                <circle class="ringBead" id="ringBead" cx="130" cy="20" r="6"/>
+              </svg>
+              <div class="ringCenter">
+                <div class="phaseTag" id="phaseTag">准备专注</div>
+                <div class="clockDigits" id="clockDigits">25:00</div>
+                <div class="clockSub" id="clockSub">每满 25 分钟种下一棵树</div>
+              </div>
+            </div>
+
+            <div class="presetRow" id="presetRow">
+              <button data-min="5">5 分</button>
+              <button data-min="15">15 分</button>
+              <button data-min="25" aria-pressed="true">25 分</button>
+              <button data-min="45">45 分</button>
+              <label class="customMin"><input id="customMinInput" type="number" min="1" max="180" value="25"><span>分</span></label>
+            </div>
+
+            <div class="controlRow">
+              <button id="btnStartPause" class="primary bigBtn">开始专注</button>
+              <button id="btnFinishEarly" class="soft" hidden>提前收工</button>
+              <button id="btnBreakNow" class="soft">立即休息</button>
+              <button id="btnReset" class="soft">重置</button>
+            </div>
+
+            <div class="mottoLine" id="mottoLine">「按照自己的节奏来。」</div>
+
+            <!-- 休息选择 / 长休息森林小签 -->
+            <div id="breakCard" class="breakCard" hidden>
+              <div class="breakHead">
+                <strong id="breakTitle">专注完成，休息一会儿吧</strong>
+                <small id="breakHint"></small>
+              </div>
+              <div id="forestSlip" class="forestSlip" hidden>
+                <span class="slipTag">✦ 森林小签</span>
+                <p id="slipText"></p>
+                <button id="btnNextSlip" class="soft sm">换一签</button>
+              </div>
+              <div class="breakActions">
+                <button id="btnTakeBreak" class="primary">开始休息</button>
+                <button id="btnTakeBreakWalk" class="soft">去 3D 林间休息</button>
+                <button id="btnDelayBreak" class="soft">5 分钟后再休</button>
+                <button id="btnSkipBreak" class="soft">暂不休息</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="sideCol">
+            <div class="card">
+              <h3>本次工作类型与树种</h3>
+              <div class="catGrid" id="catGrid"></div>
+              <div class="progressRow">
+                <small id="treeProgressLabel">下一棵树进度 0%</small>
+                <div class="bar"><div id="treeProgressBar"></div></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3>当前任务与计划</h3>
+              <input id="taskTitleInput" class="field" placeholder="给这轮专注起个名字（可选）">
+              <div class="addPlanRow">
+                <input id="planAddInput" class="field" placeholder="添加待办小项，回车加入…">
+                <button id="btnAddPlan" class="soft">加入</button>
+              </div>
+              <div id="planList" class="planList"></div>
+            </div>
+
+            <div class="card walkPromo">
+              <div>
+                <h3>沿着工作树去问道</h3>
+                <p>在绘卷中打开「林间问道」，读西院禅壁或竹林石刻。每专注 25 分钟种一棵树，满 12 棵可自选第一间书房。</p>
+              </div>
+              <button id="btnEnterWalk" class="primary">走进三维林地</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. 全屏 3D 林间漫步 -->
+      <section id="view-walk" class="view walkView" hidden>
+        <iframe id="walkFrame" title="森时三维林间漫步" allow="fullscreen"></iframe>
+      </section>
+
+      <!-- 3. 森林与月历 -->
+      <section id="view-forest" class="view" hidden>
+        <div class="forestGrid">
+          <div class="card">
+            <div class="calHead">
+              <button id="calPrev" class="soft sm">‹ 上月</button>
+              <h3 id="calMonthLabel">2026 年 12 月</h3>
+              <button id="calNext" class="soft sm">下月 ›</button>
+              <button id="calToday" class="soft sm">今天</button>
+              <button id="btnExportCsv" class="soft sm">导出 CSV</button>
+            </div>
+            <div class="weekHdr"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+            <div id="calGrid" class="calGrid"></div>
+            <div class="statStrip" id="forestStats"></div>
+          </div>
+          <div class="card">
+            <h3 id="dayDetailTitle">当日记录</h3>
+            <div id="dayDetailBody" class="detailBody"></div>
+            <h3 style="margin-top:18px">3D 山谷探索档案</h3>
+            <div id="exploreSummary" class="detailBody"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. 三行日志与随手记 -->
+      <section id="view-diary" class="view" hidden>
+        <div class="diaryGrid">
+          <div class="card">
+            <div class="calHead">
+              <h3>三行日志</h3>
+              <input id="diaryDate" type="date" class="field dateField">
+              <button id="btnExportMd" class="soft sm">导出 Markdown</button>
+            </div>
+            <label class="qLabel">昨天完成的最重要或感恩的事
+              <textarea id="diaryBest" class="field area" rows="3" placeholder="写下一件值得感谢或有收获的小事…"></textarea>
+            </label>
+            <label class="qLabel">昨天发现可以改进的地方
+              <textarea id="diaryImprove" class="field area" rows="3" placeholder="一个可以温和调整的小动作…"></textarea>
+            </label>
+            <label class="qLabel">今天最重要的事
+              <textarea id="diaryPriority" class="field area" rows="3" placeholder="今天最想推进的一件要事…"></textarea>
+            </label>
+            <div class="rowEnd">
+              <span id="diaryStatus" class="muted"></span>
+              <button id="btnSaveDiary" class="primary">保存今日三行日志</button>
+            </div>
+            <h3 style="margin-top:20px">历史日志</h3>
+            <div id="diaryHistory" class="historyList"></div>
+          </div>
+
+          <div class="card">
+            <h3>随手记（灵感备忘）</h3>
+            <div class="addPlanRow">
+              <input id="ideaInput" class="field" placeholder="专注途中冒出的念头，记下以免分心…">
+              <button id="btnAddIdea" class="primary">记下</button>
+            </div>
+            <div id="ideaList" class="ideaList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. 数据迁移与外观设置 -->
+      <section id="view-transfer" class="view" hidden>
+        <div class="transferGrid">
+          <div class="card">
+            <h3>跨平台数据导入与导出（Windows ⇄ macOS 互通）</h3>
+            <p class="muted">社区版只使用独立的本机档案。导出含工作记录和日志，请保管好文件。旧版数据请手动导入，云设置、设备凭据和提醒归属不会跟随迁移。</p>
+            <div class="muted" id="dataDirLabel" style="margin-bottom:12px"></div>
+            <div class="transferBtns">
+              <button id="btnExportZip" class="primary">导出完整迁移包 (.zip)</button>
+              <label class="soft fileBtn">
+                选择迁移包 (.zip) 或 state.json 导入…
+                <input id="importFileInput" type="file" accept=".zip,.json" hidden>
+              </label>
+            </div>
+            <label class="checkRow" style="margin-top:10px"><input id="chkExportProjects" type="checkbox" autocomplete="off"> 仅本次迁移包含项目资料和引用项目的报告（本机保存的数据不受影响）</label>
+            <label class="checkRow" style="margin-top:6px"><input id="chkExportHome" type="checkbox" autocomplete="off"> 仅本次迁移包含木屋书房布置、进度节点、伙伴/自然笔记、书院阅读与轻度活动偏好（home-state.json，默认不含）</label>
+            <div class="muted" id="projectCapNote" style="margin-top:8px"></div>
+            <div id="importPreviewBox" class="previewBox" hidden>
+              <strong>已解析备份内容</strong>
+              <p id="importPreviewText"></p>
+              <p class="muted">确认后将替换对应记录，并把原文件备份到独立档案内的 import-backups 目录。</p>
+              <div class="rowEnd">
+                <button id="btnCancelImport" class="soft">取消</button>
+                <button id="btnConfirmImport" class="primary">确认导入并应用</button>
+              </div>
+            </div>
+            <div id="transferMsg" class="statusMsg"></div>
+          </div>
+
+          <div class="card">
+            <h3>外观主题与休息规则</h3>
+            <div class="settingGroup">
+              <label for="interfaceLanguage">界面语言</label>
+              <select id="interfaceLanguage" class="field"><option value="zh-CN">简体中文</option><option value="en">English</option></select>
+            </div>
+            <div class="settingGroup">
+              <label>界面配色</label>
+              <div class="seg" id="themeSeg">
+                <button data-theme="0">晨雾绿</button>
+                <button data-theme="1">暖米白</button>
+                <button data-theme="2">夜间森林</button>
+                <button data-theme="3">晴山雾蓝</button>
+              </div>
+            </div>
+            <div class="settingGroup">
+              <label>3D 森林季节 / 光照 / 画质</label>
+              <div class="threeCol">
+                <select id="selSeason" class="field" aria-label="3D 森林季节">
+                  <option value="0">跟随季节</option><option value="1">春日</option><option value="2">盛夏</option><option value="3">金秋</option><option value="4">冬雪</option>
+                </select>
+                <select id="selLight" class="field" aria-label="3D 森林光照">
+                  <option value="0">跟随时间</option><option value="1">清晨</option><option value="2">白天</option><option value="3">黄昏</option><option value="4">夜晚</option>
+                </select>
+                <select id="selQuality" class="field" aria-label="3D 林地画质">
+                  <option value="1">极致省电</option><option value="0">均衡（自动）</option><option value="2">精美</option><option value="3">电影</option>
+                </select>
+              </div>
+            </div>
+            <div class="settingGroup">
+              <label>短休息 / 长休息与延时上限</label>
+              <div class="threeCol">
+                <label class="miniField"><span>短休(分)</span><input id="setShortBreak" type="number" min="1" max="60" class="field"></label>
+                <label class="miniField"><span>每几轮长休</span><input id="setLongInterval" type="number" min="2" max="8" class="field"></label>
+                <label class="miniField"><span>长休(分)</span><input id="setLongBreak" type="number" min="5" max="120" class="field"></label>
+              </div>
+              <div class="twoCol" style="margin-top:8px">
+                <label class="miniField"><span>计入周期门槛(分)</span><input id="setMinFocus" type="number" min="1" max="180" class="field"></label>
+                <label class="miniField"><span>最多延时次数(0不限)</span><input id="setMaxDelay" type="number" min="0" max="10" class="field"></label>
+              </div>
+              <label class="checkRow"><input id="chkLongBreak" type="checkbox"> 启用短休息 / 长休息交替周期</label>
+              <label class="checkRow"><input id="chkSound" type="checkbox"> 专注/休息结束时播放柔和提示音</label>
+            </div>
+            <div class="rowEnd">
+              <button id="btnSaveSettings" class="primary">保存设置</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <div id="toast" class="toast" hidden></div>
+  <script type="module" src="walk/walklang.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

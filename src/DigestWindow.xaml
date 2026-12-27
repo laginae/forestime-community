@@ -1,0 +1,102 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="森时 · AI 工作总结" Width="686" Height="610" MinWidth="515" MinHeight="425"
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource FT.Canvas}" FontFamily="Microsoft YaHei UI"
+        FontSize="13" Foreground="{DynamicResource FT.Ink}" UseLayoutRounding="True">
+  <Window.Resources>
+    <Style x:Key="Hint" TargetType="TextBlock">
+      <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Foreground" Value="{DynamicResource FT.Muted}"/>
+      <Setter Property="FontSize" Value="12"/><Setter Property="LineHeight" Value="19"/>
+    </Style>
+    <Style TargetType="TabItem">
+      <Setter Property="Foreground" Value="{DynamicResource FT.Text}"/>
+      <Setter Property="Padding" Value="12,7"/><Setter Property="Margin" Value="0,0,3,5"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem">
+        <Border x:Name="Pill" Background="Transparent" CornerRadius="8" Padding="{TemplateBinding Padding}">
+          <ContentPresenter ContentSource="Header"/></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Pill" Property="Background" Value="{DynamicResource FT.Soft}"/></Trigger>
+          <Trigger Property="IsSelected" Value="True"><Setter TargetName="Pill" Property="Background" Value="{DynamicResource FT.Selected}"/><Setter TargetName="Pill" Property="TextElement.FontWeight" Value="SemiBold"/></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Pill" Property="BorderBrush" Value="{DynamicResource FT.Edge}"/><Setter TargetName="Pill" Property="BorderThickness" Value="1"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Reader" TargetType="TextBox">
+      <Setter Property="Background" Value="{DynamicResource FT.Paper}"/><Setter Property="Foreground" Value="{DynamicResource FT.Ink}"/><Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="6"/><Setter Property="IsReadOnly" Value="True"/>
+      <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="AcceptsReturn" Value="True"/><Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+      <Setter Property="TextBlock.LineHeight" Value="23"/><Setter Property="FontSize" Value="14"/>
+    </Style>
+  </Window.Resources>
+  <Border Padding="20,16" Background="{DynamicResource FT.Canvas}"><Grid>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="12"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Grid>
+      <StackPanel><TextBlock Text="AI 工作总结" FontSize="24" FontWeight="SemiBold"/>
+        <TextBlock x:Name="DigestRange" Style="{StaticResource Hint}" Margin="1,3,0,0"/></StackPanel>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,3,0,0">
+        <ComboBox x:Name="ReportKindBox" Width="86" Height="29" Style="{DynamicResource WorkPicker}" AutomationProperties.Name="报告类型"/>
+        <DatePicker x:Name="DigestDate" Margin="8,0,0,0" VerticalAlignment="Center" Width="136" AutomationProperties.Name="选择报告所在日期"/>
+      </StackPanel>
+    </Grid>
+    <TabControl x:Name="DigestTabs" Grid.Row="2" Background="{DynamicResource FT.Paper}" BorderBrush="{DynamicResource FT.Line}" Padding="11">
+      <TabItem Header="报告正文"><Grid>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <TextBlock x:Name="ReportCaption" Margin="6,4,6,7" Style="{StaticResource Hint}"/>
+        <RichTextBox x:Name="ReportText" Grid.Row="1" IsReadOnly="True" IsDocumentEnabled="True" Background="{DynamicResource FT.Paper}" Foreground="{DynamicResource FT.Ink}" BorderThickness="0" Padding="6" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="报告正文"/>
+        <StackPanel Grid.Row="2">
+          <Expander x:Name="ReportSourceList" Header="本次展开的任务" Visibility="Collapsed" Margin="6,4">
+            <ScrollViewer MaxHeight="108" VerticalScrollBarVisibility="Auto"><WrapPanel x:Name="SourceButtons"/></ScrollViewer>
+          </Expander>
+          <DockPanel Margin="5,4"><Button x:Name="KeepWeekAction" DockPanel.Dock="Right" Content="下周试一件事…" Style="{DynamicResource SoftButton}" Padding="12,5" Visibility="Collapsed"/>
+            <TextBlock x:Name="WeekActionPreview" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource FT.Text}" FontSize="12"/>
+          </DockPanel>
+        </StackPanel>
+      </Grid></TabItem>
+      <TabItem Header="发送预览"><Grid>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+        <WrapPanel>
+          <CheckBox x:Name="DeepReview" Style="{DynamicResource Toggle}" Content="深入复盘" Margin="7,6,12,5"
+                    ToolTip="包含专注规律与计划偏差，生成或保存设置后也用于自动报告。"/>
+          <CheckBox x:Name="IncludeProjectSummary" Style="{DynamicResource Toggle}" Content="仅本次附上项目名称与统计" Margin="7,6,9,5"
+                    ToolTip="仅从此页手动生成时发送。仅统计模式下不可选，自动报告不附项目。"/>
+        </WrapPanel>
+        <TextBlock Grid.Row="1" Text="MiMo 会收到下方资料。项目选项离开此页即取消，含项目的报告不参与云同步。" Margin="6,4,6,7" Style="{StaticResource Hint}"/>
+        <TextBox x:Name="DigestPreview" Grid.Row="2" Style="{StaticResource Reader}" AutomationProperties.Name="待发送的本期记录"/>
+      </Grid></TabItem>
+      <TabItem Header="连接与定时"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Margin="5,1,7,4">
+        <TextBlock Text="小米 MiMo · mimo-v2.6-pro" FontSize="15" FontWeight="SemiBold"/>
+        <TextBlock x:Name="ConnectionText" Style="{StaticResource Hint}" Margin="0,3,0,5"/>
+        <StackPanel Margin="0,5,0,0">
+          <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <PasswordBox x:Name="ApiKey" MaxLength="2048" VerticalContentAlignment="Center" Padding="6,3" AutomationProperties.Name="MiMo 密钥"/>
+            <Button x:Name="StoreKey" Grid.Column="1" Content="保存密钥" Margin="6,0,0,0" Style="{DynamicResource SoftButton}"/>
+            <Button x:Name="ForgetKey" Grid.Column="2" Content="移除" Margin="6,0,0,0" Style="{DynamicResource SoftButton}"/>
+          </Grid><TextBlock Text="密钥由当前 Windows 账户加密保存，也可使用 FORESTIME_COMMUNITY_MIMO_API_KEY 环境变量。" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
+          <WrapPanel Margin="0,7,0,0">
+            <Button x:Name="TestKey" Content="测试密钥" Style="{DynamicResource SoftButton}" Padding="13,6"/>
+            <TextBlock Text="验证输入或已保存的密钥" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+          </WrapPanel>
+          <TextBlock x:Name="KeyTestMessage" Style="{StaticResource Hint}" Margin="0,5,0,0" AutomationProperties.LiveSetting="Polite"/>
+        </StackPanel>
+        <Border Height="1" Background="{DynamicResource FT.Line}" Margin="0,12,0,10"/>
+        <CheckBox x:Name="AutoDigest" Content="自动生成工作日报" Style="{DynamicResource Toggle}"/>
+        <WrapPanel Margin="0,6,0,3"><TextBlock Text="日报时机" VerticalAlignment="Center" Margin="0,0,8,0"/>
+          <ComboBox x:Name="DailyTriggerBox" MinWidth="228" Height="30" Style="{DynamicResource WorkPicker}" AutomationProperties.Name="日报生成时机"/></WrapPanel>
+        <CheckBox x:Name="AutoWeek" Content="每周一生成上周周报" Style="{DynamicResource Toggle}" Margin="0,6,0,0"/>
+        <CheckBox x:Name="AutoMonth" Content="每月 1 日生成上月月报" Style="{DynamicResource Toggle}" Margin="0,6,0,0"/>
+        <WrapPanel Margin="0,8,0,0"><TextBlock Text="定时报告的生成时间" VerticalAlignment="Center" Margin="0,0,7,0"/>
+          <TextBox x:Name="DigestTime" Width="75" Height="30" MaxLength="5" Padding="5,3" Style="{DynamicResource Field}" AutomationProperties.Name="自动生成时间"/>
+        </WrapPanel>
+        <TextBlock Text="从启用时所在的日、周或月开始，有记录才生成。森时退出后错过的报告会在下次打开时补做。" Style="{StaticResource Hint}" Margin="0,4,0,8"/>
+        <CheckBox x:Name="IncludeTaskText" Content="附上任务名、开始计划、勾选和结束补充" Style="{DynamicResource Toggle}"/>
+        <TextBlock Text="关闭后只发统计，不含任务和三行日志原文。深入复盘在「发送预览」开关，三行日志还需在日志页授权。" Style="{StaticResource Hint}" Margin="0,3,0,7"/>
+        <Button x:Name="SaveDigestSettings" Content="保存设置" HorizontalAlignment="Left" Style="{DynamicResource SoftButton}"/>
+      </StackPanel></ScrollViewer></TabItem>
+    </TabControl>
+    <TextBlock x:Name="DigestMessage" Grid.Row="3" Style="{StaticResource Hint}" Margin="2,6,2,4" AutomationProperties.LiveSetting="Polite"/>
+    <Grid Grid.Row="4"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <Button x:Name="ExportDigest" Content="导出 Markdown…" HorizontalAlignment="Left" Style="{DynamicResource SoftButton}"/>
+      <Button x:Name="GenerateDigest" Grid.Column="1" Content="生成这天的日报" Style="{DynamicResource PrimaryButton}" MinWidth="132" Padding="11,5"/>
+    </Grid>
+  </Grid></Border>
+</Window>

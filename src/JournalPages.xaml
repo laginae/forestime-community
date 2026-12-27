@@ -1,0 +1,364 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      TextElement.FontFamily="Microsoft YaHei UI" TextElement.FontSize="13" TextElement.Foreground="{DynamicResource FT.Ink}">
+  <Grid.Resources>
+    <Style x:Key="Card" TargetType="Border">
+      <Setter Property="Background" Value="{DynamicResource FT.Paper}"/><Setter Property="BorderBrush" Value="{DynamicResource FT.Line}"/>
+      <Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="20"/>
+    </Style>
+    <Style x:Key="Label" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{DynamicResource FT.Muted}"/>
+    </Style>
+    <Style x:Key="Section" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="18"/><Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style x:Key="Metric" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="28"/><Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{DynamicResource FT.Ink}"/><Setter Property="Margin" Value="0,3,0,0"/>
+      <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
+    </Style>
+    <Style x:Key="JournalButton" TargetType="Button">
+      <Setter Property="Padding" Value="10,6"/><Setter Property="Foreground" Value="{DynamicResource FT.Text}"/>
+      <Setter Property="Background" Value="{DynamicResource FT.Soft}"/><Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="1"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value><ControlTemplate TargetType="Button">
+          <Border x:Name="Face" CornerRadius="8" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource FT.Edge}"/></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource FT.Edge}"/></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Opacity" Value=".76"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Face" Property="Opacity" Value=".38"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value>
+      </Setter>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    </Style>
+    <DrawingImage x:Key="Butterfly"><DrawingImage.Drawing><DrawingGroup>
+      <GeometryDrawing Brush="Transparent" Geometry="M0,0 H48 V40 H0Z"/>
+      <GeometryDrawing Brush="#D29F56" Geometry="M23,23 C13,23 3,12 6,7 C11,1 22,13 24,19 C28,9 39,3 42,8 C44,14 36,23 27,24 C36,24 36,33 31,33 Q26,32 24,25 C18,36 10,32 12,27 Q15,22 23,23 Z"/>
+      <GeometryDrawing Brush="#F3DC8F" Geometry="M21,20 Q7,14 8,8 Q15,7 21,20 Z M28,20 Q34,10 39,10 Q38,16 28,20 Z"/>
+      <GeometryDrawing Brush="#6E5944" Geometry="M21,15 Q23,14 25,21 L26,29 Q23,29 22,22 Z"/>
+    </DrawingGroup></DrawingImage.Drawing></DrawingImage>
+    <DrawingImage x:Key="Songbird"><DrawingImage.Drawing><DrawingGroup>
+      <GeometryDrawing Brush="Transparent" Geometry="M0,0 H48 V40 H0Z"/>
+      <GeometryDrawing Brush="#587787" Geometry="M3,14 L17,20 C21,19 23,13 25,10 C31,3 39,9 38,16 L43,18 L37,20 C35,32 19,34 12,25 Z"/>
+      <GeometryDrawing Brush="#EED5A1" Geometry="M18,26 Q26,26 31,17 Q33,14 38,16 L37,21 Q32,32 22,30 Z"/>
+      <GeometryDrawing Brush="#7EA2A7" Geometry="M10,17 Q20,21 27,17 Q25,25 18,25 Z"/>
+      <GeometryDrawing Brush="#3E504B" Geometry="M32,12 A1.5,1.5 0 1 0 35,12 A1.5,1.5 0 1 0 32,12 M23,29 L24,34 L22,34 Z M27,29 L30,34 L28,34 Z"/>
+    </DrawingGroup></DrawingImage.Drawing></DrawingImage>
+    <DrawingImage x:Key="Squirrel"><DrawingImage.Drawing><DrawingGroup>
+      <GeometryDrawing Brush="Transparent" Geometry="M0,0 H48 V40 H0Z"/>
+      <GeometryDrawing Brush="#B27D58" Geometry="M24,33 C12,37 3,30 4,20 C4,10 14,8 15,14 C11,17 11,21 16,22 C21,23 20,14 28,14 L29,7 L33,13 L36,8 L37,15 L43,20 L38,23 L32,23 Q35,28 33,31 L39,34 L25,35 Z"/>
+      <GeometryDrawing Brush="#D39F70" Geometry="M7,24 Q6,15 12,14 Q8,20 15,24 Q20,26 23,22 Q22,33 14,31 Z"/>
+      <GeometryDrawing Brush="#E9D0A6" Geometry="M26,30 Q24,22 30,20 L33,21 Q31,27 30,31 Z"/>
+      <GeometryDrawing Brush="#443F37" Geometry="M34,17 A1.2,1.2 0 1 0 36.4,17 A1.2,1.2 0 1 0 34,17"/>
+    </DrawingGroup></DrawingImage.Drawing></DrawingImage>
+    <DrawingImage x:Key="Spruce"><DrawingImage.Drawing><DrawingGroup>
+      <GeometryDrawing Brush="Transparent" Geometry="M0,0 H80 V102 H0 Z"/>
+      <GeometryDrawing Brush="#364B4026" Geometry="M12,94 C12,87 66,87 69,93 C68,100 13,101 12,94 Z"/>
+      <GeometryDrawing Brush="#735640" Geometry="M36,66 L43,65 L45,93 Q40,96 35,93 Z"/>
+      <GeometryDrawing Brush="#365C50" Geometry="M40,12 Q34,29 23,42 L31,40 Q24,52 15,60 Q22,62 29,59 Q22,71 10,79 Q37,89 68,78 Q56,68 50,58 L63,61 Q53,50 47,39 L56,42 Q46,28 40,12 Z"/>
+      <GeometryDrawing Brush="#507D67" Geometry="M40,12 Q32,31 23,42 Q33,47 49,40 L41,38 Q45,35 47,32 Z M31,45 Q24,55 16,60 Q33,67 51,55 Q37,57 31,53 L37,49 Z M24,66 L12,79 Q28,85 51,76 Q32,77 24,72 L31,67 Z"/>
+      <GeometryDrawing Brush="#87A890" Geometry="M40,13 Q36,24 32,30 L40,27 L43,29 Z"/>
+    </DrawingGroup></DrawingImage.Drawing></DrawingImage>
+    <DrawingImage x:Key="Oak"><DrawingImage.Drawing><DrawingGroup>
+      <GeometryDrawing Brush="Transparent" Geometry="M0,0 H80 V102 H0 Z"/>
+      <GeometryDrawing Brush="#364B4026" Geometry="M8,94 C10,87 72,87 73,94 C69,100 13,101 8,94 Z"/>
+      <GeometryDrawing Brush="#866247" Geometry="M36,52 L43,49 L42,70 L55,57 L57,61 L43,78 L46,94 Q38,97 34,93 L37,76 L23,65 L25,61 L37,69 Z"/>
+      <GeometryDrawing Brush="#64814F" Geometry="M9,52 Q2,38 17,33 Q16,20 29,20 Q35,9 47,16 Q61,10 64,25 Q78,26 72,40 Q83,51 71,60 Q69,73 54,69 Q42,80 31,70 Q13,75 13,62 Q5,61 9,52 Z"/>
+      <GeometryDrawing Brush="#86A360" Geometry="M10,52 Q3,37 18,33 Q16,21 30,21 Q35,10 47,17 Q61,11 63,27 Q56,24 50,28 Q47,38 38,36 Q33,49 20,46 Q16,52 10,52 Z"/>
+      <GeometryDrawing Brush="#A6BC78" Geometry="M20,31 Q20,21 30,22 Q35,14 43,18 Q39,20 38,25 Q27,24 25,32 Z"/>
+      <GeometryDrawing Brush="#78955A" Geometry="M36,54 Q44,58 50,49 Q61,52 64,42 Q72,42 71,49 Q67,61 56,58 Q44,68 36,60 Z"/>
+    </DrawingGroup></DrawingImage.Drawing></DrawingImage>
+    <DrawingImage x:Key="Ginkgo"><DrawingImage.Drawing><DrawingGroup>
+      <GeometryDrawing Brush="Transparent" Geometry="M0,0 H80 V102 H0 Z"/>
+      <GeometryDrawing Brush="#364B4026" Geometry="M13,94 C16,87 66,88 68,94 C62,100 16,100 13,94 Z"/>
+      <GeometryDrawing Brush="#907353" Geometry="M38,40 L43,39 L42,62 L56,46 L57,51 L42,71 L44,94 Q39,97 35,93 L38,73 L22,56 L23,51 L39,66 Z"/>
+      <GeometryDrawing Brush="#B29B52" Geometry="M12,51 Q6,40 16,35 Q11,26 24,24 Q23,15 32,17 Q39,7 44,16 Q55,12 57,23 Q70,23 66,35 Q79,40 69,51 Q72,62 56,65 Q46,73 39,64 Q26,71 22,61 Q12,64 12,51 Z"/>
+      <GeometryDrawing Brush="#D7BD6A" Geometry="M13,52 Q7,39 18,35 Q12,26 25,25 Q23,16 33,18 Q38,9 45,17 Q55,13 57,24 Q49,25 46,36 Q33,32 30,45 Q20,42 13,52 Z"/>
+      <GeometryDrawing Brush="#E8D38E" Geometry="M26,30 Q23,23 31,22 Q37,14 42,19 Q35,21 33,28 Z"/>
+      <GeometryDrawing Brush="#C6AC61" Geometry="M39,51 Q46,47 51,49 Q56,37 63,39 Q70,46 58,55 Q52,62 45,59 Z"/>
+    </DrawingGroup></DrawingImage.Drawing></DrawingImage>
+    <DrawingImage x:Key="Cherry"><DrawingImage.Drawing><DrawingGroup>
+      <GeometryDrawing Brush="Transparent" Geometry="M0,0 H80 V102 H0 Z"/>
+      <GeometryDrawing Brush="#364B4026" Geometry="M10,94 C12,88 66,87 70,94 C66,100 16,100 10,94 Z"/>
+      <GeometryDrawing Brush="#805C51" Geometry="M34,53 L39,50 L42,68 L54,52 L58,53 L43,75 L46,93 Q41,97 34,93 L38,73 L22,60 L24,55 L37,65 Z"/>
+      <GeometryDrawing Brush="#B88687" Geometry="M10,51 Q2,36 17,33 Q14,22 27,23 Q30,12 42,18 Q54,12 60,24 Q72,21 70,35 Q82,43 70,52 Q74,66 58,64 Q48,75 38,67 Q27,75 21,65 Q7,65 10,51 Z"/>
+      <GeometryDrawing Brush="#D6A4A1" Geometry="M10,51 Q3,39 17,33 Q16,23 28,24 Q32,13 42,19 Q54,13 60,25 Q66,23 69,29 Q57,26 54,36 Q42,32 37,44 Q25,40 20,51 Z"/>
+      <GeometryDrawing Brush="#E9BBB1" Geometry="M19,34 Q19,25 29,27 Q31,18 41,21 Q36,23 35,29 Q25,28 23,36 Z M36,52 Q40,45 46,48 Q51,44 54,48 Q48,54 43,53 Z"/>
+    </DrawingGroup></DrawingImage.Drawing></DrawingImage>
+  </Grid.Resources>
+
+  <Grid x:Name="ForestPage" AutomationProperties.Name="工作森林">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="16"/><RowDefinition Height="Auto"/><RowDefinition Height="16"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+    <Grid>
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <TextBlock Text="工作森林" FontSize="27" FontWeight="SemiBold"/>
+        <Button x:Name="EnterForestWalk" Style="{DynamicResource PrimaryButton}" VerticalAlignment="Center" Height="33"
+                Margin="16,2,0,0" Padding="13,4" FontSize="13" AutomationProperties.Name="林间漫步"
+                ToolTip="走进三维林地，沿路看自己种下的树">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Path Width="16" Height="16" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.55" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                  Data="M7,15 L1,15 5,9 3,9 8,1 13,9 11,9 15,15 9,15 M8,15 V19 M13,19 C20,18 12,14 20,12"/>
+            <TextBlock Text="林间漫步" Margin="6,0,0,0" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+        <TextBlock x:Name="ForestDate" VerticalAlignment="Center" Style="{StaticResource Label}" Margin="0,0,16,0"/>
+        <TextBlock Text="林间景色" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+        <ComboBox x:Name="GroveSeason" Style="{DynamicResource WorkPicker}" Width="109" Height="30" AutomationProperties.Name="季节"/>
+        <ComboBox x:Name="GroveLight" Style="{DynamicResource WorkPicker}" Width="109" Height="30" Margin="6,0,0,0" AutomationProperties.Name="光照"/>
+      </StackPanel>
+    </Grid>
+    <Grid Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <Border Style="{StaticResource Card}" Padding="20,13"><StackPanel><TextBlock Text="今日工作" Style="{StaticResource Label}"/><Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left"><TextBlock x:Name="TodayValue" Style="{StaticResource Metric}"/></Viewbox></StackPanel></Border>
+      <Border Grid.Column="2" Style="{StaticResource Card}" Padding="20,13"><StackPanel><TextBlock Text="本周工作" Style="{StaticResource Label}"/><Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left"><TextBlock x:Name="WeekValue" Style="{StaticResource Metric}"/></Viewbox></StackPanel></Border>
+      <Border Grid.Column="4" Style="{StaticResource Card}" Background="{DynamicResource FT.Soft}" Padding="20,13"><StackPanel><TextBlock Text="累计工作" Style="{StaticResource Label}"/><Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left"><TextBlock x:Name="TotalValue" Style="{StaticResource Metric}"/></Viewbox></StackPanel></Border>
+    </Grid>
+    <Grid Grid.Row="4"><Grid.ColumnDefinitions><ColumnDefinition Width="1.55*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
+      <Border Style="{StaticResource Card}" Padding="18">
+        <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center"><TextBlock Text="我的林地" Style="{StaticResource Section}"/>
+              <TextBlock x:Name="PlantedCount" Margin="1,3,0,0" FontSize="12" Foreground="{DynamicResource FT.Text}"/></StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+              <Button x:Name="AllGrove" Content="全部" Style="{StaticResource JournalButton}" FontSize="12" Padding="9,4" ToolTip="查看全部已种的树"/>
+              <Button x:Name="TodayGrove" Content="今日" Style="{StaticResource JournalButton}" FontSize="12" Padding="9,4" Margin="4,0,0,0" ToolTip="只看今天种下的树"/>
+            </StackPanel>
+            <Border Grid.Column="2" Margin="12,0,0,0" VerticalAlignment="Center" Background="{DynamicResource FT.Soft}" CornerRadius="10" Padding="3">
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="FlatGrove" Content="平面" Style="{StaticResource JournalButton}" FontSize="12" Padding="9,4" ToolTip="平面林地"/>
+                <Button x:Name="RaisedGrove" Content="立体" Style="{StaticResource JournalButton}" FontSize="12" Padding="9,4" ToolTip="斜俯视立体林地"/>
+              </StackPanel>
+            </Border>
+          </Grid>
+          <Grid Grid.Row="1">
+            <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <Viewbox Margin="0,9,0,8" Stretch="Uniform">
+            <Canvas Width="560" Height="258" ClipToBounds="True" AutomationProperties.Name="已种下的树">
+              <Canvas x:Name="FlatLandscape" Width="560" Height="258" IsHitTestVisible="False">
+                <Image x:Name="FlatScene" Width="560" Height="258" Stretch="Fill"/>
+              </Canvas>
+              <Canvas x:Name="RaisedLandscape" Width="560" Height="258" Visibility="Collapsed" IsHitTestVisible="False">
+                <Image x:Name="RaisedScene" Width="560" Height="258" Stretch="Fill"/>
+              </Canvas>
+              <Image x:Name="GrowingTree" Visibility="Collapsed"/>
+              <Canvas x:Name="GroveTrees" Width="560" Height="258"/>
+              <Canvas x:Name="ForestVisitors" Width="560" Height="258">
+                <Image x:Name="VisitButterfly" Canvas.Left="123" Canvas.Top="137" Source="{StaticResource Butterfly}" Width="23" Height="21" ToolTip="林间访客 · 金翅蝶"/>
+                <Image x:Name="VisitBird" Canvas.Left="420" Canvas.Top="64" Source="{StaticResource Songbird}" Width="30" Height="25" ToolTip="林间访客 · 山雀"/>
+                <Image x:Name="VisitSquirrel" Canvas.Left="320" Canvas.Top="186" Source="{StaticResource Squirrel}" Width="30" Height="26" ToolTip="林间访客 · 松鼠"/>
+              </Canvas>
+              <Image x:Name="SeasonGuest" Visibility="Collapsed" IsHitTestVisible="False"/>
+              <Border x:Name="GrowthBadge" Background="#E02C5146" Visibility="Collapsed" IsHitTestVisible="False" Width="68" Height="19" CornerRadius="9">
+                <TextBlock x:Name="GrowthPercent" Foreground="#FFFFFF" TextAlignment="Center" VerticalAlignment="Center" FontSize="11"/>
+              </Border>
+              <Border x:Name="TodayGroveEmpty" Canvas.Left="175" Canvas.Top="107" Width="210" Background="{DynamicResource FT.Soft}" CornerRadius="9" Padding="10,8" Visibility="Collapsed">
+                <TextBlock Text="今天还没有种树，慢慢来。" TextAlignment="Center" Foreground="{DynamicResource FT.Muted}" FontSize="13"/>
+              </Border>
+            </Canvas>
+          </Viewbox>
+            <DockPanel Grid.Row="1" Margin="2,0,2,10">
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="ForestJumpProjectWalk" Content="看这片林" Style="{StaticResource JournalButton}" FontSize="11.5" Padding="8,2" Margin="0,0,8,0" Visibility="Collapsed"
+                        ToolTip="在三维林地中按所选项目高亮并回看生长过程"/>
+                <Button x:Name="EditTodayTrees" Content="调整树牌" Style="{StaticResource JournalButton}" FontSize="11.5" Padding="8,2" Margin="0,0,8,0" Visibility="Collapsed"
+                        ToolTip="查看今天种下的树，修改工作名称、类型和项目"/>
+                <TextBlock x:Name="TreeClickHint" Text="点树回看当天工作" Style="{StaticResource Label}" VerticalAlignment="Center"/>
+              </StackPanel>
+              <TextBlock x:Name="SceneLabel" Style="{StaticResource Label}" VerticalAlignment="Center"/>
+            </DockPanel>
+          </Grid>
+          <Grid x:Name="PlotNavigation" Grid.Row="2" HorizontalAlignment="Center" Margin="0,0,0,7"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Button x:Name="PrevPlot" Content="‹" Style="{StaticResource JournalButton}" AutomationProperties.Name="上一片林地"/>
+            <TextBlock x:Name="PlotRange" Grid.Column="1" VerticalAlignment="Center" Margin="10,0" Style="{StaticResource Label}"/>
+            <Button x:Name="NextPlot" Grid.Column="2" Content="›" Style="{StaticResource JournalButton}" AutomationProperties.Name="下一片林地"/>
+          </Grid>
+          <Border Grid.Row="3" Background="{DynamicResource FT.Field}" CornerRadius="13" Padding="15,10"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="49"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <Image x:Name="NextTreeIcon" Width="38" Height="50" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"/>
+            <StackPanel Grid.Column="1">
+            <TextBlock x:Name="NextTreeText" FontWeight="SemiBold" Foreground="{DynamicResource FT.Text}"/>
+            <ProgressBar x:Name="TreeProgress" AutomationProperties.Name="下一棵树的生长进度" Minimum="0" Maximum="1" Height="6" Background="{DynamicResource FT.Selected}" Foreground="{DynamicResource FT.Leaf}" Margin="0,9,0,6">
+              <ProgressBar.Template><ControlTemplate TargetType="ProgressBar"><Grid><Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="3"/><Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="3" HorizontalAlignment="Left"/></Grid></ControlTemplate></ProgressBar.Template>
+            </ProgressBar>
+            <TextBlock x:Name="TreeRule" Style="{StaticResource Label}" FontSize="12" TextWrapping="Wrap"/>
+          </StackPanel></Grid></Border>
+        </Grid>
+      </Border>
+      <Border Grid.Column="2" Style="{StaticResource Card}" Padding="18">
+        <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+          <DockPanel><StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <Button x:Name="AlbumButton" Content="林地图鉴" Style="{StaticResource JournalButton}" FontSize="12" Margin="0,0,5,0"/>
+            <Button x:Name="SettingsButton" Content="树种设置" VerticalAlignment="Center" Style="{StaticResource JournalButton}" FontSize="12"/>
+          </StackPanel><TextBlock x:Name="WeekPanelTitle" Text="每周记录" VerticalAlignment="Center" Style="{StaticResource Section}"/></DockPanel>
+          <Grid x:Name="WeekPanel" Grid.Row="1" Margin="0,14,0,0"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <Button x:Name="PrevWeek" Content="‹" Style="{StaticResource JournalButton}" AutomationProperties.Name="上一周"/>
+              <TextBlock x:Name="WeekRange" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold"/>
+              <Button x:Name="NextWeek" Grid.Column="2" Content="›" Style="{StaticResource JournalButton}" AutomationProperties.Name="下一周"/>
+            </Grid>
+            <TextBlock x:Name="SelectedWeekTotal" Grid.Row="1" Style="{StaticResource Label}" Margin="0,12,0,6"/>
+            <UniformGrid x:Name="WeekRows" Grid.Row="2" Rows="7" Columns="1"/>
+            <Button x:Name="ThisWeek" Grid.Row="3" Content="回到本周" Style="{StaticResource JournalButton}" HorizontalAlignment="Right" FontSize="12" Margin="0,6,0,0"/>
+          </Grid>
+          <ScrollViewer x:Name="AlbumPanel" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,10,0,0">
+            <StackPanel>
+              <TextBlock x:Name="CollectionCount" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource FT.Text}"/>
+              <UniformGrid x:Name="SpeciesAlbum" Columns="2" Margin="0,6,0,10"/>
+              <TextBlock x:Name="VisitorHeading" Text="林间访客" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource FT.Text}"/>
+              <StackPanel x:Name="VisitorAlbum" Margin="0,4,0,0"/>
+              <TextBlock x:Name="WildGuestText" Margin="0,8,0,0" Style="{StaticResource Label}" TextWrapping="Wrap"/>
+            </StackPanel>
+          </ScrollViewer>
+          <StackPanel x:Name="SettingsPanel" Grid.Row="1" Visibility="Collapsed" Margin="0,16,0,0">
+            <TextBlock Text="满 25 分钟时，按当时的工作类型种树。这里的选择对今后种下的树生效。" Style="{StaticResource Label}" TextWrapping="Wrap" LineHeight="19"/>
+            <StackPanel x:Name="SpeciesRows" Margin="0,12,0,0"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+
+  <Grid x:Name="CalendarPage" Visibility="Collapsed" AutomationProperties.Name="工作月历">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="14"/><RowDefinition/></Grid.RowDefinitions>
+    <Grid><TextBlock Text="工作月历" FontSize="27" FontWeight="SemiBold"/><StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+      <Button x:Name="PrevMonth" Content="‹" Style="{StaticResource JournalButton}" AutomationProperties.Name="上个月"/>
+      <TextBlock x:Name="MonthTitle" MinWidth="122" TextAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="16"/>
+      <Button x:Name="NextMonth" Content="›" Style="{StaticResource JournalButton}" AutomationProperties.Name="下个月"/>
+      <Button x:Name="ThisMonth" Content="今天" Style="{StaticResource JournalButton}" Margin="9,0,0,0"/>
+      <Button x:Name="ReviewButton" Content="复盘日志" Style="{StaticResource JournalButton}" Margin="9,0,0,0" AutomationProperties.Name="复盘日志与数据管理"/>
+      <Button x:Name="DayDigestButton" Content="AI 工作总结" Style="{StaticResource JournalButton}" Margin="7,0,0,0" ToolTip="查看或生成所选日期的日报、周报、月报"/>
+    </StackPanel></Grid>
+    <Border x:Name="CalendarProjectBar" Grid.Row="1" Visibility="Collapsed" Style="{StaticResource Card}" Background="{DynamicResource FT.Panel}" Padding="14,9" Margin="0,10,0,0">
+      <DockPanel LastChildFill="True">
+        <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,0,0">
+          <Button x:Name="CalendarJumpToForest" Content="看这片林" Style="{DynamicResource PrimaryButton}" FontSize="12" Padding="11,5" Margin="0,0,6,0"
+                  ToolTip="跳转到三维林地并定位到当前筛选项目与日期"/>
+          <Button x:Name="CalendarExportProject" Content="导出项目…" Style="{StaticResource JournalButton}" FontSize="12" Padding="9,5"
+                  ToolTip="显式导出当前项目与月份范围的 CSV 或 Markdown"/>
+          <Button x:Name="CalendarProjectConflicts" Content="核对重叠" Style="{StaticResource JournalButton}" FontSize="12" Padding="8,5" Margin="5,0,0,0" Visibility="Collapsed"/>
+        </WrapPanel>
+        <WrapPanel VerticalAlignment="Center">
+          <TextBlock Text="项目筛选" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+          <ComboBox x:Name="CalendarProjectFilter" Width="168" Height="30" Style="{DynamicResource WorkPicker}" AutomationProperties.Name="月历项目筛选" Margin="0,0,12,0">
+            <ComboBox.ItemTemplate><DataTemplate>
+              <TextBlock Text="{Binding Label}" ToolTip="{Binding Tooltip}" TextTrimming="CharacterEllipsis" MaxWidth="165"/>
+            </DataTemplate></ComboBox.ItemTemplate>
+          </ComboBox>
+          <TextBlock x:Name="CalendarProjectSummary" FontSize="12" Foreground="{DynamicResource FT.Text}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+        </WrapPanel>
+      </DockPanel>
+    </Border>
+    <Grid Grid.Row="3"><Grid.ColumnDefinitions><ColumnDefinition Width="2.5*"/><ColumnDefinition Width="15"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <Border Style="{StaticResource Card}" Padding="11,15,11,11"><Grid><Grid.RowDefinitions><RowDefinition Height="28"/><RowDefinition/><RowDefinition Height="32"/></Grid.RowDefinitions>
+        <UniformGrid x:Name="Weekdays" Rows="1" Columns="7"/>
+        <UniformGrid x:Name="MonthDays" Grid.Row="1" Columns="7" Rows="6"/>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,9,0,0">
+          <TextBlock Text="每日工时" Style="{StaticResource Label}" Margin="0,0,10,0"/>
+          <Border Background="{DynamicResource FT.Heat1}" CornerRadius="4" Width="19" Height="13"/>
+          <TextBlock Text="有记录" Style="{StaticResource Label}" Margin="5,0,16,0"/>
+          <Border Background="{DynamicResource FT.Heat2}" CornerRadius="4" Width="19" Height="13"/>
+          <TextBlock Text="30 分起" Style="{StaticResource Label}" Margin="5,0,16,0"/>
+          <Border Background="{DynamicResource FT.Heat3}" CornerRadius="4" Width="19" Height="13"/>
+          <TextBlock Text="90 分起" Style="{StaticResource Label}" Margin="5,0,16,0"/>
+          <Border Background="{DynamicResource FT.Heat4}" CornerRadius="4" Width="19" Height="13"/>
+          <TextBlock Text="3 小时起" Style="{StaticResource Label}" Margin="5,0,0,0"/>
+        </StackPanel>
+      </Grid></Border>
+      <Border Grid.Column="2" Style="{StaticResource Card}" Background="{DynamicResource FT.Panel}" Padding="18,19">
+        <Grid>
+        <ScrollViewer x:Name="DayDetails" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+          <TextBlock Text="当月合计" Style="{StaticResource Label}"/>
+          <TextBlock x:Name="MonthHours" Style="{StaticResource Metric}" FontSize="25" TextWrapping="Wrap"/>
+          <TextBlock x:Name="MonthRest" Foreground="{DynamicResource FT.Muted}" Margin="0,3,0,0" TextWrapping="Wrap"/>
+          <TextBlock x:Name="MonthTrees" Foreground="{DynamicResource FT.Muted}" Margin="0,4,0,14"/>
+          <Border Height="1" Background="{DynamicResource FT.Line}" Margin="0,0,0,16"/>
+          <TextBlock x:Name="DayHeading" Style="{StaticResource Section}" FontSize="17"/>
+          <TextBlock x:Name="DayHours" Foreground="{DynamicResource FT.Muted}" Margin="0,5,0,0"/>
+          <TextBlock x:Name="DayRest" Foreground="{DynamicResource FT.Muted}" Margin="0,3,0,10" TextWrapping="Wrap"/>
+          <Border x:Name="DayProjectCard" Visibility="Collapsed" Background="{DynamicResource FT.Soft}" BorderBrush="{DynamicResource FT.Line}" BorderThickness="1" CornerRadius="10" Padding="10,8" Margin="0,0,0,10">
+            <StackPanel>
+              <DockPanel>
+                <Button x:Name="DayJumpToForest" DockPanel.Dock="Right" Content="看这片林" Style="{StaticResource JournalButton}" FontSize="11.5" Padding="8,3"/>
+                <TextBlock x:Name="DayProjectHeading" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource FT.Ink}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+              </DockPanel>
+              <TextBlock x:Name="DayProjectStats" FontSize="12" Foreground="{DynamicResource FT.Text}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+              <TextBlock x:Name="DayProjectNote" FontSize="11.5" Foreground="{DynamicResource FT.Muted}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+            </StackPanel>
+          </Border>
+          <Expander x:Name="ViewDayTasks" Header="当天工作记录" Foreground="{DynamicResource FT.Text}" FontSize="12" Margin="0,0,0,10">
+            <StackPanel x:Name="DayTaskLinks" Margin="1,6,2,0"/>
+          </Expander>
+          <Grid Margin="0,3,0,5"><TextBlock Text="工作时段" FontWeight="SemiBold"/>
+            <TextBlock Text="每格 1 小时" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource FT.Muted}"/></Grid>
+          <Grid x:Name="WorkHoursChart" Margin="0,0,-2,0">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <UniformGrid x:Name="WorkHourGroups" Rows="4" Columns="1">
+              <TextBlock Text="凌晨" Foreground="{DynamicResource FT.Muted}" FontSize="12" VerticalAlignment="Center"/>
+              <TextBlock Text="上午" Foreground="{DynamicResource FT.Muted}" FontSize="12" VerticalAlignment="Center"/>
+              <TextBlock Text="下午" Foreground="{DynamicResource FT.Muted}" FontSize="12" VerticalAlignment="Center"/>
+              <TextBlock Text="晚上" Foreground="{DynamicResource FT.Muted}" FontSize="12" VerticalAlignment="Center"/>
+            </UniformGrid>
+            <UniformGrid x:Name="WorkHours" Grid.Column="1" Rows="4" Columns="6" Margin="-2,0,0,0"/>
+          </Grid>
+          <TextBlock x:Name="WorkHoursHint" Foreground="{DynamicResource FT.Muted}" FontSize="12" TextWrapping="Wrap" LineHeight="15" Margin="0,5,0,0"/>
+          <Border x:Name="HourDetail" Visibility="Collapsed" Background="{DynamicResource FT.Soft}" Padding="8" CornerRadius="8" Margin="0,5,0,2">
+            <StackPanel><DockPanel>
+              <Button x:Name="CloseHour" Content="×" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource JournalButton}" Padding="6,1" AutomationProperties.Name="收起小时明细"/>
+              <TextBlock x:Name="HourHeading" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center"/>
+            </DockPanel><StackPanel x:Name="HourRows" Margin="0,5,0,0"/></StackPanel>
+          </Border>
+          <Expander x:Name="WorkPeriodsExpander" Header="查看时段明细" Foreground="{DynamicResource FT.Muted}" FontSize="12" Margin="0,5,0,10">
+            <StackPanel x:Name="WorkPeriods" Margin="1,5,0,0"/>
+          </Expander>
+          <StackPanel x:Name="CategoryTimes"/>
+          <DockPanel Margin="0,15,0,5">
+            <Button x:Name="EditDayTrees" Content="调整树牌" DockPanel.Dock="Right" Style="{StaticResource JournalButton}" FontSize="11.5"
+                    Padding="8,3" Margin="6,0,0,0" Visibility="Collapsed" ToolTip="按当前日期和项目核对工作树标签"/>
+            <TextBlock x:Name="DayTrees" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+          </DockPanel>
+          <StackPanel x:Name="DaySpecies"/>
+          <Button x:Name="DayReplayInWalk" Content="在三维林地回看这一天  ›" Style="{StaticResource JournalButton}" FontSize="12" Margin="0,12,0,0" Visibility="Collapsed"
+                  ToolTip="在三维林地中回溯到所选日期查看当时的林地"/>
+        </StackPanel></ScrollViewer>
+        <ScrollViewer x:Name="ReviewTools" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+          <TextBlock Text="复盘日志" Style="{StaticResource Section}"/>
+          <TextBlock Text="每天一行，记录工作、休息、分类用时和种树数。时长单位为秒。" Style="{StaticResource Label}" Margin="0,7,0,10" TextWrapping="Wrap" LineHeight="19"/>
+          <TextBlock x:Name="ReviewLocation" Style="{StaticResource Label}" TextWrapping="Wrap" FontSize="12"/>
+          <TextBlock x:Name="ReviewProblem" Foreground="{DynamicResource FT.Alert}" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,5,0,0"/>
+          <Button x:Name="OpenReviewFolder" Content="打开日志文件夹" Style="{StaticResource JournalButton}" Margin="0,8,0,0"/>
+          <Grid Margin="0,8,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="6"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <Button x:Name="ExportMonth" Content="导出本月" Style="{StaticResource JournalButton}" Padding="3,6" ToolTip="将所选月份另存为 CSV"/>
+            <Button x:Name="ExportAll" Grid.Column="2" Content="导出全部" Style="{StaticResource JournalButton}" Padding="3,6" ToolTip="将全部日期另存为 CSV"/>
+          </Grid>
+          <Border Height="1" Background="{DynamicResource FT.Line}" Margin="0,19,0,13"/>
+          <TextBlock Text="数据管理" Style="{StaticResource Section}" FontSize="16"/>
+          <TextBlock Text="导出完整迁移包（.zip）可用于换电脑、升级或导入 Mac/Web 分享版，不含加密密码。" Style="{StaticResource Label}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap" LineHeight="18"/>
+          <Grid Margin="0,8,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="6"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <Button x:Name="ExportBackup" Content="导出迁移包" Style="{StaticResource JournalButton}" Padding="3,6" ToolTip="打包全部工时、树木、任务、日志、秘境与拾遗为 .zip"/>
+            <Button x:Name="ImportBackup" Grid.Column="2" Content="导入数据…" Style="{StaticResource JournalButton}" Padding="3,6" ToolTip="从迁移包（.zip）或 state.json 一键导入历史数据"/>
+          </Grid>
+          <Button x:Name="OpenUpgradeSnapshot" Content="查看升级前快照" Style="{StaticResource JournalButton}" Margin="0,8,0,0"/>
+          <Button x:Name="ClearTemp" Content="清理临时文件" Style="{StaticResource JournalButton}" Margin="0,9,0,0" ToolTip="清理森时写入状态和日志时遗留的临时文件"/>
+          <Button x:Name="RequestReset" Content="仅重置本机历史…" Foreground="{DynamicResource FT.Alert}" Background="{DynamicResource FT.WarnSurface}" Style="{StaticResource JournalButton}" Margin="0,8,0,0"/>
+          <Border x:Name="ResetPrompt" Background="{DynamicResource FT.WarnSurface}" CornerRadius="9" Padding="10" Margin="0,8,0,0" Visibility="Collapsed">
+            <StackPanel><TextBlock Text="重置所有日期的历史？" FontWeight="SemiBold" Foreground="{DynamicResource FT.Alert}"/>
+              <TextBlock Text="清空本机的工时、森林、提醒历史、任务、随手记、三行日志和 AI 总结，同时关闭自动同步。云端清空在坚果云设置中另行操作。" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,7" LineHeight="18"/>
+              <CheckBox x:Name="ResetKeepProjects" Content="保留项目名称列表（仅清空工时与归属）" IsChecked="True" Visibility="Collapsed" FontSize="12" Margin="0,0,0,7"/>
+              <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="5"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <Button x:Name="CancelReset" Content="取消" Padding="2,5" Style="{StaticResource JournalButton}"/>
+                <Button x:Name="ConfirmReset" Grid.Column="2" Content="确认重置" Foreground="{DynamicResource FT.OnPrimary}" Background="{DynamicResource FT.Alert}" Padding="2,5" Style="{StaticResource JournalButton}"/>
+              </Grid>
+            </StackPanel>
+          </Border>
+          <TextBlock x:Name="ReviewResult" FontSize="12" TextWrapping="Wrap" LineHeight="18" Margin="0,10,0,0"/>
+        </StackPanel></ScrollViewer>
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+</Grid>

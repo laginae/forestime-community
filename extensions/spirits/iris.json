@@ -1,0 +1,10 @@
+{
+  "format": "forestime-spirit",
+  "version": 1,
+  "name": "鸢尾花灵",
+  "form": "sprite",
+  "coat": "#9285CE",
+  "light": "#FFE6F7",
+  "accent": "#DC7392",
+  "ornament": "flower"
+}

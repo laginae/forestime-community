@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Forestime Community</string>
+    <string name="ch_alarms">Timer and reminders</string>
+    <string name="ch_silent">Silent reminders</string>
+    <string name="ch_running">Countdown</string>
+    <string name="web_failed">Could not start Forestime Community. Update Android System WebView and try again.</string>
+    <string name="try_again">Retry</string>
+    <string name="widget_name">Forestime Community · Timer and notes</string>
+    <string name="quick_note">Quick note</string>
+    <string name="open_timer">Open timer</string>
+</resources>

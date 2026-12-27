@@ -1,0 +1,44 @@
+name: Community checks
+on:
+  pull_request:
+  push:
+    branches: [main, integration]
+    tags: ['community-v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: community-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - name: Check out the reviewed revision
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the source inventory and known credential patterns
+        run: python -X utf8 tools/release_check.py --index
+      - name: Review public history and email metadata on release tags
+        if: startsWith(github.ref, 'refs/tags/community-v')
+        run: python -X utf8 tools/release_check.py --history
+      - name: Validate extension examples
+        run: python -X utf8 tools/check_examples.py
+      - name: Compile Windows and run the core suite
+        shell: powershell
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Build.ps1 -RunTests
+      - name: Verify distribution archives
+        run: python -X utf8 tools/release_check.py --packages 分享版
+      - name: Exercise desktop scene layouts
+        run: node qa/WalkLayoutTests.mjs
+      - name: Check offline storage and migration
+        run: python -X utf8 tools/verify_web.py
+      - name: Mobile timer
+        run: node mobile/tests/check.cjs
+      - name: Mobile timeline
+        run: node mobile/tests/edge.cjs
+      - name: Check community identifiers, licenses and backups
+        run: node mobile/tests/community.cjs

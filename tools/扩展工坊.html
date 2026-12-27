@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>森时 · 扩展工坊</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#f4f3ea;color:#183e36;font:14px/1.65 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif}
+:root{--forest:#214c40;--soft:#65746d;--line:#d6ded3}
+main,header,footer{width:min(1232px,94%);margin:auto}
+header,nav,.row,.tabs,.act,.boardTop,.foot{display:flex;align-items:center;gap:9px}
+header{justify-content:space-between;padding:18px 0 16px;border-bottom:1px solid #d7ddd1;flex-wrap:wrap}
+header strong{font-size:20px;display:flex;gap:10px;align-items:center}
+header span,small,p{color:var(--soft)}
+header span{letter-spacing:.16em;font-size:11px;font-weight:500}
+header strong svg{width:36px}
+.tabs{background:#e8ece2;padding:4px;gap:0;border-radius:12px}
+input,button,select{font:inherit;color:inherit;background:#fbfcf7;border:1px solid var(--line);border-radius:10px;padding:8px 11px;min-width:0}
+button{cursor:pointer;font-size:13px;font-weight:550;white-space:nowrap;transition:background .15s}
+button:hover:not(:disabled){background:#e8efdf}
+button:disabled{opacity:.42;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:3px solid #c69447;outline-offset:2px}
+.tabs button{background:transparent;border:0;padding:7px 17px;color:#647367}
+.tabs button[aria-pressed=true]{background:#fff;color:#174636;box-shadow:0 2px 5px #17392912}
+button.primary{background:var(--forest);color:#fff;border-color:transparent}
+button.primary:hover:not(:disabled){background:#326951}
+main{display:grid;grid-template-columns:minmax(0,1fr) 336px;gap:18px;margin:19px auto 10px}
+.stage{min-width:0}
+.board{position:relative;border-radius:21px;overflow:hidden;background:#123d3c;display:flex;align-items:center;justify-content:center;height:clamp(440px,72vh,780px);isolation:isolate}
+#map{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+.boardTop{justify-content:space-between;position:absolute;top:18px;left:22px;right:18px;pointer-events:none;color:#fff7e3}
+#boardName{font-size:22px;font-family:SimSun,serif;letter-spacing:.035em;font-weight:bold;max-width:54%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 1px 4px #0005}
+.boardTop small{color:#fff6d8;background:#13292396;border-radius:16px;padding:4px 12px;letter-spacing:.05em;white-space:nowrap}
+#badge{position:absolute;bottom:15px;left:16px;border-radius:13px;padding:5px 12px;font-size:12px;color:#fff6df;background:#142c28bf;pointer-events:none}
+#svgbox{width:min(45%,290px);overflow:visible;filter:drop-shadow(0 15px 15px #11262330)}
+.board.pet{background:radial-gradient(circle at 48% 42%,#547769,#1a433f 78%);background-size:cover}
+.inspector{background:#fffef9;border-radius:19px;padding:18px 20px;border:1px solid #dde2d6}
+h2{font-size:18px;letter-spacing:.03em;margin:0 0 12px}
+h3{margin:0 0 9px;font-size:15px}
+.row{margin-bottom:10px}
+.row>*{flex:1;min-width:0}
+label{display:block;font-size:12px;color:#53685d}
+label input,label select{width:100%;display:block;margin-top:4px;font-size:14px;color:#234237;padding:7px 9px}
+input[type=color]{height:49px;padding:4px}
+hr{border:0;border-top:1px solid #e2e7dd;margin:17px 0}
+.palette{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.palette button{font-weight:400;padding:6px 1px;display:flex;align-items:center;justify-content:center;gap:3px;background:#eff2e9;border:1px solid transparent}
+.palette button[aria-pressed=true]{color:white;background:var(--forest)}
+#objects{font-size:13px}
+.panelTip{font-size:12px;margin:8px 0 0;line-height:1.7}
+#remove{color:#a04e38}
+.act{flex-wrap:wrap}
+.act button{flex:1}
+.foot{padding:11px 0;gap:10px;flex-wrap:wrap}
+.foot p{margin:0;flex:1;min-width:165px;font-size:13px}
+.status{font-size:13px;background:#e8edde;padding:11px 13px;border-radius:11px}
+.status.warn{color:#8e441c;background:#fbede3}
+#stylePresets button{display:flex;align-items:center;justify-content:center;gap:6px}
+#stylePresets i{display:inline-block;width:13px;height:13px;border-radius:50%;box-shadow:inset 0 0 0 1px #0001}
+footer{padding:5px 0 22px;font-size:12px;color:#64786e}
+@media(max-width:900px){main{grid-template-columns:1fr}.board{height:max(360px,55vh)}.inspector{padding:20px}.row{flex-wrap:wrap}header span{display:none}.foot{gap:6px}}
+@media(max-width:560px){.board{height:106vw;min-height:350px}.boardTop{left:13px;top:11px;right:10px}.boardTop small{font-size:11px}#boardName{font-size:18px}.tabs button{padding:6px 11px}.tabs{order:3;width:100%}.tabs button{flex:1}header{padding:10px 0}.row>*{min-width:75px}.foot p{flex-basis:100%}main{margin-top:12px;gap:9px}header strong{font-size:16px}header strong svg{width:27px}button{padding:7px 9px}}
+</style></head>
+<body>
+<header>
+<strong><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="13" fill="#245142"/><path fill="#e5edc9" d="M10 28Q7 9 31 9Q32 31 12 30Q17 20 26 15Q16 18 10 28"/></svg>森时 · 扩展工坊<span>FORESTIME</span></strong>
+<nav class="tabs"><button id="worldTab" aria-pressed="true">异境地图</button><button id="petTab" aria-pressed="false">桌宠外观</button></nav>
+<nav><button id="read">打开文件</button><input id="input" type="file" accept=".json" hidden><button class="primary" id="write">导出 JSON ↓</button></nav>
+</header>
+<main>
+<section class="stage">
+<div class="board" id="board">
+<div class="boardTop"><div id="boardName"></div><small id="count"></small></div>
+<canvas width="1000" height="900" id="map" tabindex="0" aria-label="异境平面图。点击放置，拖动选中景物，方向键微调。"></canvas>
+<svg id="svgbox" hidden viewBox="0 0 92 96" role="img" aria-label="桌宠配色示意">
+<defs><linearGradient id="grad" x1="0" y1="0" x2=".75" y2="1"><stop id="lightStop" stop-color="#fff"/><stop id="coatStop" offset="1" stop-color="#6c7"/></linearGradient></defs>
+<g stroke="#fffdf4" stroke-width="1.8" stroke-linejoin="round">
+<path id="star" fill="url(#grad)" d="M42 11Q46 3 50 11L60 28 79 31Q87 33 81 40L67 53 70 71Q71 79 63 75L46 66 29 75Q21 79 22 71L25 53 11 40Q5 33 13 31L32 28Z"/>
+<g id="sprite"><path fill="url(#grad)" d="M24 43C6 22 -2 34 11 47Q6 56 26 56M68 43C86 22 94 34 81 47Q86 56 66 56M30 53Q16 62 19 69Q25 76 35 70Q37 80 44 75L49 75Q56 80 58 70Q71 76 73 69Q74 62 61 53Z"/>
+<path fill="url(#grad)" d="M14 36C14 21 28 13 46 13C65 13 78 22 78 39Q78 60 46 62Q13 60 14 36Z"/>
+<path fill="#fffced" d="M20 41Q22 33 33 31 Q42 30 46 24Q51 31 59 31Q71 33 72 42Q73 56 46 57Q19 56 20 41"/>
+<path stroke="none" class="accent" d="M27 58Q46 65 65 58Q62 65 47 66L54 71 49 73 43 66Q29 64 27 58"/>
+<circle cx="46" cy="63" r="2.8" fill="#fff2b8"/></g>
+<path class="accent" id="sprout" d="M45 16Q44 5 33 6Q31 14 45 16 M45 16 Q50 3 62 5Q60 16 45 16"/>
+<path class="accent" id="moon" d="M68 10A8 8 0 1 0 77 21Q66 23 68 10"/>
+<g id="flower" class="accent" stroke-width=".8"><circle cx="65" cy="17" r="3.7"/><circle cx="60" cy="20" r="3.7"/><circle cx="70" cy="20" r="3.7"/><circle cx="62" cy="26" r="3.7"/><circle cx="68" cy="26" r="3.7"/><circle cx="65" cy="22" r="3" fill="#fff"/></g></g>
+<g fill="#3f312b"><ellipse cx="36" cy="41" rx="2.6" ry="3.6"/><ellipse cx="56" cy="41" rx="2.6" ry="3.6"/></g>
+<g fill="#fff"><circle cx="35.5" cy="39.4" r=".94"/><circle cx="55.5" cy="39.4" r=".94"/></g>
+<g fill="#f9a181"><ellipse cx="30" cy="46" rx="3.5" ry="2"/><ellipse cx="62" cy="46" rx="3.5" ry="2"/></g>
+<path d="M42 46Q46 51 50 46" fill="none" stroke="#423631" stroke-width="1.65" stroke-linecap="round"/>
+<rect x="14" y="72" width="64" height="22" rx="11" fill="#214c40" stroke="#fffaec"/>
+<text x="46" y="87" font-family="Segoe UI,sans-serif" font-size="12.5" fill="white" text-anchor="middle" font-weight="600">25:00</text></svg>
+<span id="badge"></span></div>
+<div class="foot"><button id="undo">↶ 撤销</button><button id="redo">↷ 重做</button><p id="help"></p></div>
+<div id="status" role="status" class="status"></div>
+</section>
+<aside class="inspector">
+<div id="land">
+<h2>设计一处异境</h2>
+<div class="row"><label>名称<input id="name" maxlength="20"></label><label>光景<select id="theme"><option value="mist">青岚</option><option value="tide">星潮</option><option value="dawn">杏霞</option></select></label></div>
+<div class="row"><label>一句介绍<input id="caption" maxlength="60"></label></div>
+<div class="row"><label>地形种子<input id="seed" type="number" min="-10000000" max="10000000" step="1"></label><button id="changeSeed">换个地形</button></div>
+<hr><h3>放置景物</h3><div class="palette" id="palette"></div><p class="panelTip">选好构件再点图上的空位。虚线内可以布置，请给出发点和通路留些空间。</p>
+<hr><div class="row"><label>已放置的景物<select id="objects"></select></label><button id="remove">移除</button></div>
+<fieldset style="border:0;padding:0;margin:0;min-width:0" id="ins">
+<div class="row"><label>横向 X<input id="x" type="number" step=".1"></label><label>纵向 Z<input id="z" type="number" step=".1"></label><label>大小<input id="scale" type="number" min=".45" max="1.65" step=".05"></label></div>
+<div class="row"><label>地标名称 · 留空为普通景物<input id="mark" maxlength="18"></label></div>
+<div class="act"><button id="earlier">提前一位</button><button id="later">延后一位</button></div></fieldset>
+</div>
+<div id="pet" hidden>
+<h2>给小伙伴换身衣服</h2>
+<label>外观名字<input id="petName" maxlength="16"></label>
+<hr><div class="row"><label>轮廓<select id="form"><option value="sprite">小精灵</option><option value="star">小星星</option></select></label><label>饰品<select id="ornament"><option value="flower">小花</option><option value="sprout">新芽</option><option value="moon">月牙</option><option value="none">无</option></select></label></div>
+<div class="row"><label>亮部<input id="light" type="color"></label><label>主色<input id="coat" type="color"></label><label>点缀<input id="accent" type="color"></label></div>
+<h3>从一组配色开始</h3><div id="stylePresets" class="act"></div>
+<hr><p>预览只展示轮廓、饰品和配色。应用内的计时、呼吸动画和悬停提示由森时控制。</p>
+<p>导出后，右键 Windows 迷你窗，依次选择「桌宠小精灵」「导入外观」。</p></div>
+</aside></main>
+<footer>森时社区版 · 扩展格式 v1　　离线编辑，内容仅在当前标签页中。离开前请导出文件。示意图不替代应用内实景。</footer>
+<script>
+const initial={"world":{"format":"forestime-world","version":1,"name":"青岚茶山","caption":"走过山门，到碧野深处的茶亭歇一歇。","theme":"mist","seed":821,"objects":[["shrine",-6,-7,1.23,"观山亭"],["arch",1,3,1.1,"碧云门"],["stone",-9,8,1.5],["lantern",-2.4,11,1.1],["lantern",2.6,11,1.1],["blossom",-5.7,10,1.15],["blossom",8,4,1.47],["pine",-10,-3,1.5],["crystal",9,-8,1.2,"听泉石"],["pine",7,-7,1.2],["pine",8,-9,0.97]]},"pet":{"format":"forestime-spirit","version":1,"name":"鸢尾花灵","form":"sprite","coat":"#9285CE","light":"#FFE6F7","accent":"#DC7392","ornament":"flower"}};
+const $=id=>document.getElementById(id),c=$('map'),g=c.getContext('2d');
+const colors={mist:['#2c6364','#689794','#bbc990','#91b283','#446b56'],dawn:['#754b57','#c3927d','#f3d3a1','#cd975d','#97634a'],tide:['#102e49','#39768c','#64baae','#347974','#275058']};
+const names={shrine:'茶亭',beacon:'灯塔',arch:'朱门',pine:'松树',blossom:'花树',stone:'石头',lantern:'灯笼',crystal:'晶簇'};
+const objects=()=>initial.world.objects;
+let mode='world',active=0,tool='pine',drag=null,transform;
+const state=()=>initial[mode],back={world:[],pet:[]},front={world:[],pet:[]};
+const safe=(s,n)=>typeof s==='string'&&s.trim()&&s.length<=n&&!/[<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(s);
+const position=(x,z)=>Number.isFinite(x)&&Number.isFinite(z)&&Math.hypot(x,z)<=26&&Math.hypot(x,z-18)>=4;
+function reason(d){
+ if(!d||d.version!==1)return '请使用 v1 格式文件。';
+ if(d.format==='forestime-spirit'){
+  if(Object.keys(d).length!==8||!safe(d.name,16)||!/^[\p{L}\p{Nd}· _-]+$/u.test(d.name))return '外观名字可以使用中文、字母和数字，最多 16 字。';
+  if(!['sprite','star'].includes(d.form)||!['sprout','moon','flower','none'].includes(d.ornament))return '轮廓或装饰不在列表中。';
+  if(![d.coat,d.accent,d.light].every(x=>typeof x==='string'&&/^#[a-f0-9]{6}$/i.test(x)))return '请使用六位十六进制颜色。';
+ }else if(d.format==='forestime-world'){
+  if(Object.keys(d).length!==7||!safe(d.name,20)||!safe(d.caption,60))return '请填写世界名称与一句介绍，不要包含尖括号或换行。';
+  if(typeof d.theme!=='string'||!Object.hasOwn(colors,d.theme)||!Number.isInteger(d.seed)||Math.abs(d.seed)>10000000)return '请检查世界主题和地形种子。';
+  if(!Array.isArray(d.objects)||!d.objects.length||d.objects.length>64)return '请放置 1–64 个景物。';
+  let marks=0,large=0;
+  for(const o of d.objects){
+   if(!Array.isArray(o)||![4,5].includes(o.length)||typeof o[0]!=='string'||!Object.hasOwn(names,o[0]))return '未知构件或格式。';
+   if(!position(o[1],o[2]))return '景物需放在虚线内，并且避开出发点。';
+   if(!Number.isFinite(o[3])||o[3]<.45||o[3]>1.65)return '大小应在 0.45–1.65 之间。';
+   if(o.length===5){marks++;if(!safe(o[4],18))return '地标名字最多 18 个字。'}
+   if(['shrine','beacon','blossom'].includes(o[0]))large++;
+  }
+  if(marks<1||marks>8)return '请为 1–8 个景物命名，作为可以访问的地标。';
+  if(large>12)return '灯塔、亭子和花树合计最多 12 个。';
+ }else return '无法识别的扩展类型。';
+ return '';
+}
+const say=(s,fail=false)=>{$('status').textContent=s;$('status').classList.toggle('warn',fail)};
+const snapshot=()=>JSON.stringify([state(),active]);
+function remember(previous){
+ if(previous===snapshot())return;
+ back[mode].push(previous);if(back[mode].length>80)back[mode].shift();front[mode]=[];
+}
+function restore(from,to){
+ if(!from.length)return;
+ to.push(snapshot());[initial[mode],active]=JSON.parse(from.pop());refresh();
+}
+function change(fn){
+ const prev=snapshot();fn();remember(prev);refresh();
+}
+function draw(){
+ const w=c.clientWidth,h=c.clientHeight;
+ if(!w||!h)return;
+ const ratio=Math.min(2,window.devicePixelRatio||1);
+ if(c.width!==Math.round(w*ratio)||c.height!==Math.round(h*ratio)){c.width=Math.round(w*ratio);c.height=Math.round(h*ratio)}
+ g.setTransform(ratio,0,0,ratio,0,0);
+ const d=initial.world,p=colors[d.theme],S=Math.min(w-36,h-70)/62,cx=w*.5,cy=h*.5+4;
+ transform={cx,cy,S};
+ const X=x=>cx+x*S,Y=z=>cy+z*S,phase=(d.seed%37);
+ function oval(x,y,rx,ry,fill){g.fillStyle=fill;g.beginPath();g.ellipse(x,y,rx,ry,0,0,7);g.fill()}
+ function path(points,fill){g.fillStyle=fill;g.beginPath();for(const [a,b] of points)g.lineTo(a,b);g.closePath();g.fill()}
+ const water=g.createLinearGradient(0,0,w,h);water.addColorStop(0,p[1]);water.addColorStop(1,p[0]);g.fillStyle=water;g.fillRect(0,0,w,h);
+ let n=d.seed|0;const random=()=>((n=Math.imul(n,1664525)+1013904223|0)>>>0)/4294967296;
+ for(let i=0;i<340;i++)oval(random()*w,random()*h,random()*13+2,random()*.94+.34,random()>.86?'#e4f4d235':'#a2d6d525');
+ function island(r,col,offset){
+   const pts=[];
+   for(let i=0;i<128;i++){const a=i*Math.PI/64,D=r-1.7*Math.sin(a*5+phase)-Math.sin(a*9);pts.push([X(D*Math.cos(a)),Y(D*Math.sin(a))+offset]);}
+   path(pts,col);
+ }
+ island(30.6,'#0916344c',8);island(30.7,'#a4dcd296',1);island(29.6,p[2],0);island(28.6,p[3],0);
+ for(let j=0;j<460;j++){let a=random()*6.28,r=27*Math.sqrt(random());oval(X(r*Math.cos(a)),Y(r*Math.sin(a)),random()*S*.45,.15*S,'#fffcd22e');}
+ for(let i=0;i<34;i++){let z=21-i*1.14;g.fillStyle='#faebbd85';g.fillRect(X(Math.sin(.36*z)*.68-1.1),Y(z),2.2*S,S*.91);}
+ g.strokeStyle='#fffbdab0';g.lineWidth=1.2;g.setLineDash([4,5]);g.beginPath();g.arc(cx,cy,26*S,0,Math.PI*2);g.stroke();
+ oval(cx,Y(18),4*S,4*S,'#fff8cf3c');g.stroke();g.setLineDash([]);
+ g.fillStyle=p[4];g.font='12px Microsoft YaHei';g.textAlign='center';g.fillText('出发',cx,Y(18)+14);
+ path([[cx,Y(18)-11],[cx-7,Y(18)],[cx,Y(18)-3],[cx+7,Y(18)]],p[4]);
+ let m=0;
+ for(const [i,[key,x,z,scale,label]] of d.objects.entries()){
+  const u=X(x),v=Y(z),r=Math.max(6,Math.min(19,S*1.41))*scale;
+  g.save();g.translate(u,v);g.scale(r,r);
+  oval(0,.41,1.13,.53,'#122e2544');
+  if(key==='pine'){
+    for(let j=0;j<3;j++)path([[-1+.19*j,.42-j*.42],[0,-1.1-j*.32],[1-.19*j,.42-j*.42]],['#195347','#2b6854','#45815c'][j]);
+  }else if(key==='blossom'){
+   for(let j=0;j<6;j++)oval(Math.cos(j*1.06)*.55,Math.sin(j*1.06)*.52-.22,.61,.58,j<4?'#ec927f':'#faa38c');
+   oval(-.08,-.37,.53,.5,'#ffcdac');
+  }else if(key==='stone'){oval(0,0,1,.65,'#586463');oval(-.13,-.21,.81,.49,'#a3aba0')}
+  else if(key==='crystal'){for(let j=-1;j<2;j++)path([[j*.62-.48,.36],[j*.79,-1.53+.53*Math.abs(j)],[j*.62+.39,.31]],j===0?'#96ffff':'#37aeae')}
+  else if(key==='shrine'){g.fillStyle='#AE5140';g.fillRect(-.75,-.75,1.5,1.37);g.fillStyle='#fedd95';g.fillRect(-.51,-.57,1.02,1.19);path([[-1.35,-.57],[0,-1.37],[1.35,-.57],[1.12,-.3],[-1.12,-.3]],'#39504e')}
+  else if(key==='arch'){g.fillStyle='#9c4335';g.fillRect(-.78,-.84,.22,1.5);g.fillRect(.56,-.84,.22,1.5);g.fillRect(-1.17,-.89,2.34,.25);g.fillRect(-.86,-.41,1.72,.13)}
+  else if(key==='beacon'){path([[-.52,.6],[-.29,-1.1],[.29,-1.1],[.52,.6]],'#fffce4');g.fillStyle='#af4435';g.fillRect(-.42,-.35,.84,.47);path([[-.68,-.89],[0,-1.66],[.68,-.89]],'#9c4335')}
+  else {g.fillStyle='#324938';g.fillRect(-.11,-.45,.22,1.1);oval(0,-.53,.51,.62,'#ffe6a5');oval(0,-.55,.29,.38,'#ffb342')}
+  if(i===active){g.lineWidth=2.25/r;g.strokeStyle='#fffdea';g.beginPath();g.arc(0,-.33,1.56,0,6.29);g.stroke();}
+  g.restore();
+  if(label){const title=(++m)+'  '+label;g.font='12px Microsoft YaHei';const w1=g.measureText(title).width+17,x1=Math.max(4,Math.min(w-w1-4,u-w1/2)),y1=Math.max(17,v-r*1.7-22);g.fillStyle='#183d35df';g.beginPath();g.roundRect(x1,y1,w1,22,7);g.fill();g.fillStyle='#fffcef';g.fillText(title,x1+w1/2,y1+15);}
+ }
+}
+function refresh(){
+ const d=state(),w=mode==='world';
+ $('board').classList.toggle('pet',!w);$('land').hidden=!w;$('pet').hidden=w;$('map').hidden=!w;
+ $('worldTab').setAttribute('aria-pressed',w);$('petTab').setAttribute('aria-pressed',!w);
+ $('svgbox').style.display=w?'none':'block';$('svgbox').removeAttribute('hidden');
+ $('boardName').textContent=d.name;
+ $('undo').disabled=!back[mode].length;$('redo').disabled=!front[mode].length;
+ if(w){
+  active=Math.min(Math.max(active,0),objects().length-1);
+  for(const k of ['name','caption','seed','theme'])$(k).value=d[k];
+  const list=$('objects');list.replaceChildren();
+  objects().forEach(([key,x,z,s,m],i)=>list.add(new Option((i+1)+' · '+names[key]+(m?'　'+m:''),i)));
+  list.selectedIndex=active;
+  const o=objects()[active];$('ins').disabled=!o;$('remove').disabled=!o;
+  for(const [i,id] of ['x','z','scale','mark'].entries())$(id).value=o?.[i+1]??'';
+  $('earlier').disabled=active<=0;$('later').disabled=active===objects().length-1;
+  $('count').textContent=d.objects.length+' / 64 个景物';$('badge').textContent='已选画笔　'+names[tool];
+  for(const b of $('palette').children)b.setAttribute('aria-pressed',b.dataset.key===tool);
+  $('help').textContent='拖动景物调整位置，方向键微调。地标按列表顺序访问。';draw();
+ }else{
+  $('count').textContent='外观示意';$('badge').textContent='桌宠　/　'+(d.form==='sprite'?'小精灵':'小星星');
+  $('help').textContent='先选一种轮廓，再试试不同的配色和饰品。';
+  $('petName').value=d.name;
+  for(const k of ['form','ornament','light','coat','accent'])$(k).value=d[k];
+  for(const k of ['star','sprite','moon','flower','sprout'])$(k).style.display=k===d.form||k===d.ornament?'':'none';
+  $('coatStop').setAttribute('stop-color',d.coat);$('lightStop').setAttribute('stop-color',d.light);
+  document.querySelectorAll('.accent').forEach(o=>o.setAttribute('fill',d.accent));
+ }
+ const error=reason(d);$('write').disabled=!!error;say(error||(w?'导出后在「绘卷 → 穿越异境」选择「导入异境」，预览真实场景。':'外观格式已通过检查，可导出到本机。'),!!error);
+}
+for(const [id,label] of Object.entries(names)){
+ const b=document.createElement('button');b.textContent=label;b.dataset.key=id;
+ b.onclick=()=>{tool=id;refresh()};$('palette').append(b);
+}
+for(const [name,light,coat,accent] of [['春茶','#e5f3be','#54b694','#337949'],['暖星','#fff8b9','#f6a840','#db8c40'],['鸢尾','#ffe6f7','#9285ce','#dc7392']]){
+ const b=document.createElement('button'),i=document.createElement('i');i.style.backgroundColor=coat;b.append(i,name);
+ b.onclick=()=>change(()=>Object.assign(state(),{light,coat,accent}));$('stylePresets').append(b);
+}
+for(const id of ['petTab','worldTab'])$(id).onclick=()=>{mode=id==='petTab'?'pet':'world';refresh()};
+$('changeSeed').onclick=()=>change(()=>state().seed=Math.floor(Math.random()*999999));
+$('undo').onclick=()=>restore(back[mode],front[mode]);$('redo').onclick=()=>restore(front[mode],back[mode]);
+$('objects').onchange=e=>{active=Number(e.target.value);refresh()};
+$('remove').onclick=()=>change(()=>objects().splice(active,1));
+for(const id of ['earlier','later'])$(id).onclick=()=>change(()=>{
+ const j=active+(id==='earlier'?-1:1);const o=objects();[o[j],o[active]]=[o[active],o[j]];active=j;
+});
+for(const id of ['name','caption','theme','seed','petName','form','ornament','coat','light','accent'])$(id).onchange=e=>{
+ const input=e.currentTarget;
+ if(id==='seed'&&!Number.isFinite(input.valueAsNumber)){refresh();return}
+ change(()=>state()[id==='petName'?'name':id]=id==='seed'?input.valueAsNumber:input.value.trim());
+};
+['x','z','scale','mark'].forEach((id,i)=>$(id).onchange=e=>{
+ const obj=objects()[active];if(!obj)return;
+ if(id!=='mark'&&!Number.isFinite(e.target.valueAsNumber)){refresh();return}
+ change(()=>{if(id==='mark'&&!e.target.value.trim())obj.splice(4);else obj[i+1]=id==='mark'?e.target.value.trim():e.target.valueAsNumber});
+});
+function point(e){
+ const b=c.getBoundingClientRect(),{cx,cy,S}=transform;
+ return [Math.round((e.clientX-b.left-cx)*10/S)/10,Math.round((e.clientY-b.top-cy)*10/S)/10];
+}
+c.onpointerdown=e=>{
+ if(e.button!==0||!transform)return;
+ const [x,z]=point(e);let i=-1,dist=Math.max(1.5,12/transform.S);
+ objects().forEach((o,j)=>{const d=Math.hypot(x-o[1],z-o[2]);if(d<=dist){dist=d;i=j}});
+ if(i<0){
+   if(!position(x,z)){say('请放在虚线内，离出发点至少 4 米。',true);return}
+   if(objects().length>=64){say('景物已满，请先移除一件。',true);return}
+   change(()=>{active=objects().length;objects().push([tool,x,z,1])});return;
+ }
+ active=i;drag={before:snapshot(),x:x-objects()[i][1],z:z-objects()[i][2]};c.setPointerCapture(e.pointerId);refresh();
+};
+c.onpointermove=e=>{
+ if(!drag)return;const [a,b]=point(e),x=Math.round((a-drag.x)*10)/10,z=Math.round((b-drag.z)*10)/10;
+ if(!position(x,z))return;
+ const o=objects()[active];o[1]=x;o[2]=z;$('x').value=x;$('z').value=z;draw();
+};
+c.onpointerup=c.onpointercancel=c.onlostpointercapture=()=>{if(drag){remember(drag.before);drag=null;refresh()}};
+c.onkeydown=e=>{
+ const o=objects()[active];if(!o)return;
+ const offsets={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
+ if(!Object.hasOwn(offsets,e.key))return;e.preventDefault();
+ const step=e.shiftKey?1:.2,[dx,dz]=offsets[e.key];
+ const x=Math.round(10*(o[1]+dx*step))/10,z=Math.round(10*(o[2]+dz*step))/10;
+ if(position(x,z))change(()=>{o[1]=x;o[2]=z});
+};
+$('write').onclick=()=>{
+ const data=state(),error=reason(data);if(error){say(error,true);return}
+ const b=new Blob([JSON.stringify(data,null,2)+'\n'],{type:'application/json'});
+ if(b.size>(mode==='world'?32768:4096)){say('文件过大，请适当减少景物。',true);return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=mode==='world'?'forestime-world.json':'forestime-spirit.json';a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+ say('已请求下载 '+a.download+'。请在浏览器的下载列表中查看。');
+};
+$('read').onclick=()=>$('input').click();
+$('input').onchange=async e=>{
+ const file=e.target.files[0];e.target.value='';if(!file)return;
+ try{
+  if(file.size>32768)throw Error();
+  const o=JSON.parse(await file.text()),err=reason(o);if(err){say(err,true);return}
+  const type=o.format==='forestime-world'?'world':'pet';
+  if(type==='pet'&&file.size>4096)throw Error();
+  mode=type;change(()=>{initial[mode]=o;active=0});
+  say('文件已打开。可以用撤销恢复之前的设计。');
+ }catch{say('请使用 UTF-8 JSON 文件，地图最多 32 KB，外观最多 4 KB。',true)}
+};
+new ResizeObserver(()=>{if(mode==='world')draw()}).observe($('board'));refresh();
+</script></body></html>

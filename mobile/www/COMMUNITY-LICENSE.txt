@@ -1,0 +1,48 @@
+Forestime Community License 1.0
+森时社区版许可证 1.0
+
+版权所有 © 2026 Forestime Community 各权利人
+
+一、范围与许可
+
+本许可适用于权利人以本许可提供的森时社区版原创代码、文档和资源。第三方组件、引文、素材和另有声明的独立投稿适用其各自的许可或权利状态。使用者自己的记录、输出和独立创作不因使用本软件而受本许可约束。
+
+在遵守下列条款的前提下，权利人向任何人授予全球、免费、非独占的许可，允许出于任何目的使用、运行、复制、研究、修改、制作衍生作品，以及免费向他人分发原版或修改版的源代码和编译版本。
+
+二、禁止转售和商业分发
+
+未经相关权利人另行书面许可，不得出售、转售、出租本软件的副本，或为向他人交付本软件副本或授予使用该副本的权利而收取费用、要求购买其他商品或服务，或取得其他对价。此限制同样适用于修改版、改名版，以及将本软件或其实质性部分作为付费产品、安装包、会员权益或捆绑商品的一部分交付的情形。
+
+个人用于受薪工作、企业或机构内部使用和部署、受托为客户内部安装和维护均可。可以收取开发、定制、咨询、培训、安装、运维、技术支持和托管服务费用，只要收费针对服务本身，不以任何形式变相出售软件副本或分发权。提供付费在线服务本身不受禁止。免费镜像、免费应用商店分发和自愿捐赠均可，获取、安装或使用副本不得以付费或捐赠为条件。
+
+三、通知
+
+向他人分发本软件或其实质性部分时，应保留版权声明和本许可全文，标明对原版所作的修改，并保留适用的第三方声明。接收人就本软件享有并承担同样的权利和限制。无需公开内部修改的源码。本许可不授予商标权或代表原作者背书的权利，亦不限制适用法律本已允许的行为。
+
+四、免责声明
+
+在适用法律允许的最大范围内，软件按现状提供，不附带明示或默示的保证，包括适销性、特定用途适用性和不侵权保证。权利人及贡献者对因使用或无法使用软件而引起的索赔、损失或其他责任不承担责任。中英文文本如有歧义，以中文为准。
+
+English translation
+
+Copyright © 2026 the respective Forestime Community rights holders
+
+1. Scope and permission
+
+This license covers the original code, documentation and assets supplied under it by the rights holders of Forestime Community. Third-party components, quotations, assets and separately licensed independent contributions retain their own terms or legal status. Users' records, outputs and independent creations do not become subject to this license merely through use of the software.
+
+Subject to these terms, anyone may use, run, copy, study, modify and create derivative works for any purpose, worldwide, royalty-free and non-exclusively. You may distribute original or modified copies, in source or binary form, free of charge.
+
+2. No resale or commercial distribution
+
+Without separate written permission from the relevant rights holders, you may not sell, resell or rent copies of the software, or charge, require a purchase or obtain other consideration in exchange for distributing a copy or granting the right to use it. This applies equally to modified and renamed versions, including distribution of the software or a substantial part of it as part of a paid product, installer, membership benefit or bundle.
+
+Use for paid work and internal use or deployment by companies and institutions are permitted, including installation and maintenance for a client's internal use. You may charge for development, customization, consulting, training, installation, operations, support and hosting services when the fees are for those services and do not disguise a sale of copies or distribution rights. Charging for an online service is not itself prohibited. Free mirrors, free app store distribution and voluntary donations are permitted. Payment or donation must not be required to obtain, install or use a copy.
+
+3. Notices
+
+When distributing the software or substantial parts of it, retain the copyright notice, this entire license and applicable third-party notices, and identify changes. Recipients have the same rights and restrictions for the software. You need not publish the source of internal changes. No trademark rights or endorsement rights are granted. Nothing here restricts rights already allowed by applicable law.
+
+4. Disclaimer
+
+To the fullest extent permitted by law, the software is provided as is, without express or implied warranties, including merchantability, fitness for a particular purpose and non-infringement. The rights holders and contributors are not liable for claims, losses or other liability arising from use or inability to use the software. The Chinese text governs in case of ambiguity.

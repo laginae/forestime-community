@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>森时 · 社区版 · 林间漫步</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="walk.css">
+  <link rel="stylesheet" href="sages.css">
+</head>
+<body>
+  <canvas id="scene" tabindex="0" aria-label="三维林地，WASD 行走，拖动转向，E 互动"></canvas>
+  <div id="vignette"></div>
+  <div id="warpVeil" aria-hidden="true"></div>
+  <div id="hud">
+    <header>
+      <div class="topLeftStack">
+        <button id="route" class="glass identity" title="查看开放世界与林径地图" aria-label="林径与开放世界地图">
+          <svg class="leaf" viewBox="0 0 30 30" aria-hidden="true"><path d="M4 24C-1 8 16 3 27 4c0 12-7 25-21 22C10 19 16 13 22 9 13 13 8 18 4 24" fill="currentColor" stroke="none"/></svg>
+          <span><b id="location">林间漫步</b><small id="locationInfo">正在走进林地</small></span>
+          <i data-icon="down"></i>
+        </button>
+        <div class="banner">
+          <div id="sample" class="glass chip" hidden>成熟林地预览 <button id="endSample">返回我的林地</button></div>
+          <div class="glass" id="timer" hidden role="status" aria-live="off">
+            <span id="state"></span><strong id="clock"></strong>
+            <button id="pause" class="circle" aria-label="暂停休息" title="暂停休息"><i data-icon="pause"></i></button>
+            <button id="extend" title="本次休息加 5 分钟">+5 分</button>
+            <button id="plain">普通休息</button>
+          </div>
+        </div>
+        <button id="endWindowRest" hidden class="glass" title="回到进入静赏前的位置  Esc"><i data-icon="walk"></i>继续探索</button>
+        <div id="quickBreak" class="glass quickBreak" hidden role="group" aria-label="休息快捷去向">
+          <button data-quick="sit" title="坐到窗边安静看景，保留休息时钟"><i data-icon="window"></i>窗边静赏</button>
+          <button data-quick="route" title="沿林径短游，保留当前休息时长">林径短游</button>
+          <button data-quick="fav" title="回到上次收藏的位置">回到收藏</button>
+          <button data-quick="stay" title="把当前位置设为下次休息的收藏视角">收藏此处</button>
+        </div>
+      </div>
+      <div class="tools glass" id="topTools">
+        <button id="openMap" aria-label="山谷绘卷大地图" title="山谷绘卷与风铃传送  M"><i data-icon="map"></i><span>绘卷</span></button>
+        <button id="openReplay" aria-label="项目森林与时光回看" title="项目森林与时光回溯"><i data-icon="replay"></i><span>回看</span></button>
+        <button id="satchelTop" class="calmOnly" aria-label="随身行囊" aria-pressed="false" title="展开或收起随身行囊道具（1~6 随时可用）" hidden><i data-icon="seed"></i><span>行囊</span></button>
+        <button id="moreTools" class="calmOnly" aria-label="更多功能" aria-expanded="false" aria-controls="moreToolsTray" title="更多漫步功能" hidden><i data-icon="down"></i><span>更多</span></button>
+        <div class="toolsGroup" id="moreToolsTray" role="group" aria-label="地点与漫步工具">
+          <button id="goCabin" data-tier="secondary" aria-label="进入木屋" title="木屋 · 炉边小憩、布置与书桌  B"><i data-icon="cabin"></i><span>木屋</span></button>
+          <button id="goAcademy" data-tier="secondary" aria-label="直达临水书院" title="书院 · 临水观景与温习"><i data-icon="open"></i><span>书院</span></button>
+          <button data-open="traveler" data-tier="secondary" aria-label="森林旅人" title="自定义旅人"><i data-icon="person"></i><span>旅人</span></button>
+          <button data-open="atlas" data-tier="secondary" aria-label="种树日历" title="种树日历"><i data-icon="calendar"></i><span>足迹</span></button>
+          <button data-open="goals" data-tier="secondary" aria-label="成长收藏" title="成长收藏  G"><i data-icon="seed"></i><span>成长</span></button>
+          <button id="openCinematic" data-open="cinematic" data-tier="secondary" aria-label="自动运镜" title="7 条自动运镜路线（含山海全景巡游）"><i data-icon="trail"></i><span>运镜</span></button>
+          <button id="seasonViews" data-tier="secondary" title="同景四季 · 收藏机位和并排对比"><i data-icon="light"></i><span>同景四季</span></button>
+          <button id="goSages" data-tier="secondary" title="工作树通向四处居所"><i data-icon="open"></i><span>林间问道</span></button>
+          <button id="todayCards" data-tier="secondary" title="休息时可修改今天的工作标签" hidden><i data-icon="seed"></i><span>今日树牌</span></button>
+          <button data-open="weather" data-tier="secondary" aria-label="场景设置" title="季节、光照与画质"><i data-icon="light"></i><span>光景</span></button>
+          <button data-open="sounds" data-tier="secondary" aria-label="环境音" title="环境音"><i id="soundIcon" data-icon="mute"></i><span>声音</span></button>
+          <button data-open="help" data-tier="secondary" aria-label="漫步说明" title="漫步说明"><i data-icon="help"></i><span>帮助</span></button>
+        </div>
+        <button id="quit" aria-label="退出漫步" title="退出漫步  Esc"><i data-icon="exit"></i></button>
+      </div>
+    </header>
+    <div class="skyInfo glass" id="skyInfo" hidden><b id="height"></b><span id="velocity"></span><span id="courseInfo" hidden></span></div>
+    <div id="reticle"></div>
+    <div class="message" role="status" aria-live="polite" aria-atomic="true"><span id="notice" class="glass chip" hidden></span></div>
+    <footer>
+      <div id="guide" class="glass chip">WASD 移动　·　拖动转向　·　F 起飞　·　V 切视角</div>
+      <div id="promptRow" class="promptRow">
+        <button id="interact" class="glass chip" hidden></button>
+        <button id="playBtn" class="glass chip playChip" hidden></button>
+        <button id="lanternBtn" class="glass chip lanternChip" hidden></button>
+      </div>
+      <div id="ocarinaBar" class="glass ocarinaBar" hidden>
+        <span class="ocaHint">演奏中 · Esc/4 收起恢复 V/B</span>
+        <button data-note="0">Z 宫</button>
+        <button data-note="1">X 商</button>
+        <button data-note="2">C 角</button>
+        <button data-note="3">V 徵</button>
+        <button data-note="4">B 羽</button>
+        <button id="ocarinaAuto" class="minor">小调</button>
+      </div>
+      <div id="satchel" class="glass satchel" hidden>
+        <button id="propLantern" data-prop="lantern" title="暖光手提灯  1"><kbd>1</kbd>提灯</button>
+        <button id="propCompass" data-prop="compass" title="寻光清风罗盘  2"><kbd>2</kbd>罗盘</button>
+        <button id="propSpyglass" data-prop="spyglass" title="随身观景镜  3"><kbd>3</kbd>观景镜</button>
+        <button id="propOcarina" data-prop="ocarina" title="林间陶笛  4"><kbd>4</kbd>陶笛</button>
+        <button id="propPlane" data-prop="plane" title="折纸滑翔机  5"><kbd>5</kbd>纸飞机</button>
+        <button id="propPicnic" data-prop="picnic" title="随地茶席  6"><kbd>6</kbd>茶席</button>
+        <button id="propBeacon" data-prop="beacon" title="在此安放归途风铃传送点">归途铃</button>
+      </div>
+      <div id="emoteBar" class="glass emoteBar" hidden role="group" aria-label="旅人林间动作">
+        <button data-emote="inspect" aria-pressed="false" title="蹲下观察花草">蹲察</button>
+        <button data-emote="sit_grass" aria-pressed="false" title="在草地放松小坐">草地坐</button>
+        <button data-emote="lean_read" aria-pressed="false" title="靠树静读小书">靠树读</button>
+        <button data-emote="tea_stretch" aria-pressed="false" title="品温茶舒展筋骨">喝茶</button>
+        <button data-emote="pet" aria-pressed="false" title="轻抚小猫或小鹿">抚摸</button>
+        <button data-emote="pick_leaf" aria-pressed="false" title="拾起一片落叶花瓣">拾叶</button>
+        <button data-emote="cliff_gaze" aria-pressed="false" title="临崖迎风远眺">眺望</button>
+      </div>
+      <div class="glass modes" id="modes">
+        <button data-mode="free"><i data-icon="walk"></i>自由行走</button>
+        <button data-mode="auto"><i data-icon="trail"></i>自动漫步</button>
+        <button data-mode="sit"><i data-icon="bench"></i>静坐</button>
+        <button id="emoteToggle" aria-expanded="false" aria-controls="emoteBar" title="旅人林间动作（X）">动作</button>
+        <button id="satchelToggle" aria-pressed="false" title="展开或收起随身行囊道具（1~6 随时可用）">行囊</button>
+        <button id="launch" title="起飞　F"><i data-icon="fly"></i>展翼起飞</button>
+      </div>
+      <div id="flightModeBar" class="glass flightModeBar" hidden role="group" aria-label="飞行模式">
+        <button data-flight-mode="free" aria-pressed="true" title="自由飞行（[ / ] 切换模式）">自由</button>
+        <button data-flight-mode="glide" aria-pressed="false" title="滑翔飞行（[ / ] 切换模式）">滑翔</button>
+        <button data-flight-mode="wind" aria-pressed="false" title="御风与上升气流（[ / ] 切换模式）">御风</button>
+        <button data-flight-mode="sword" aria-pressed="false" title="青玉飞剑御风（[ / ] 切换模式）">御剑</button>
+        <button data-flight-mode="cruise" aria-pressed="false" title="自动巡游 / 巡航（P）">巡游</button>
+      </div>
+      <div id="skyBar" class="glass modes" hidden>
+        <button id="obliqueLook" title="斜俯视浏览林地与树种　U" aria-pressed="false" hidden><i data-icon="light"></i>斜俯视</button>
+        <button id="downLook" title="垂直俯瞰与跟拍　O"><i data-icon="map"></i>俯瞰</button>
+        <button id="higher" title="空格上升" aria-label="升高">＋</button>
+        <button id="lower" title="C 降低" aria-label="降低">−</button>
+        <button id="quest"><i data-icon="ring"></i><span>寻光</span></button>
+        <button id="land" title="降落　F"><i data-icon="land"></i>降落</button>
+      </div>
+      <div class="glass modes" id="roomControls" hidden>
+        <button id="fireSeat" data-seat="fire"><i data-icon="fire"></i><span>炉边小憩</span></button>
+        <button id="viewSeat" data-seat="window"><i data-icon="window"></i><span>窗边看景</span></button>
+        <button id="roomBooks"><i data-icon="open"></i><span>种树日历</span></button>
+        <button id="leaveRoom"><i data-icon="exit"></i>回到林间</button>
+      </div>
+    </footer>
+    <div id="cinematicBanner" class="glass cinematicBanner" hidden role="status" aria-live="polite">
+      <span id="cinematicLabel">自动运镜</span>
+      <small>按任意键 / Esc 结束运镜</small>
+      <button id="stopCinematic" class="minor" type="button">结束运镜</button>
+    </div>
+    <button id="minimap" class="glass minimap" title="点击打开山谷绘卷大地图  M" aria-label="山谷小地图" hidden><canvas id="miniCanvas" width="104" height="104"></canvas></button>
+    <div class="corner glass" id="counter"><i data-icon="tree"></i><span></span></div>
+    <button id="postcard" class="glass corner" aria-label="林间明信片" title="生成林间明信片（默认仅含日期与光景，可在「光景」调整字段）　Shift+K"><i data-icon="card"></i></button>
+    <button id="photo" class="glass corner" aria-label="林间留影" title="保存无界面的林间留影　K"><i data-icon="photo"></i></button>
+    <button id="clean" class="glass corner" aria-label="隐藏界面" title="隐藏界面  H"><i data-icon="frame"></i></button>
+  </div>
+  <button id="restore" class="glass corner" hidden>显示界面</button>
+  <div id="mapModal" hidden role="dialog" aria-modal="true" aria-labelledby="mapTitle">
+    <div id="mapShade"></div>
+    <div class="mapSheet glass">
+      <div class="mapHead">
+        <div class="mapTitleWrap"><h1 id="mapTitle">森时山谷绘卷 · 开放世界</h1><small>点数字展开附近地点 · 滚轮缩放 · 双击单个地标传送</small></div>
+        <div class="mapHeadBtns">
+          <button id="mapListToggle" class="minor" aria-pressed="false" title="用键盘浏览全部区域地标、秘境、信标与日期">列表</button>
+          <button id="mapDropPin" class="minor">立归途铃</button>
+          <button id="mapCenter" class="minor">居中旅人</button>
+          <button id="mapToAcademy" class="minor" title="直达幽深竹海 · 临水书院">直达书院</button>
+          <button id="mapToCalendar" class="minor">种树日历</button>
+          <button id="closeMap" aria-label="关闭绘卷"><i data-icon="close"></i></button>
+        </div>
+      </div>
+      <div class="mapBarRow">
+        <div id="mapFilters" class="mapFilters" role="group" aria-label="地点筛选">
+          <button data-filter="all" aria-pressed="true">全部</button>
+          <button data-filter="治愈" aria-pressed="false">治愈</button>
+          <button data-filter="美丽" aria-pressed="false">美丽</button>
+          <button data-filter="壮观" aria-pressed="false">壮观</button>
+          <button data-filter="梦幻" aria-pressed="false">梦幻</button>
+          <button data-filter="信标" aria-pressed="false">信标</button>
+        </div>
+        <div id="mapTrailNav" class="mapTrailNav">
+          <label class="srOnly" for="mapDaySelect">按日期定位林径</label>
+          <select id="mapDaySelect" aria-label="按日期定位林径"></select>
+          <button id="mapDayGo" class="minor" title="定位到所选日期">定位</button>
+        </div>
+      </div>
+      <div class="mapRegionsWrap" id="mapRegionsWrap">
+        <button id="mapPortal" title="进入另一片天地或安装社区地图">✧ 穿越异境</button>
+        <button id="mapSages" title="循着工作树，拜访四位思想家">林间问道</button>
+        <button id="mapRegPrev" class="mapRegScroll" type="button" aria-label="向左滚动区域" hidden>‹</button>
+        <div id="mapRegions" class="mapRegions" role="group" aria-label="十大开放世界区域快捷跳转">
+          <button data-region="all" aria-pressed="true">全览</button>
+          <button data-region="valley" aria-pressed="false" style="--rc:#7db874">晨曦山谷</button>
+          <button data-region="sakura" aria-pressed="false" style="--rc:#e7a4bc">樱花湖畔</button>
+          <button data-region="bamboo" aria-pressed="false" style="--rc:#4f9c76">幽深竹海</button>
+          <button data-region="autumn" aria-pressed="false" style="--rc:#ddb25e">金秋高原</button>
+          <button data-region="hotspring" aria-pressed="false" style="--rc:#c8e0ee">雪山温泉</button>
+          <button data-region="coast" aria-pressed="false" style="--rc:#6cb7d4">海滨小镇</button>
+          <button data-region="wetland" aria-pressed="false" style="--rc:#5fa89c">萤火湿地</button>
+          <button data-region="clouds" aria-pressed="false" style="--rc:#a9cef4">云上群岛</button>
+          <button data-region="underground" aria-pressed="false" style="--rc:#6b84b8">地下世界</button>
+          <button data-region="ruins" aria-pressed="false" style="--rc:#9c9684">古老遗迹</button>
+        </div>
+        <button id="mapRegNext" class="mapRegScroll" type="button" aria-label="向右滚动区域" hidden>›</button>
+      </div>
+      <div class="mapBody">
+        <div class="mapCanvasWrap" id="mapCanvasWrap">
+          <canvas id="mapCanvas" aria-label="地图中的数字表示附近地点数。按方向键逐个选择，回车查看操作"></canvas>
+          <div id="mapListPane" class="mapListPane" hidden role="region" aria-label="键盘地点列表"></div>
+        </div>
+        <div id="mapCard" class="mapCard"></div>
+      </div>
+    </div>
+  </div>
+  <div id="shade" hidden></div>
+  <aside id="panel" class="glass" hidden aria-labelledby="heading" role="dialog" aria-modal="true">
+    <div class="titlebar"><h1 id="heading"></h1><button id="closePanel" aria-label="收起面板"><i data-icon="close"></i></button></div>
+    <section id="contents"></section>
+  </aside>
+  <div id="load"><div class="spinner"></div><h1>林间漫步</h1><p>正在准备小路和树木…</p></div>
+  <script type="module" src="walk.js"></script>
+</body>
+</html>

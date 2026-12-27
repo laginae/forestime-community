@@ -1,0 +1,16 @@
+* -text
+*.md text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+*.py text eol=lf
+*.png binary
+*.jpg binary
+*.wav binary
+*.ogg binary
+*.dll binary
+*.ico binary
+*.swift text eol=lf
+*.java text eol=lf
+*.yml text eol=lf
+# Generated bundle, including literal third-party shaders.
+mobile/www/retreat.js -whitespace linguist-generated=true

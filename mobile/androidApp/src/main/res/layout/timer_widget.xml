@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="horizontal" android:gravity="center_vertical"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_paper" android:paddingStart="10dp" android:paddingEnd="9dp">
+    <LinearLayout android:id="@+id/open_timer" android:orientation="horizontal"
+        android:gravity="center_vertical" android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="match_parent">
+        <ImageView android:src="@drawable/icon" android:contentDescription="@string/app_name"
+            android:layout_width="32dp" android:layout_height="32dp" android:importantForAccessibility="no"/>
+        <LinearLayout android:gravity="center_vertical" android:orientation="vertical"
+            android:layout_width="match_parent" android:layout_height="match_parent" android:paddingStart="6dp">
+            <TextView android:id="@+id/timer_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/open_timer" android:textSize="13sp" android:textColor="#274C3C"
+                android:maxLines="1" android:ellipsize="end"/>
+            <Chronometer android:id="@+id/remaining" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textColor="#254B3C" android:textStyle="bold" android:visibility="gone" android:textSize="18sp"/>
+        </LinearLayout>
+    </LinearLayout>
+    <TextView android:id="@+id/new_idea" android:layout_height="36dp" android:layout_width="wrap_content"
+        android:text="@string/quick_note" android:gravity="center" android:minWidth="56dp" android:paddingHorizontal="9dp"
+        android:textSize="12sp" android:textColor="#FCFFF7" android:background="@drawable/widget_button" android:maxLines="1"/>
+</LinearLayout>

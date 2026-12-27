@@ -1,0 +1,22 @@
+# Community mobile packaging. Keep build output, profiles and all signing material local.
+**/build/
+**/out/
+**/DerivedData/
+**/community-signing/
+**/signing/
+**/xcuserdata/
+**/.swiftpm/
+**/node_modules/
+*.apk
+*.ipa
+*.aab
+*.idsig
+*.p12
+*.mobileprovision
+*.keychain*
+*.pass
+*.keystore
+*.jks
+*.p8
+*.xcuserstate
+local.properties
