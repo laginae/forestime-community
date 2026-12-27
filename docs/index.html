@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f8f8ef">
+  <meta name="description" content="A local-first focus timer. Grow a tree every 25 minutes, review your projects, and explore a 3D forest. 森时社区版 · 专注计时与三维林地。">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Forestime Community · 森时社区版</title>
+  <link rel="icon" href="images/forestime.png">
+  <link rel="canonical" href="https://laginae.github.io/forestime-community/">
+  <link rel="alternate" hreflang="zh-CN" href="https://laginae.github.io/forestime-community/?lang=zh">
+  <link rel="alternate" hreflang="en" href="https://laginae.github.io/forestime-community/?lang=en">
+  <meta property="og:title" content="Forestime Community · 森时社区版">
+  <meta property="og:description" content="Every 25 minutes of focus grows a tree. 每专注 25 分钟，种下一棵树。">
+  <meta property="og:image" content="https://laginae.github.io/forestime-community/images/sakurabridge-dawn.jpg">
+  <meta property="og:url" content="https://laginae.github.io/forestime-community/">
+  <link rel="stylesheet" href="forest.css">
+  <script src="forest.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main" data-zh="跳到正文">Skip to content</a>
+<header>
+  <div class="wrap bar">
+    <a class="brand" href="#top"><img src="images/forestime.png" width="42" height="42" alt=""><span>Forestime<small data-zh="森时社区版">Community</small></span></a>
+    <nav aria-label="Sections" data-aria="页面导航">
+      <a href="#how" data-zh="专注计时">How it works</a>
+      <a href="#flight" data-zh="林间漫步">Forest walk</a>
+      <a href="#download" data-zh="下载">Download</a>
+    </nav>
+    <div class="links"><a id="language" lang="zh-CN" href="?lang=zh">简体中文</a><a class="github" href="https://github.com/laginae/forestime-community"><svg class="ico" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 1a11 11 0 0 0-3.48 21.44c.55.1.75-.24.75-.53v-2.1c-3.06.67-3.71-1.3-3.71-1.3-.5-1.27-1.22-1.61-1.22-1.61-1-.68.07-.67.07-.67 1.1.08 1.68 1.13 1.68 1.13.98 1.69 2.58 1.2 3.21.92.1-.71.39-1.2.7-1.47-2.45-.27-5.02-1.22-5.02-5.44 0-1.2.43-2.19 1.13-2.96-.11-.28-.49-1.4.1-2.91 0 0 .93-.3 3.03 1.13a10.53 10.53 0 0 1 5.52 0c2.1-1.43 3.02-1.13 3.02-1.13.6 1.51.22 2.63.11 2.91a4.3 4.3 0 0 1 1.13 2.96c0 4.23-2.58 5.16-5.03 5.44.4.34.75 1.01.75 2.04v3.02c0 .29.2.64.76.53A11 11 0 0 0 12 1Z"/></svg><span>GitHub</span></a></div>
+  </div>
+</header>
+<main id="main">
+ <section class="hero" id="top" aria-labelledby="headline">
+  <div class="scene" role="region" aria-label="Forest views" data-aria="林地实景">
+    <img id="landscape" fetchpriority="high" width="1280" height="720" src="images/sakurabridge-dawn.jpg" alt="A traveler and a cat on a bridge under pink blossoms">
+    <div class="sceneryNav">
+      <button type="button" id="prev" aria-label="Previous landscape" data-aria="上一处风景"><svg class="ico" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 12H5m6-6-6 6 6 6"/></svg></button>
+      <span id="place" aria-live="polite">Cherry Bay</span><span id="index">01 / 04</span>
+      <button type="button" id="next" aria-label="Next landscape" data-aria="下一处风景"><svg class="ico" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h13m-6-6 6 6-6 6"/></svg></button>
+    </div>
+  </div>
+  <div class="wrap intro">
+   <a class="edition" href="https://github.com/laginae/forestime-community/releases/tag/community-v1.44.0-rc.1"><span class="dot"></span><span data-zh="社区版 1.44 · 首个公开候选版">Community 1.44 · Release candidate 1</span></a>
+   <h1 id="headline"><span data-zh="把专注的时间，">Grow a forest</span><em data-zh="种成一片林。">with your time.</em></h1>
+   <p data-zh="每累计专注 25 分钟，就长出一棵树。休息时，沿着自己种出的林径散步，或是张开双翼，飞过树梢。">Every 25 minutes of focus grows a tree. When it’s time for a break, walk among the trees you grew or fly above the canopy.</p>
+   <div class="actions"><a class="primary" href="https://github.com/laginae/forestime-community/releases/download/community-v1.44.0-rc.1/Forestime-Community-v1.44.0-Windows.zip"><svg class="ico" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span data-zh="下载 Windows 版">Get for Windows</span></a>
+   <a class="more" href="#flight"><svg class="ico" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4v16l14-8z" fill="currentColor"/></svg><span data-zh="看飞行演示">Watch the flight</span></a></div>
+   <a class="other" href="#download" data-zh="桌面浏览器版、移动网页与源码 ↓">Browser, mobile web &amp; source ↓</a>
+  </div>
+ </section>
+ <section class="wrap section how" id="how">
+  <div class="copy">
+    <p class="eyebrow" data-zh="01　/　专注">01　/　Focus</p>
+    <h2 data-zh="两段专注，一棵树。">Two sessions.<br>One tree.</h2>
+    <p data-zh="先花 15 分钟画一条花园小径，下午再用 10 分钟选植物。两次专注加起来，刚好长成第一棵树。">Sketch a garden path for 15 minutes. Come back after lunch and spend 10 more choosing plants. Together, those sessions grow your first tree.</p>
+    <div class="calculator">
+     <label for="minutes" data-zh="试着调一调累计专注时长">Try a different amount of focus time</label>
+     <div class="totals"><span><strong id="time">25</strong> <span data-zh="分钟">min</span></span>
+      <span class="count"><svg class="ico" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2-7 9h4l-5 7h16l-5-7h4zM12 18v4"/></svg><output for="minutes" id="trees">1 tree</output></span>
+     </div>
+     <input type="range" id="minutes" min="0" max="150" step="5" value="25">
+     <small id="left">25 min to the next tree</small>
+    </div>
+  </div>
+  <figure class="app"><img id="focus" src="images/focus-en.jpg" width="1280" height="846" alt="Focus timer and the two steps of a garden project"><figcaption data-zh="桌面浏览器版 · 花园计划示例">Desktop browser edition · A sample garden plan</figcaption></figure>
+ </section>
+ <section class="forest" id="flight">
+  <div class="wrap section">
+   <div class="videoTitle"><div><p class="eyebrow" data-zh="02　/　休息">02　/　Break</p><h2 data-zh="飞过春日的山谷。">Above the valley.</h2></div>
+    <p data-zh="从木屋旁起飞，绕过风车，看看云上的岛屿。打开三维林地后，按 M 看地图，按 F 起飞。">Take off by the cabin, glide past the windmill and look for islands in the mist. In the 3D forest, press M for the map and F to fly.</p></div>
+   <figure><video controls muted playsinline preload="none" poster="images/flight.jpg" width="1152" height="648" aria-label="Silent in-app flight over the forest" data-aria="无声实机演示，飞过山谷与林地"><source src="images/flight.mp4" type="video/mp4"></video>
+   <figcaption><span data-zh="社区版实机录制 · 约 13 秒 · 无声">Recorded in Forestime · 13 seconds · No sound</span><a href="images/flight.mp4" data-zh="打开 MP4 ↗">Open MP4 ↗</a></figcaption></figure>
+  </div>
+ </section>
+ <section class="wrap section memories">
+   <div class="copy">
+    <p class="eyebrow" data-zh="03　/　回顾">03　/　Reflect</p>
+    <h2 data-zh="每棵树都有来历。">Every tree has a story.</h2>
+    <p data-zh="打开 Windows 版月历，点一棵树，回到种下它的任务。用三行日志记下昨天值得感谢的事、一处可以改进的地方、今天最重要的事。">Pick a tree in the Windows calendar to find the work that grew it. In the three-line journal, write what you appreciated yesterday, one thing to improve and today’s priority.</p>
+    <p data-zh="种下 12 棵树，便能选一处居所拜访。沿路可以读题字，也可以在书斋里坐下来，翻一封信。">At 12 trees, choose your first retreat to visit. Read an inscription along the way, or settle into the bamboo studio with a letter.</p>
+    <a class="more" id="guide" href="https://github.com/laginae/forestime-community#one-tree-two-sessions"><span data-zh="阅读新手指南">Read the guide</span> <svg class="ico" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+   </div>
+   <figure><img loading="lazy" src="images/letter.jpg" width="1280" height="800" alt="Reading a letter at a desk in the bamboo studio" id="letter"></figure>
+ </section>
+ <section class="downloads" id="download">
+  <div class="wrap section choose">
+   <div class="copy"><p class="eyebrow" data-zh="04　/　下载">04　/　Download</p>
+    <h2 data-zh="从今天开始。">Plant your first tree.</h2>
+    <p data-zh="1.44.0 RC1 公开候选版。基础功能无需注册或 API 密钥。Windows 上的 AI、在线语音与云同步按需开启，需使用自己的凭据，可能产生费用。">Public preview 1.44.0 RC1. The timer and forest work offline without an account. Optional Windows AI, online voices and sync use your credentials and may incur charges.</p>
+    <a class="more" href="https://github.com/laginae/forestime-community/releases/tag/community-v1.44.0-rc.1"><span data-zh="发布说明与文件校验">Release notes and checksums</span> <svg class="ico" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+   </div>
+   <div class="builds">
+    <a href="https://github.com/laginae/forestime-community/releases/download/community-v1.44.0-rc.1/Forestime-Community-v1.44.0-Windows.zip"><span><b data-zh="Windows 桌面版">Windows desktop</b><small data-zh="Windows 10 / 11，完整解压后打开 Forestime.exe。未签名，三维漫步需 WebView2。">Windows 10 / 11. Extract and run Forestime.exe. Unsigned. 3D walks need WebView2.</small></span><strong>4.6 MB <svg class="ico" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></strong></a>
+    <a href="https://github.com/laginae/forestime-community/releases/download/community-v1.44.0-rc.1/Forestime-Community-v1.44.0-desktop-web.zip"><span><b data-zh="桌面浏览器版">Desktop browser</b><small data-zh="用 Python 或 Node.js 在本机启动。macOS 实机尚待测试。">Run locally with Python or Node.js. Testing on macOS hardware is pending.</small></span><strong>3.5 MB <svg class="ico" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></strong></a>
+    <a href="https://github.com/laginae/forestime-community/releases/download/community-v1.44.0-rc.1/Forestime-Community-v1.44.0-mobile-web.zip"><span><b data-zh="移动网页预览">Mobile web preview</b><small data-zh="需部署到独立 HTTPS 站点。提醒请保持页面在前台。">Self-host on a dedicated HTTPS site. Reminders need an open page.</small></span><strong>352 KB <svg class="ico" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></strong></a>
+    <a href="https://github.com/laginae/forestime-community/releases/download/community-v1.44.0-rc.1/Forestime-Community-v1.44.0-source.zip"><span><b data-zh="项目源码">Source code</b><small data-zh="含 Android 与 iOS 工程。暂未发布手机正式安装包。">Includes Android and iOS projects. No production mobile installer yet.</small></span><strong>6.9 MB <svg class="ico" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></strong></a>
+   </div>
+  </div>
+ </section>
+</main>
+<footer><div class="wrap">
+  <div><b>Forestime Community</b><small data-zh="允许工作使用、修改与免费分享。转售和收费分发须另行授权。">Work use, changes and free sharing allowed. Resale and paid redistribution require permission.</small></div>
+  <div class="endlinks"><a href="https://github.com/laginae/forestime-community/blob/main/PRIVACY.md" data-zh="隐私">Privacy</a><a href="https://github.com/laginae/forestime-community/blob/main/LICENSE" data-zh="许可">License</a><a href="https://github.com/laginae/forestime-community/issues" data-zh="反馈">Feedback</a><a href="https://github.com/laginae/forestime-community">GitHub ↗</a></div>
+</div></footer>
+</body>
+</html>

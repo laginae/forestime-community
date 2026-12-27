@@ -11,6 +11,7 @@ MakeAssets.ps1
 MakeSharePackages.mjs
 PRIVACY.md
 README.md
+README.zh-CN.md
 SECURITY.md
 THIRD_PARTY_NOTICES.md
 assets/ambience/CREDITS.txt
@@ -27,9 +28,18 @@ assets/feltkeys.wav
 assets/icon.ico
 assets/icon.png
 assets/woodbell.wav
+docs/.nojekyll
 docs/RELEASING.md
+docs/forest.css
+docs/forest.js
 docs/images/bamboospring-autumn.jpg
 docs/images/beacon.jpg
+docs/images/flight.gif
+docs/images/flight.jpg
+docs/images/flight.mp4
+docs/images/focus-en.jpg
+docs/images/focus-zh.jpg
+docs/images/forestime.png
 docs/images/leaf.png
 docs/images/letter.jpg
 docs/images/mobile.png
@@ -37,6 +47,7 @@ docs/images/portal.jpg
 docs/images/sakurabridge-dawn.jpg
 docs/images/star.png
 docs/images/wetland-stars.jpg
+docs/index.html
 extensions/README.md
 extensions/spirits/iris.json
 extensions/worlds/tea.json
