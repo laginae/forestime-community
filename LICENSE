@@ -1,25 +1,47 @@
-Forestime Community License 1.0
-森时社区版许可证 1.0
+Forestime Community License 1.1
+森时社区版许可证 1.1
 
 版权所有 © 2026 Forestime Community 各权利人
 
-一、范围与许可
+一、适用范围
 
-本许可适用于权利人以本许可提供的森时社区版原创代码、文档和资源。第三方组件、引文、素材和另有声明的独立投稿适用其各自的许可或权利状态。使用者自己的记录、输出和独立创作不因使用本软件而受本许可约束。
+本许可适用于权利人明确按本许可提供的森时社区版原创代码、文档和资源（以下称「本软件」）。下列许可与限制同样适用于包含本软件受保护内容的修改版、改名版、衍生作品，以及包含本软件实质性受保护部分的其他产品或服务。
 
-在遵守下列条款的前提下，权利人向任何人授予全球、免费、非独占的许可，允许出于任何目的使用、运行、复制、研究、修改、制作衍生作品，以及免费向他人分发原版或修改版的源代码和编译版本。
+第三方组件、引文、素材及另有许可的独立投稿，依其各自的许可和权利状态处理。使用本软件创建的个人记录、工作成果和独立创作，不因使用本软件而受本许可约束。
 
-二、禁止转售和商业分发
+二、无需另行授权的使用
 
-未经相关权利人另行书面许可，不得出售、转售、出租本软件的副本，或为向他人交付本软件副本或授予使用该副本的权利而收取费用、要求购买其他商品或服务，或取得其他对价。此限制同样适用于修改版、改名版，以及将本软件或其实质性部分作为付费产品、安装包、会员权益或捆绑商品的一部分交付的情形。
+在遵守本许可的前提下，权利人授予全球、免费、非独占的许可，允许使用、运行、复制、研究和修改本软件，制作衍生作品，并免费分享原版或修改版的源代码和编译版本。允许的用途包括以下情形。
 
-个人用于受薪工作、企业或机构内部使用和部署、受托为客户内部安装和维护均可。可以收取开发、定制、咨询、培训、安装、运维、技术支持和托管服务费用，只要收费针对服务本身，不以任何形式变相出售软件副本或分发权。提供付费在线服务本身不受禁止。免费镜像、免费应用商店分发和自愿捐赠均可，获取、安装或使用副本不得以付费或捐赠为条件。
+1. 个人学习、科研、日常工作和受薪工作，以及企业或机构为自身内部需要使用、部署和修改本软件。无需公开内部修改的源码。
+2. 参与社区开发，制作和免费分享地图、桌宠外观等扩展，提供免费镜像或通过应用商店免费分发。可以接受自愿捐赠，但不得以捐赠作为获取或使用软件、功能或更新的条件。
+3. 就独立的开发、定制、安装、维护、运维、咨询、培训和技术支持服务收取费用，包括受托为客户的内部使用部署软件。费用须针对服务本身，不得变相收取软件副本、使用权、功能或在线访问的费用。
 
-三、通知
+三、对外商业化须事先取得书面授权
 
-向他人分发本软件或其实质性部分时，应保留版权声明和本许可全文，标明对原版所作的修改，并保留适用的第三方声明。接收人就本软件享有并承担同样的权利和限制。无需公开内部修改的源码。本许可不授予商标权或代表原作者背书的权利，亦不限制适用法律本已允许的行为。
+未经相关著作权人或其授权代表事先另行书面许可，不得将本软件或第一条所述的修改版、衍生作品等用于对外商业化经营。需要授权的情形包括但不限于以下各项。
 
-四、免责声明
+1. 出售、转售或出租软件副本，收取下载费、许可费或分发费，或者将软件作为付费产品、安装包、会员权益或捆绑商品的一部分交付。
+2. 以软件功能向外部用户提供付费托管、软件即服务（SaaS）、订阅、会员服务、付费升级、功能解锁或其他收费访问，即使用户未取得软件副本。
+3. 通过软件本身或其在线服务展示广告、收取推广佣金或以其他方式直接变现，即使用户可以免费获取或使用软件。
+
+更换名称、图标或界面，改变技术架构，增加功能，或者仅将部分功能免费提供，均不当然免除本条要求。
+
+如需商业授权，请通过官方仓库 https://github.com/laginae/forestime-community 联系项目维护者 laginae，说明所用版本、涉及的组件和拟开展的业务。维护者仅可在其享有的权利或取得的授权范围内作出许可。提出申请、未收到答复或贡献被合并，均不构成商业授权。
+
+四、再分发与贡献
+
+再分发本软件或其实质性部分时，须保留版权声明、本许可全文和适用的第三方声明，并标明所作修改。接收人对本许可涵盖的内容享有并承担同样的权利和限制，另行取得书面许可的，按该书面许可执行。
+
+贡献者保留其贡献的著作权。按本许可提交贡献本身不授予维护者超出本许可范围的商业再许可权。将他人贡献纳入另行商业授权前，应取得相应权利人的许可，或确认已有足够的授权依据。
+
+五、版本与权利保留
+
+本许可仅适用于按 1.1 版提供的内容，不追溯改变已按旧版许可取得的权利。森时社区版 community-v1.44.0-rc.1 随附的 1.0 版许可继续适用于该发行版。
+
+本许可不授予商标权或代表原作者背书的权利，也不限制适用法律本已允许的行为。
+
+六、免责声明
 
 在适用法律允许的最大范围内，软件按现状提供，不附带明示或默示的保证，包括适销性、特定用途适用性和不侵权保证。权利人及贡献者对因使用或无法使用软件而引起的索赔、损失或其他责任不承担责任。中英文文本如有歧义，以中文为准。
 
@@ -27,22 +49,44 @@ English translation
 
 Copyright © 2026 the respective Forestime Community rights holders
 
-1. Scope and permission
+1. Scope
 
-This license covers the original code, documentation and assets supplied under it by the rights holders of Forestime Community. Third-party components, quotations, assets and separately licensed independent contributions retain their own terms or legal status. Users' records, outputs and independent creations do not become subject to this license merely through use of the software.
+This license covers the original Forestime Community code, documentation and assets expressly offered under it by their rights holders (the "Software"). The permissions and restrictions below also apply to modifications, renamed versions and derivative works incorporating protected material from the Software, and to other products or services incorporating a substantial protected part of the Software.
 
-Subject to these terms, anyone may use, run, copy, study, modify and create derivative works for any purpose, worldwide, royalty-free and non-exclusively. You may distribute original or modified copies, in source or binary form, free of charge.
+Third-party components, quotations, assets and separately licensed independent contributions retain their own terms and legal status. Personal records, work products and independent creations do not become subject to this license merely because the Software was used to create them.
 
-2. No resale or commercial distribution
+2. Uses permitted without separate authorization
 
-Without separate written permission from the relevant rights holders, you may not sell, resell or rent copies of the software, or charge, require a purchase or obtain other consideration in exchange for distributing a copy or granting the right to use it. This applies equally to modified and renamed versions, including distribution of the software or a substantial part of it as part of a paid product, installer, membership benefit or bundle.
+Subject to this license, the rights holders grant a worldwide, royalty-free, non-exclusive license to use, run, copy, study and modify the Software, create derivative works, and share original or modified versions in source or binary form free of charge. Permitted uses include the following.
 
-Use for paid work and internal use or deployment by companies and institutions are permitted, including installation and maintenance for a client's internal use. You may charge for development, customization, consulting, training, installation, operations, support and hosting services when the fees are for those services and do not disguise a sale of copies or distribution rights. Charging for an online service is not itself prohibited. Free mirrors, free app store distribution and voluntary donations are permitted. Payment or donation must not be required to obtain, install or use a copy.
+1. Personal study, research, daily work and paid employment, and use, deployment and modification by businesses and institutions for their own internal needs. You need not publish the source of internal changes.
+2. Community development, creating and sharing extensions such as maps and companion skins for free, free mirrors and free app store distribution. Voluntary donations are permitted. Donations must not be required to obtain or use the Software, its features or updates.
+3. Charging for independent development, customization, installation, maintenance, operations, consulting, training and technical support, including deployment for a client's internal use. Fees must be for the services themselves and must not disguise charges for copies, usage rights, functionality or online access.
 
-3. Notices
+3. Prior written permission for external commercialization
 
-When distributing the software or substantial parts of it, retain the copyright notice, this entire license and applicable third-party notices, and identify changes. Recipients have the same rights and restrictions for the software. You need not publish the source of internal changes. No trademark rights or endorsement rights are granted. Nothing here restricts rights already allowed by applicable law.
+You must obtain separate prior written permission from the relevant copyright holders or their authorized representatives before commercially offering the Software or the modified versions, derivative works and other offerings described in Section 1 to others. The following activities, among others, require permission.
 
-4. Disclaimer
+1. Selling, reselling or renting copies, charging download, license or distribution fees, or supplying the Software as part of a paid product, installer, membership benefit or bundle.
+2. Charging external users for hosted access to the Software's features, software as a service (SaaS), subscriptions, memberships, paid upgrades, feature unlocks or other access, even when users receive no copy.
+3. Directly monetizing the Software or its online service through advertising, referral commissions or other means, even when the Software is free to obtain or use.
 
-To the fullest extent permitted by law, the software is provided as is, without express or implied warranties, including merchantability, fitness for a particular purpose and non-infringement. The rights holders and contributors are not liable for claims, losses or other liability arising from use or inability to use the software. The Chinese text governs in case of ambiguity.
+Changing the name, icon, interface or architecture, adding features or offering only some features for free does not by itself remove these requirements.
+
+For commercial licensing, contact the project maintainer, laginae, through the official repository at https://github.com/laginae/forestime-community and identify the version, components and proposed business use. The maintainer can grant permission only for rights they hold or are authorized to license. A request, a lack of response or the merging of a contribution does not constitute commercial permission.
+
+4. Redistribution and contributions
+
+When redistributing the Software or a substantial part of it, retain the copyright notice, this entire license and all applicable third-party notices, and identify your changes. Recipients have the same rights and restrictions for the covered material unless they have obtained separate written permission, in which case that permission governs within its scope.
+
+Contributors retain copyright in their contributions. Contributing under this license does not by itself give maintainers commercial sublicensing rights beyond this license. Before including another person's contribution in a separate commercial license, obtain the necessary permission from the relevant rights holders or confirm that sufficient rights have already been granted.
+
+5. Versions and reserved rights
+
+This license applies only to material provided under version 1.1. It does not retroactively change rights already granted under earlier versions. The version 1.0 license included with community-v1.44.0-rc.1 continues to govern that release.
+
+This license grants no trademark rights or right to imply endorsement by the original authors. It does not limit acts already permitted by applicable law.
+
+6. Disclaimer
+
+To the fullest extent permitted by law, the Software is provided as is, without express or implied warranties, including merchantability, fitness for a particular purpose and non-infringement. The rights holders and contributors are not liable for claims, losses or other liability arising from use or inability to use the Software. The Chinese text governs in case of ambiguity.

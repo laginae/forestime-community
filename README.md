@@ -14,7 +14,7 @@ Forestime is a local-first focus timer. Name a task, start a countdown or use th
 
 ## Get started
 
-**1.44.0 RC1** is the first public preview. The desktop app has the most features. [Release notes and file checksums](https://github.com/laginae/forestime-community/releases/tag/community-v1.44.0-rc.1)
+**1.44.0 RC1** is the first public preview. Its downloads retain [License 1.0](https://github.com/laginae/forestime-community/blob/community-v1.44.0-rc.1/LICENSE). The current main branch uses [License 1.1](LICENSE). [Release notes and file checksums](https://github.com/laginae/forestime-community/releases/tag/community-v1.44.0-rc.1)
 
 | Edition | Getting started |
 | --- | --- |
@@ -68,5 +68,9 @@ You can also build a map or a companion skin without compiling the app. Download
 
 ## License
 
-Forestime Community is **source available** under the [Forestime Community License 1.0](LICENSE). Personal and business use, internal deployment, changes and free sharing are permitted. You may charge for services such as customization, training and hosting. Resale, paid distribution of copies and paid bundles require separate permission. Keep the license and [third-party notices](THIRD_PARTY_NOTICES.md) and identify your changes when redistributing.
+Forestime Community is **source available** under the [Forestime Community License 1.1](LICENSE). Use it for study or paid work, deploy and modify it internally, or share it for free. You may charge for independent services such as customization, installation, training and support.
+
+**Get prior written permission from the relevant copyright holders or their authorized representatives before commercializing the software or a derivative.** This includes selling copies, paid bundles, subscriptions, paid SaaS, premium features and advertising revenue. The same rules apply after renaming or modifying the software.
+
+[Contact the maintainer about licensing](https://github.com/laginae/forestime-community/issues/new?title=Commercial%20licensing%20inquiry). Share only a brief public description and ask for a private channel for sensitive details. A request alone does not grant permission. When redistributing, retain the license and [third-party notices](THIRD_PARTY_NOTICES.md) and identify changes. Version 1.1 does not change permissions already granted under earlier licenses.
 

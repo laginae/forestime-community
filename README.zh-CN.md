@@ -14,7 +14,7 @@
 
 ## 选一个适合你的版本
 
-**1.44.0 RC1** 是首个公开候选版。Windows 桌面版功能最完整。[查看发行说明和校验表](https://github.com/laginae/forestime-community/releases/tag/community-v1.44.0-rc.1)
+**1.44.0 RC1** 是首个公开候选版，以下下载包沿用[许可证 1.0](https://github.com/laginae/forestime-community/blob/community-v1.44.0-rc.1/LICENSE)。当前主分支采用[许可证 1.1](LICENSE)。[查看发行说明和校验表](https://github.com/laginae/forestime-community/releases/tag/community-v1.44.0-rc.1)
 
 | 版本 | 使用方法 |
 | --- | --- |
@@ -68,4 +68,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Build.ps1 -OutputDirec
 
 ## 使用许可
 
-本项目按[森时社区版许可证 1.0](LICENSE)提供源码。允许个人和企业使用、内部部署、修改和免费分享。可收取定制、培训、维护、托管等服务费。转售、收费分发和捆绑销售软件副本须另行授权。再分发时请保留许可全文和[第三方声明](THIRD_PARTY_NOTICES.md)，标明所作改动。
+本项目按[森时社区版许可证 1.1](LICENSE)提供源码。允许学习、科研、受薪工作、企业内部使用和部署、修改及免费分享。可以为独立的定制、安装、培训和技术支持等服务收费。
+
+**将本软件或衍生作品对外商业化前，须取得相关著作权人或其授权代表的书面许可。** 包括出售副本、付费捆绑、订阅、收费 SaaS、付费功能和广告变现等。修改代码、更换界面或改名后仍适用。
+
+[联系维护者洽谈商业授权](https://github.com/laginae/forestime-community/issues/new?title=Commercial%20licensing%20inquiry)。公开留言请只写业务概要，敏感细节另约私密渠道沟通。提交申请本身不构成授权。再分发时须保留许可全文和[第三方声明](THIRD_PARTY_NOTICES.md)，标明所作改动。1.1 不追溯改变此前已按旧版许可取得的权利。

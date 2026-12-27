@@ -85,7 +85,9 @@ figcaption{margin-top:14px;justify-content:space-between;gap:10px;flex-wrap:wrap
 .builds a:hover{background:#ffffff6b}
 footer .wrap{justify-content:space-between;gap:28px;padding-block:42px}
 footer small{display:block;max-width:57ch;line-height:1.65;margin-top:4px}
-.endlinks{flex-shrink:0;flex-wrap:wrap}
+.endlinks{flex-shrink:0;flex-wrap:wrap;max-width:100%}
+.downloads .copy>p.licenseNote{font-size:14px;line-height:1.65;margin-top:15px}
+.licenseNote a{font-weight:600;color:var(--green);text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
 @media(max-width:1090px){
  .wrap{width:91%}.bar{gap:25px}.links{padding-left:24px}.scene{left:28%}.intro p{width:39vw}.actions{gap:16px}.primary{padding:14px 18px}.primary,.more{font-size:14px}.how{grid-template-columns:1fr 1.25fr}
 }
