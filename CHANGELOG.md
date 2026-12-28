@@ -1,17 +1,12 @@
 # Forestime Community 更新记录
 
-## 主分支 · Mozilla Public License 2.0
+## [v1.44.0 正式版](https://github.com/laginae/forestime-community/releases/tag/community-v1.44.0) · MPL 2.0
 
-- 项目原创内容现按标准 [MPL 2.0](LICENSE) 开源。允许商用、修改和转售，无须另行取得项目维护者的商业许可。对外分发受许可内容时，须履行文件级源码提供义务并保留相应声明。
-- [下载当前主分支源码](https://github.com/laginae/forestime-community/archive/refs/heads/main.zip)。第三方材料仍适用各自条款，历史提交和发布包保留当时随附的许可。
+森时社区版的首个正式版采用标准 [Mozilla Public License 2.0](LICENSE)，允许商用、修改和转售。分发时须按许可保留声明，并向接收者提供 MPL 覆盖部分的对应源码。第三方材料保留各自的许可。
 
-## 历史提交 648f017 · [森时社区版许可证 1.1](https://github.com/laginae/forestime-community/blob/648f01783bbfaa434d9d377cf32d35219df28a21/LICENSE)
+[下载正式版源码](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0/Forestime-Community-v1.44.0-source.zip) · [SHA-256 校验表](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0/SHA256SUMS.txt)
 
-- 明确修改版、改名版和衍生作品对外商业化须事先取得书面授权，包括收费 SaaS、订阅会员、付费功能和广告变现。
-- 继续允许受薪工作、组织内部使用、修改、免费分享以及独立技术服务收费。贡献者保留著作权，商业再许可另行确认。
-- 这次更新不改变此前授予的权利。已发布的 1.44.0 RC1 及其下载包仍适用原有许可证 1.0。
-
-## v1.44.0
+本次将 Windows、桌面浏览器、移动网页及源码包统一到同一发布标签。官网与中英文 README 均改为下载正式版。Windows EXE 尚未做代码签名，移动网页仍供预览，暂不发布 Android 或 iOS 正式安装包。
 
 ### 初次使用
 
@@ -25,4 +20,13 @@
 
 - 本版是独立数据空间。保留原社区版 Windows 默认目录及标准便携目录。其他自定义路径、旧浏览器目录与跨版本资料请先做备份，再通过导入界面迁移。
 - 云同步、独立提醒和分析设置请在迁移后重新核对。版本差异和资料去向见 [PRIVACY.md](PRIVACY.md)。
-- 首个公开候选版采用 [Forestime Community License 1.0](https://github.com/laginae/forestime-community/blob/community-v1.44.0-rc.1/LICENSE)，允许日常工作、公司内部部署、修改和免费分享，限制转售与商业分发。第三方材料适用其各自条款。
+
+## 历史提交 648f017 · [森时社区版许可证 1.1](https://github.com/laginae/forestime-community/blob/648f01783bbfaa434d9d377cf32d35219df28a21/LICENSE)
+
+- 明确修改版、改名版和衍生作品对外商业化须事先取得书面授权，包括收费 SaaS、订阅会员、付费功能和广告变现。
+- 继续允许受薪工作、组织内部使用、修改、免费分享以及独立技术服务收费。贡献者保留著作权，商业再许可另行确认。
+- 这次更新不改变此前授予的权利。已发布的 1.44.0 RC1 及其下载包仍适用原有许可证 1.0。
+
+## [v1.44.0 RC1](https://github.com/laginae/forestime-community/releases/tag/community-v1.44.0-rc.1) · 历史版本
+
+- 首个公开候选版及原有下载包保留[森时社区版许可证 1.0](https://github.com/laginae/forestime-community/blob/community-v1.44.0-rc.1/LICENSE)。历史许可仅描述相应版本。

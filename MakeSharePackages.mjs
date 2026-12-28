@@ -149,9 +149,9 @@ if (from) {
 function generate() {
   const sourceInfo = [
     '• 项目原创内容采用 Mozilla Public License 2.0，允许商用、修改和转售。详见 LICENSE、THIRD_PARTY_NOTICES.md 和 PRIVACY.md。',
-    '• 对应源码请取同一构建附带的 ' + prefix + types[2] + '.zip，或在下方发行页选择相同版本的源码包。',
-    '• For the MPL 2.0 source of this build, use the matching source archive supplied with it or the source under the same release tag.',
-    '  https://github.com/laginae/forestime-community/releases'
+    '• 正式版对应源码 / Corresponding source for the official release',
+    publish ? '  https://github.com/laginae/forestime-community/releases/download/community-' + tag + '/' + prefix + 'source.zip' : '  https://github.com/laginae/forestime-community/releases',
+    '• 本地构建可使用同一构建附带的 ' + prefix + types[2] + '.zip。'
   ];
   const winPortableBat = [
     '@echo off',

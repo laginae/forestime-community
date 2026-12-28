@@ -4,7 +4,7 @@
 
 **Grow a forest you can walk through, 25 minutes at a time.**
 
-English · [简体中文](README.zh-CN.md)　｜　[Product tour](https://laginae.github.io/forestime-community/?lang=en) · [Download for Windows](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0-rc.1/Forestime-Community-v1.44.0-Windows.zip) · [All downloads](https://github.com/laginae/forestime-community/releases/tag/community-v1.44.0-rc.1)
+English · [简体中文](README.zh-CN.md)　｜　[Product tour](https://laginae.github.io/forestime-community/?lang=en) · [Download for Windows](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0/Forestime-Community-v1.44.0-Windows.zip) · [All downloads](https://github.com/laginae/forestime-community/releases/tag/community-v1.44.0)
 
 Forestime is a local-first focus timer. Name a task, start a countdown or use the stopwatch. Each 25 minutes of focused work grows a tree. On your break, walk the paths, visit your cabin or take off above the treetops. The timer, journal and forest work offline without an account.
 
@@ -14,13 +14,15 @@ Forestime is a local-first focus timer. Name a task, start a countdown or use th
 
 ## Get started
 
-**1.44.0 RC1** is the first public preview. Its release assets retain [License 1.0](https://github.com/laginae/forestime-community/blob/community-v1.44.0-rc.1/LICENSE). [Current main-branch source](https://github.com/laginae/forestime-community/archive/refs/heads/main.zip) uses [MPL 2.0](LICENSE). [Release notes and file checksums](https://github.com/laginae/forestime-community/releases/tag/community-v1.44.0-rc.1)
+**v1.44.0 stable**　Forestime Community is open source under the [Mozilla Public License 2.0](LICENSE) (MPL 2.0). The downloads and corresponding source below come from the same release tag. [Release notes](https://github.com/laginae/forestime-community/releases/tag/community-v1.44.0) · [SHA-256 checksums](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0/SHA256SUMS.txt)
 
 | Edition | Getting started |
 | --- | --- |
-| [Windows 10 / 11](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0-rc.1/Forestime-Community-v1.44.0-Windows.zip) | Extract the whole folder and open `Forestime.exe`. Requires .NET Framework 4.8. The 3D view uses WebView2. This build is unsigned. |
-| [Desktop browser](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0-rc.1/Forestime-Community-v1.44.0-desktop-web.zip) | Extract and run `python3 app/server.py` or `node app/server.mjs` in the folder. Keep the local server open. Tested on Windows with both servers. macOS hardware testing is pending. |
-| [Mobile web preview](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0-rc.1/Forestime-Community-v1.44.0-mobile-web.zip) | Host the included `forestime-community/` folder at the root of a dedicated HTTPS site. Keep the page in the foreground for reminders. |
+| [Windows 10 / 11](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0/Forestime-Community-v1.44.0-Windows.zip) | Extract the whole folder and open `Forestime.exe`. Requires .NET Framework 4.8. The 3D view uses WebView2. This build is unsigned. |
+| [Desktop browser](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0/Forestime-Community-v1.44.0-desktop-web.zip) | Extract and run `python3 app/server.py` or `node app/server.mjs` in the folder. Keep the local server open. Tested on Windows with both servers. macOS hardware testing is pending. |
+| [Mobile web preview](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0/Forestime-Community-v1.44.0-mobile-web.zip) | Host the included `forestime-community/` folder at the root of a dedicated HTTPS site. Keep the page in the foreground for reminders. |
+| [v1.44.0 source](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0/Forestime-Community-v1.44.0-source.zip) | The corresponding source for this release, including desktop, web and mobile projects. |
+| [Windows with source](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0/Forestime-Community-v1.44.0-Windows-with-source.zip) | The same Windows executable in `candidate/Forestime.exe`, plus the sources and build scripts. |
 | [Android and iOS source](mobile/README.md) | Android 8+ and iOS 16+ projects are included. No production mobile installer is published. The iOS project still needs an Xcode build and device testing. |
 
 To change the Windows interface language, choose **外观 → 界面语言 → English**. The pages below show the desktop browser edition with a sample garden project.
@@ -62,15 +64,15 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Build.ps1 -OutputDirec
 .\qa\check\Forestime.exe
 ```
 
-You can also build a map or a companion skin without compiling the app. Download the [source ZIP](https://github.com/laginae/forestime-community/archive/refs/heads/main.zip), open [the extension studio](tools/扩展工坊.html) locally and export your design as JSON before closing the page.
+You can also build a map or a companion skin without compiling the app. Download the [source ZIP](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0/Forestime-Community-v1.44.0-source.zip), open [the extension studio](tools/扩展工坊.html) locally and export your design as JSON before closing the page.
 
 [Extension format](extensions/README.md) · [Contribution guide](CONTRIBUTING.md) · [Release checks](docs/RELEASING.md) · [User guide in Chinese](新手指南.md) · [Desktop reference in Chinese](桌面版参考.md)
 
 ## License
 
-The [current source](https://github.com/laginae/forestime-community/archive/refs/heads/main.zip) is open source under the [Mozilla Public License 2.0](LICENSE) (SPDX `MPL-2.0`). You may use, modify, sell and offer it as a commercial service without separate commercial permission from the maintainers.
+Forestime Community, including the [v1.44.0 release](https://github.com/laginae/forestime-community/releases/tag/community-v1.44.0), is open source under the [Mozilla Public License 2.0](LICENSE) (SPDX `MPL-2.0`). You may use, modify, sell and offer it as a commercial service without separate commercial permission from the maintainers.
 
 - When distributing covered source files, including modifications, keep them under MPL 2.0 and preserve applicable notices. When distributing executables or minified scripts, make the corresponding covered source available to recipients and tell them how to get it.
 - Independent files that contain no MPL-covered code can use other terms. Private changes and server-only use generally do not trigger distribution duties. Code delivered to a browser does. See the [Mozilla FAQ](https://www.mozilla.org/en-US/MPL/2.0/FAQ/) and [third-party notices](THIRD_PARTY_NOTICES.md).
-- Earlier versions keep their own terms. [1.44.0 RC1](https://github.com/laginae/forestime-community/blob/community-v1.44.0-rc.1/LICENSE) was released under Forestime Community License 1.0. [Commit 648f017](https://github.com/laginae/forestime-community/blob/648f01783bbfaa434d9d377cf32d35219df28a21/LICENSE) used version 1.1. Use the current source link above to get the MPL edition.
+- Earlier versions keep their own terms. [1.44.0 RC1](https://github.com/laginae/forestime-community/blob/community-v1.44.0-rc.1/LICENSE) was released under Forestime Community License 1.0. [Commit 648f017](https://github.com/laginae/forestime-community/blob/648f01783bbfaa434d9d377cf32d35219df28a21/LICENSE) used version 1.1. All default downloads above are for the MPL 2.0 release.
 

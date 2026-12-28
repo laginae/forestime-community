@@ -14,6 +14,10 @@ The notice above applies to each original source file, document, example and ass
 
 ## 对应源码 / Corresponding source
 
+v1.44.0 正式版源码 / Corresponding source for v1.44.0
+
+https://github.com/laginae/forestime-community/releases/download/community-v1.44.0/Forestime-Community-v1.44.0-source.zip
+
 官方仓库 https://github.com/laginae/forestime-community
 
 从 [GitHub Releases](https://github.com/laginae/forestime-community/releases) 选择与所用构建一致的标签或源码包。主分支构建请使用构建时的同一提交。移动端网页未压缩的原始文件在 mobile/www 与 mobile/tools，构建方法见 mobile/README.md。第三方依赖见下表。
