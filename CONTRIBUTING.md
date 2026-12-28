@@ -1,14 +1,16 @@
 # 贡献指南
 
-提交贡献前，请确认你有权按[森时社区版许可证 1.1](LICENSE)提供自己的改动，并列出第三方材料、来源和许可。请检查 Git 显示名称和邮箱，公开提交会显示这些信息。
+请确认你有权按 [Mozilla Public License 2.0](LICENSE) 提供原创改动。请检查 Git 显示名称和邮箱，公开提交会显示这些信息。
 
-## 贡献者权利与商业授权
+## 贡献者权利与许可
 
-你保留自己贡献的著作权。提交或合并改动本身不代表你同意维护者在 1.1 许可范围之外将你的贡献另行商业授权。维护者如需此类权利，应另行取得所需书面授权或核验已有依据，记录授权范围、涉及的提交和适用条件。未经授权的部分应排除在相应商业版本之外。
+你保留自己贡献的著作权。向本项目提交原创改动时，按 MPL 2.0 授权，包括许可规定范围内的商用、修改及再分发。无须为这些用途另向维护者申请许可。
+
+新建原创源文件时，请使用适合该格式的注释加入 `SPDX-License-Identifier: MPL-2.0` 或许可附件 A 的声明。保留已有的著作权和许可声明。无法写注释的文件请在随附声明中说明。第三方材料须核对来源和许可，保留原标识并更新 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 如果你受雇于第三方或代表机构投稿，请先核实谁拥有相关权利。涉及保密条款时请不要公开上传合同或私人联系方式。
 
-**Contributor rights.** You retain copyright in your contribution. By submitting a change, you confirm that you can offer it under [License 1.1](LICENSE). List third-party materials, their sources and their terms. Neither submission nor acceptance gives maintainers additional commercial sublicensing rights. Before offering a contribution under separate commercial terms, maintainers must obtain the necessary written permission or verify existing authority. Exclude material for which the required rights are unavailable.
+**Contributor rights.** You retain copyright in your work. Your original contributions are offered under [MPL 2.0](LICENSE), including its permissions for commercial use and resale. Use `SPDX-License-Identifier: MPL-2.0` or the Exhibit A notice for new source files. Preserve existing notices, document files that cannot carry comments, and identify third-party materials, sources and licenses.
 
 建议把一个独立改动放在一个主题分支。如只做一张新地图或外观，先读 [数据扩展说明](extensions/README.md)。把 JSON 与合成演示图单独发给维护者即可。运行应用前请核实源码来源，不要运行陌生贡献中附带的程序。
 

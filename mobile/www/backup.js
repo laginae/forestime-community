@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 'use strict';
 // 文件只在本机处理。Windows interval ticks 读作十进制字符串，避免 JSON 数字转换损失最后几位。
 (function(root){

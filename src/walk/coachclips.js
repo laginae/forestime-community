@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // Forestime v1.29 — Rest Coaching Clip Catalog, Clinical Review Gate & Pure-JS SLERP Pose Sampler.
 // Zero DOM / Zero Three.js dependency so it runs identically in browser WebView2 and Node.js unit tests.
 // CRITICAL SAFETY INVARIANT (V32): ALL clips ship with reviewStatus: "unreviewed" until a qualified

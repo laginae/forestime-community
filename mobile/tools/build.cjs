@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const esbuild=require('esbuild');

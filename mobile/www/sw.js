@@ -1,4 +1,5 @@
-const version='14dfbc040633db34',files=["app-icon.png","app.webmanifest","art.js","backup.js","bell.wav","engine.js","fflate-LICENSE.txt","fflate.min.js","index.html","main.js","pine.svg","retreat.js","style.css","three-LICENSE.txt","COMMUNITY-LICENSE.txt","THIRD-PARTY-NOTICES.txt","notices.js"];
+const version='c6b6b9fe368bb1f8',files=["app-icon.png","app.webmanifest","art.js","backup.js","bell.wav","engine.js","fflate-LICENSE.txt","fflate.min.js","index.html","main.js","pine.svg","retreat.js","style.css","three-LICENSE.txt","COMMUNITY-LICENSE.txt","THIRD-PARTY-NOTICES.txt","notices.js"];
+// SPDX-License-Identifier: MPL-2.0
 'use strict';
 // 仅处理安装清单内的社区版静态资源。激活时只清理同一安装范围自己的旧版缓存。
 const folder=new URL('./',self.location.href);

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // Forestime v1.29 — Deterministic Rest Coaching Player State Machine, Local Audio Cue Engine & UI Controller (B04).
 // Zero static Three.js / DOM dependency at module load time so Node.js unit tests can import & test
 // CoachPlayerMachine, simulateCoachClock, and reviewStatus gating directly.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // v1.33 (L04): 3D Touring Bicycle, Dual-Wheel Ground Contact, Frame-Rate-Independent
 // Wheel Rotation & Mileage (15/30/60 FPS deterministic fixed-step accumulator),
 // Analytical 2-Bone Pedal->Knee & Handlebar->Hand IK, Gentle Banking & Auto-Cruise,

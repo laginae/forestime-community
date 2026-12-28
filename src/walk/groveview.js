@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // 3D 树木成长、项目标记、时光回溯场景绑定与资源生命周期管理器。
 // 严守原则：零布局平移（不重排 atlas）、零共享材质污染（绝不修改 park.mat）、
 // 零泄漏释放、全非遮挡标记 userData.noOcclude = true、热循环零堆分配。

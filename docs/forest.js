@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 'use strict';
 const id = name => document.getElementById(name);
 const lang = new URLSearchParams(location.search).get('lang');

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import * as T from './three.module.min.js';
 import {dwellings,track,terrain,smooth,mix} from './atlas.js';
 import {Batch,TAU,tone,tint,makeSign} from './geometry.js';

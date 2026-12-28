@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // 森时 1.39 · 本地年轮书房。短笺文字只在主动打开时取回，关闭即清除。
 import {weekKey,seasons,lights} from './atlas.js';
 import {addCalendarDays} from './growth.js';

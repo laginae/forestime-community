@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // Pure-JS, zero-DOM, zero-Three.js character physics, style schema & emote state machine for Forestime v1.27.
 // Covers: TravelerStyle canonical serialization, dual-foot terrain/stair IK, spring-damper secondary motion,
 // 4-segment hierarchical turn lag, gentle trunk/wall shoulder avoidance, 3-speed gait blending, and 7 interruptible emotes.

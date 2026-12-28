@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // 每行对应宗宝本《般若品》无相颂的一列。供阅读理解的现代英文释义。
 export const verseMeaning=Object.freeze([
  'When speech and mind are both clear, the sun shines in an open sky.',

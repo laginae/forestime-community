@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Local, read-only release checks. Do not echo matches or any credential contents."""
 from pathlib import Path, PurePosixPath
 from zipfile import ZipFile
@@ -81,6 +82,11 @@ def files():
     names=manifest.read_text(encoding='utf-8-sig').splitlines()
     if not names or names!=sorted(set(names)): fail('manifest order or duplicates')
     if not {'LICENSE','THIRD_PARTY_NOTICES.md','PRIVACY.md','SECURITY.md','tools/release-files.txt','README.md'}<=set(names):fail('missing release notice')
+    # Compare the published license and the mobile copy with Mozilla's canonical text.
+    for notice in ('LICENSE','mobile/www/COMMUNITY-LICENSE.txt'):
+        content=(root/notice).read_bytes().replace(b'\r\n', b'\n')
+        if hashlib.sha256(content).hexdigest()!='3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04':
+            fail('MPL 2.0 text mismatch')
     for name in names:
         check_path(name)
         file=root/name

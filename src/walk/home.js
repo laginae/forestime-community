@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // H01, H03, H06: Cabin window-corner study layout, 3 cohesive themes, 6 slots x 2 variants
 // (12 handcrafted procedural 3D items + low-quality LOD), decorate preview/undo/redo/apply/cancel/reset,
 // 3 curated study cameras, and protected-zone collision safety.

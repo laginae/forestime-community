@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 (() => {
   'use strict';
   if (window !== window.top || location.href !== 'https://mobile.community.forestime.invalid/www/index.html') return;

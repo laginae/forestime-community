@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // P02 + P05: Single-Entity Companion State Machine, Indoor/Outdoor Perch Registry,
 // Rate-Limited Navigation, Single-File Door/Bridge Crossing, Non-Pushing Yield,
 // ModeHub / Flight / Teleport / Break-Reminder Handoff, Compact CSP-Safe UI & Paper Nature Notebook.

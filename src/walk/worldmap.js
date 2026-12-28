@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import {track,riverS,dwellings,clamp,dateText} from './atlas.js';
 import {uiText} from './walklang.js';
 import {sanctuaryDefs,updraftDefs} from './sanctuaries.js';

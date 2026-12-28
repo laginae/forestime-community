@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 'use strict';
 // 仅处理安装清单内的社区版静态资源。激活时只清理同一安装范围自己的旧版缓存。
 const folder=new URL('./',self.location.href);

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 param(
     [string]$AppPath = (Join-Path $PSScriptRoot '..\release\Forestime.exe'),
     [switch]$UpgradeOnly,

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // Forestime v1.27 5-Mode Flight Controller & 7 Signature Flight Maneuvers.
 // Pure-JS math core (works directly in pure Node tests with zero DOM/Three imports)
 // plus lazy Three.js visual builders invoked via syncVisuals(t, dt, park, THREE).

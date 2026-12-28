@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 'use strict';
 (()=>{
 const $=s=>document.getElementById(s),root=$('app'),nav=$('nav'),sheet=$('sheet'),scene=$('scene');
@@ -373,7 +374,8 @@ function settings(){
  item(L('导入备份','Import backup'),L('先预览，确认后替换','Preview before replacing local data'),()=>{if(!native('import'))$('upload').click()})+
  item(L('恢复导入前的版本','Restore previous data'),L('可撤销最近一次导入','Undo the latest import'),rollback)+'</div>';
  const license=L('许可与第三方声明','License and credits');
- h+='<div class="pane">'+item(license,'Forestime Community 1.44.0',()=>modal(license,
+ h+='<div class="pane">'+item(license,'Forestime Community · MPL 2.0',()=>modal(license,
+   '<p style="overflow-wrap:anywhere;user-select:text">'+L('项目源码与各版本下载','Source code and release archives')+'<br>https://github.com/laginae/forestime-community</p>'+
    window.ForestimeCommunityNotices.map((text,i)=>'<details class="gap"'+(i?'':' open')+'><summary>'+
     [L('项目许可','Community license'),L('第三方声明','Third-party notices'),'Three.js','fflate'][i]+
     '</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere;user-select:text">'+esc(text)+'</p></details>').join('')))+'</div>';

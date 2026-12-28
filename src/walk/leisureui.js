@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // v1.33 (L05-UI): Unified Leisure Activity Coordinator & Calm UI Controller
 // (Boating / Fish-Watching & Casual Angling / Woodland Cycling + Optional Calm Field Guide).
 // Strict CSP: ZERO runtime style tags (styles live exclusively in walk.css),

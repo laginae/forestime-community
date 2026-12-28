@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import AVFoundation
 import Darwin
 import UIKit

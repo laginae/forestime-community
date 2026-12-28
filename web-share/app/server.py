@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# SPDX-License-Identifier: MPL-2.0
 """森时 Forestime · 零依赖跨平台离线本地服务器 (Python 3 标准库)"""
 import datetime
 import io

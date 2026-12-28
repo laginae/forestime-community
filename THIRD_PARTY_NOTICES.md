@@ -1,4 +1,26 @@
-# 第三方材料与署名 / Third-party notices
+# 森时社区版 · 许可范围、源码与第三方声明
+
+Copyright © 2026 the respective Forestime Community rights holders
+
+**Mozilla Public License 2.0 · SPDX-License-Identifier: MPL-2.0**
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+除下列第三方内容和另有声明者外，以上声明适用于本版本中项目权利人提供的每个原创源文件、文档、示例与资源，包括不便在文件内部添加注释的格式。生成文件中来自其他项目的部分沿用原许可。软件可以商用、修改和转售。对外分发时，请按 MPL 2.0 第 3 节向接收者提供受许可文件的对应源码及取得方式，并保留相应声明。许可全文见根目录 LICENSE，移动端见 COMMUNITY-LICENSE.txt。
+
+The notice above applies to each original source file, document, example and asset provided by the project rights holders in this version, including formats where inline notices are impractical. Separately identified material and third-party portions of generated files retain their own terms. See LICENSE or the mobile COMMUNITY-LICENSE.txt for the full terms. Commercial use and resale are permitted subject to MPL 2.0, including its source availability and notice requirements on distribution.
+
+## 对应源码 / Corresponding source
+
+官方仓库 https://github.com/laginae/forestime-community
+
+从 [GitHub Releases](https://github.com/laginae/forestime-community/releases) 选择与所用构建一致的标签或源码包。主分支构建请使用构建时的同一提交。移动端网页未压缩的原始文件在 mobile/www 与 mobile/tools，构建方法见 mobile/README.md。第三方依赖见下表。
+
+For an official release, select its matching tag or source archive at https://github.com/laginae/forestime-community/releases. For a main-branch build, use the exact commit it came from. Mobile web sources are in mobile/www and mobile/tools. See mobile/README.md for build steps.
+
+## 第三方材料与署名 / Third-party notices
 
 Forestime Community 的项目许可仅适用于权利人有权按该许可提供的内容。第三方材料各自的条款和声明继续有效。以下路径相对于源码根目录。分发包的许可随相关组件提供。
 

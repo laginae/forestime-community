@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 param(
   [string]$AppPath = (Join-Path $PSScriptRoot '..\release\Forestime.exe'),
   [string]$OutputDirectory = (Join-Path $PSScriptRoot ('focus-check-' + [Guid]::NewGuid().ToString('N')))

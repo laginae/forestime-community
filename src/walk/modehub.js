@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // A04: Unified 3D interaction, camera, input, and audio mode coordinator (v1.30-v1.33).
 // Pure ES module (zero DOM, zero Three.js) so desktop, web-share, and unit tests share one arbiter.
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import * as T from './three.module.min.js';
 import { Traveler, normalizeTravelerStyle } from './traveler.js';
 import { Airscape } from './airscape.js';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // 教练外观与运动解算分离，所有轮廓在模型创建时构建，动作采样时只更新变换。
 import * as T from './three.module.min.js';
 

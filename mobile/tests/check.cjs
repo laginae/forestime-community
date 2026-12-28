@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 'use strict';
 const F=require(process.argv[2]||'../www/engine.js');
 const assert=require('node:assert/strict');

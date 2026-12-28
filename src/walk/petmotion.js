@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // P01: Articulated Orange Cat Rig, Biomechanical Gait Physics, 2-Bone Paw IK & Continuous State Animation.
 // Strict CSP: zero runtime style tags, zero DOM, zero external assets, zero per-frame heap allocations.
 // Deterministic fixed-step integration (STEP_DT = 1/60s) ensures identical trajectories at 15/30/60 fps.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // 仅含内置文字，供林间问道和移动阅读复用。中文引文用现代简体标点。
 // 《传习录》卷中《答陆原静书》又，起于来书所问“何道可以得此”。
 // https://wangyangming.wiki/entry/166/  https://ctext.org/wiki.pl?chapter=277279&if=gb

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // v1.33 (L01): Unified Water-Navigation, Winter-Ice Sampler, Verified 0-Tree Anchors,
 // Cycling Loop Spline, Bike Hazard Detector, Nearest-Safe-Ground Fallback & Pet Wait Spots.
 // Pure ES module (ZERO DOM, ZERO runtime styles, ZERO edits to atlas.js/openworld.js/water.js).

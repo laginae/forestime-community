@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import * as T from './three.module.min.js';
 import {clamp, mix, smooth, random, track, terrain, floorY, riverS, lakeRadius, streamY, lakeY} from './atlas.js';
 import {Batch, TAU, rgb, tint, tone, disposeGroup} from './geometry.js';

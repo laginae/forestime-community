@@ -1,92 +1,373 @@
-Forestime Community License 1.1
-森时社区版许可证 1.1
+Mozilla Public License Version 2.0
+==================================
 
-版权所有 © 2026 Forestime Community 各权利人
+1. Definitions
+--------------
 
-一、适用范围
+1.1. "Contributor"
+    means each individual or legal entity that creates, contributes to
+    the creation of, or owns Covered Software.
 
-本许可适用于权利人明确按本许可提供的森时社区版原创代码、文档和资源（以下称「本软件」）。下列许可与限制同样适用于包含本软件受保护内容的修改版、改名版、衍生作品，以及包含本软件实质性受保护部分的其他产品或服务。
+1.2. "Contributor Version"
+    means the combination of the Contributions of others (if any) used
+    by a Contributor and that particular Contributor's Contribution.
 
-第三方组件、引文、素材及另有许可的独立投稿，依其各自的许可和权利状态处理。使用本软件创建的个人记录、工作成果和独立创作，不因使用本软件而受本许可约束。
+1.3. "Contribution"
+    means Covered Software of a particular Contributor.
 
-二、无需另行授权的使用
+1.4. "Covered Software"
+    means Source Code Form to which the initial Contributor has attached
+    the notice in Exhibit A, the Executable Form of such Source Code
+    Form, and Modifications of such Source Code Form, in each case
+    including portions thereof.
 
-在遵守本许可的前提下，权利人授予全球、免费、非独占的许可，允许使用、运行、复制、研究和修改本软件，制作衍生作品，并免费分享原版或修改版的源代码和编译版本。允许的用途包括以下情形。
+1.5. "Incompatible With Secondary Licenses"
+    means
 
-1. 个人学习、科研、日常工作和受薪工作，以及企业或机构为自身内部需要使用、部署和修改本软件。无需公开内部修改的源码。
-2. 参与社区开发，制作和免费分享地图、桌宠外观等扩展，提供免费镜像或通过应用商店免费分发。可以接受自愿捐赠，但不得以捐赠作为获取或使用软件、功能或更新的条件。
-3. 就独立的开发、定制、安装、维护、运维、咨询、培训和技术支持服务收取费用，包括受托为客户的内部使用部署软件。费用须针对服务本身，不得变相收取软件副本、使用权、功能或在线访问的费用。
+    (a) that the initial Contributor has attached the notice described
+        in Exhibit B to the Covered Software; or
 
-三、对外商业化须事先取得书面授权
+    (b) that the Covered Software was made available under the terms of
+        version 1.1 or earlier of the License, but not also under the
+        terms of a Secondary License.
 
-未经相关著作权人或其授权代表事先另行书面许可，不得将本软件或第一条所述的修改版、衍生作品等用于对外商业化经营。需要授权的情形包括但不限于以下各项。
+1.6. "Executable Form"
+    means any form of the work other than Source Code Form.
 
-1. 出售、转售或出租软件副本，收取下载费、许可费或分发费，或者将软件作为付费产品、安装包、会员权益或捆绑商品的一部分交付。
-2. 以软件功能向外部用户提供付费托管、软件即服务（SaaS）、订阅、会员服务、付费升级、功能解锁或其他收费访问，即使用户未取得软件副本。
-3. 通过软件本身或其在线服务展示广告、收取推广佣金或以其他方式直接变现，即使用户可以免费获取或使用软件。
+1.7. "Larger Work"
+    means a work that combines Covered Software with other material, in
+    a separate file or files, that is not Covered Software.
 
-更换名称、图标或界面，改变技术架构，增加功能，或者仅将部分功能免费提供，均不当然免除本条要求。
+1.8. "License"
+    means this document.
 
-如需商业授权，请通过官方仓库 https://github.com/laginae/forestime-community 联系项目维护者 laginae，说明所用版本、涉及的组件和拟开展的业务。维护者仅可在其享有的权利或取得的授权范围内作出许可。提出申请、未收到答复或贡献被合并，均不构成商业授权。
+1.9. "Licensable"
+    means having the right to grant, to the maximum extent possible,
+    whether at the time of the initial grant or subsequently, any and
+    all of the rights conveyed by this License.
 
-四、再分发与贡献
+1.10. "Modifications"
+    means any of the following:
 
-再分发本软件或其实质性部分时，须保留版权声明、本许可全文和适用的第三方声明，并标明所作修改。接收人对本许可涵盖的内容享有并承担同样的权利和限制，另行取得书面许可的，按该书面许可执行。
+    (a) any file in Source Code Form that results from an addition to,
+        deletion from, or modification of the contents of Covered
+        Software; or
 
-贡献者保留其贡献的著作权。按本许可提交贡献本身不授予维护者超出本许可范围的商业再许可权。将他人贡献纳入另行商业授权前，应取得相应权利人的许可，或确认已有足够的授权依据。
+    (b) any new file in Source Code Form that contains any Covered
+        Software.
 
-五、版本与权利保留
+1.11. "Patent Claims" of a Contributor
+    means any patent claim(s), including without limitation, method,
+    process, and apparatus claims, in any patent Licensable by such
+    Contributor that would be infringed, but for the grant of the
+    License, by the making, using, selling, offering for sale, having
+    made, import, or transfer of either its Contributions or its
+    Contributor Version.
 
-本许可仅适用于按 1.1 版提供的内容，不追溯改变已按旧版许可取得的权利。森时社区版 community-v1.44.0-rc.1 随附的 1.0 版许可继续适用于该发行版。
+1.12. "Secondary License"
+    means either the GNU General Public License, Version 2.0, the GNU
+    Lesser General Public License, Version 2.1, the GNU Affero General
+    Public License, Version 3.0, or any later versions of those
+    licenses.
 
-本许可不授予商标权或代表原作者背书的权利，也不限制适用法律本已允许的行为。
+1.13. "Source Code Form"
+    means the form of the work preferred for making modifications.
 
-六、免责声明
+1.14. "You" (or "Your")
+    means an individual or a legal entity exercising rights under this
+    License. For legal entities, "You" includes any entity that
+    controls, is controlled by, or is under common control with You. For
+    purposes of this definition, "control" means (a) the power, direct
+    or indirect, to cause the direction or management of such entity,
+    whether by contract or otherwise, or (b) ownership of more than
+    fifty percent (50%) of the outstanding shares or beneficial
+    ownership of such entity.
 
-在适用法律允许的最大范围内，软件按现状提供，不附带明示或默示的保证，包括适销性、特定用途适用性和不侵权保证。权利人及贡献者对因使用或无法使用软件而引起的索赔、损失或其他责任不承担责任。中英文文本如有歧义，以中文为准。
+2. License Grants and Conditions
+--------------------------------
 
-English translation
+2.1. Grants
 
-Copyright © 2026 the respective Forestime Community rights holders
+Each Contributor hereby grants You a world-wide, royalty-free,
+non-exclusive license:
 
-1. Scope
+(a) under intellectual property rights (other than patent or trademark)
+    Licensable by such Contributor to use, reproduce, make available,
+    modify, display, perform, distribute, and otherwise exploit its
+    Contributions, either on an unmodified basis, with Modifications, or
+    as part of a Larger Work; and
 
-This license covers the original Forestime Community code, documentation and assets expressly offered under it by their rights holders (the "Software"). The permissions and restrictions below also apply to modifications, renamed versions and derivative works incorporating protected material from the Software, and to other products or services incorporating a substantial protected part of the Software.
+(b) under Patent Claims of such Contributor to make, use, sell, offer
+    for sale, have made, import, and otherwise transfer either its
+    Contributions or its Contributor Version.
 
-Third-party components, quotations, assets and separately licensed independent contributions retain their own terms and legal status. Personal records, work products and independent creations do not become subject to this license merely because the Software was used to create them.
+2.2. Effective Date
 
-2. Uses permitted without separate authorization
+The licenses granted in Section 2.1 with respect to any Contribution
+become effective for each Contribution on the date the Contributor first
+distributes such Contribution.
 
-Subject to this license, the rights holders grant a worldwide, royalty-free, non-exclusive license to use, run, copy, study and modify the Software, create derivative works, and share original or modified versions in source or binary form free of charge. Permitted uses include the following.
+2.3. Limitations on Grant Scope
 
-1. Personal study, research, daily work and paid employment, and use, deployment and modification by businesses and institutions for their own internal needs. You need not publish the source of internal changes.
-2. Community development, creating and sharing extensions such as maps and companion skins for free, free mirrors and free app store distribution. Voluntary donations are permitted. Donations must not be required to obtain or use the Software, its features or updates.
-3. Charging for independent development, customization, installation, maintenance, operations, consulting, training and technical support, including deployment for a client's internal use. Fees must be for the services themselves and must not disguise charges for copies, usage rights, functionality or online access.
+The licenses granted in this Section 2 are the only rights granted under
+this License. No additional rights or licenses will be implied from the
+distribution or licensing of Covered Software under this License.
+Notwithstanding Section 2.1(b) above, no patent license is granted by a
+Contributor:
 
-3. Prior written permission for external commercialization
+(a) for any code that a Contributor has removed from Covered Software;
+    or
 
-You must obtain separate prior written permission from the relevant copyright holders or their authorized representatives before commercially offering the Software or the modified versions, derivative works and other offerings described in Section 1 to others. The following activities, among others, require permission.
+(b) for infringements caused by: (i) Your and any other third party's
+    modifications of Covered Software, or (ii) the combination of its
+    Contributions with other software (except as part of its Contributor
+    Version); or
 
-1. Selling, reselling or renting copies, charging download, license or distribution fees, or supplying the Software as part of a paid product, installer, membership benefit or bundle.
-2. Charging external users for hosted access to the Software's features, software as a service (SaaS), subscriptions, memberships, paid upgrades, feature unlocks or other access, even when users receive no copy.
-3. Directly monetizing the Software or its online service through advertising, referral commissions or other means, even when the Software is free to obtain or use.
+(c) under Patent Claims infringed by Covered Software in the absence of
+    its Contributions.
 
-Changing the name, icon, interface or architecture, adding features or offering only some features for free does not by itself remove these requirements.
+This License does not grant any rights in the trademarks, service marks,
+or logos of any Contributor (except as may be necessary to comply with
+the notice requirements in Section 3.4).
 
-For commercial licensing, contact the project maintainer, laginae, through the official repository at https://github.com/laginae/forestime-community and identify the version, components and proposed business use. The maintainer can grant permission only for rights they hold or are authorized to license. A request, a lack of response or the merging of a contribution does not constitute commercial permission.
+2.4. Subsequent Licenses
 
-4. Redistribution and contributions
+No Contributor makes additional grants as a result of Your choice to
+distribute the Covered Software under a subsequent version of this
+License (see Section 10.2) or under the terms of a Secondary License (if
+permitted under the terms of Section 3.3).
 
-When redistributing the Software or a substantial part of it, retain the copyright notice, this entire license and all applicable third-party notices, and identify your changes. Recipients have the same rights and restrictions for the covered material unless they have obtained separate written permission, in which case that permission governs within its scope.
+2.5. Representation
 
-Contributors retain copyright in their contributions. Contributing under this license does not by itself give maintainers commercial sublicensing rights beyond this license. Before including another person's contribution in a separate commercial license, obtain the necessary permission from the relevant rights holders or confirm that sufficient rights have already been granted.
+Each Contributor represents that the Contributor believes its
+Contributions are its original creation(s) or it has sufficient rights
+to grant the rights to its Contributions conveyed by this License.
 
-5. Versions and reserved rights
+2.6. Fair Use
 
-This license applies only to material provided under version 1.1. It does not retroactively change rights already granted under earlier versions. The version 1.0 license included with community-v1.44.0-rc.1 continues to govern that release.
+This License is not intended to limit any rights You have under
+applicable copyright doctrines of fair use, fair dealing, or other
+equivalents.
 
-This license grants no trademark rights or right to imply endorsement by the original authors. It does not limit acts already permitted by applicable law.
+2.7. Conditions
 
-6. Disclaimer
+Sections 3.1, 3.2, 3.3, and 3.4 are conditions of the licenses granted
+in Section 2.1.
 
-To the fullest extent permitted by law, the Software is provided as is, without express or implied warranties, including merchantability, fitness for a particular purpose and non-infringement. The rights holders and contributors are not liable for claims, losses or other liability arising from use or inability to use the Software. The Chinese text governs in case of ambiguity.
+3. Responsibilities
+-------------------
+
+3.1. Distribution of Source Form
+
+All distribution of Covered Software in Source Code Form, including any
+Modifications that You create or to which You contribute, must be under
+the terms of this License. You must inform recipients that the Source
+Code Form of the Covered Software is governed by the terms of this
+License, and how they can obtain a copy of this License. You may not
+attempt to alter or restrict the recipients' rights in the Source Code
+Form.
+
+3.2. Distribution of Executable Form
+
+If You distribute Covered Software in Executable Form then:
+
+(a) such Covered Software must also be made available in Source Code
+    Form, as described in Section 3.1, and You must inform recipients of
+    the Executable Form how they can obtain a copy of such Source Code
+    Form by reasonable means in a timely manner, at a charge no more
+    than the cost of distribution to the recipient; and
+
+(b) You may distribute such Executable Form under the terms of this
+    License, or sublicense it under different terms, provided that the
+    license for the Executable Form does not attempt to limit or alter
+    the recipients' rights in the Source Code Form under this License.
+
+3.3. Distribution of a Larger Work
+
+You may create and distribute a Larger Work under terms of Your choice,
+provided that You also comply with the requirements of this License for
+the Covered Software. If the Larger Work is a combination of Covered
+Software with a work governed by one or more Secondary Licenses, and the
+Covered Software is not Incompatible With Secondary Licenses, this
+License permits You to additionally distribute such Covered Software
+under the terms of such Secondary License(s), so that the recipient of
+the Larger Work may, at their option, further distribute the Covered
+Software under the terms of either this License or such Secondary
+License(s).
+
+3.4. Notices
+
+You may not remove or alter the substance of any license notices
+(including copyright notices, patent notices, disclaimers of warranty,
+or limitations of liability) contained within the Source Code Form of
+the Covered Software, except that You may alter any license notices to
+the extent required to remedy known factual inaccuracies.
+
+3.5. Application of Additional Terms
+
+You may choose to offer, and to charge a fee for, warranty, support,
+indemnity or liability obligations to one or more recipients of Covered
+Software. However, You may do so only on Your own behalf, and not on
+behalf of any Contributor. You must make it absolutely clear that any
+such warranty, support, indemnity, or liability obligation is offered by
+You alone, and You hereby agree to indemnify every Contributor for any
+liability incurred by such Contributor as a result of warranty, support,
+indemnity or liability terms You offer. You may include additional
+disclaimers of warranty and limitations of liability specific to any
+jurisdiction.
+
+4. Inability to Comply Due to Statute or Regulation
+---------------------------------------------------
+
+If it is impossible for You to comply with any of the terms of this
+License with respect to some or all of the Covered Software due to
+statute, judicial order, or regulation then You must: (a) comply with
+the terms of this License to the maximum extent possible; and (b)
+describe the limitations and the code they affect. Such description must
+be placed in a text file included with all distributions of the Covered
+Software under this License. Except to the extent prohibited by statute
+or regulation, such description must be sufficiently detailed for a
+recipient of ordinary skill to be able to understand it.
+
+5. Termination
+--------------
+
+5.1. The rights granted under this License will terminate automatically
+if You fail to comply with any of its terms. However, if You become
+compliant, then the rights granted under this License from a particular
+Contributor are reinstated (a) provisionally, unless and until such
+Contributor explicitly and finally terminates Your grants, and (b) on an
+ongoing basis, if such Contributor fails to notify You of the
+non-compliance by some reasonable means prior to 60 days after You have
+come back into compliance. Moreover, Your grants from a particular
+Contributor are reinstated on an ongoing basis if such Contributor
+notifies You of the non-compliance by some reasonable means, this is the
+first time You have received notice of non-compliance with this License
+from such Contributor, and You become compliant prior to 30 days after
+Your receipt of the notice.
+
+5.2. If You initiate litigation against any entity by asserting a patent
+infringement claim (excluding declaratory judgment actions,
+counter-claims, and cross-claims) alleging that a Contributor Version
+directly or indirectly infringes any patent, then the rights granted to
+You by any and all Contributors for the Covered Software under Section
+2.1 of this License shall terminate.
+
+5.3. In the event of termination under Sections 5.1 or 5.2 above, all
+end user license agreements (excluding distributors and resellers) which
+have been validly granted by You or Your distributors under this License
+prior to termination shall survive termination.
+
+************************************************************************
+*                                                                      *
+*  6. Disclaimer of Warranty                                           *
+*  -------------------------                                           *
+*                                                                      *
+*  Covered Software is provided under this License on an "as is"       *
+*  basis, without warranty of any kind, either expressed, implied, or  *
+*  statutory, including, without limitation, warranties that the       *
+*  Covered Software is free of defects, merchantable, fit for a        *
+*  particular purpose or non-infringing. The entire risk as to the     *
+*  quality and performance of the Covered Software is with You.        *
+*  Should any Covered Software prove defective in any respect, You     *
+*  (not any Contributor) assume the cost of any necessary servicing,   *
+*  repair, or correction. This disclaimer of warranty constitutes an   *
+*  essential part of this License. No use of any Covered Software is   *
+*  authorized under this License except under this disclaimer.         *
+*                                                                      *
+************************************************************************
+
+************************************************************************
+*                                                                      *
+*  7. Limitation of Liability                                          *
+*  --------------------------                                          *
+*                                                                      *
+*  Under no circumstances and under no legal theory, whether tort      *
+*  (including negligence), contract, or otherwise, shall any           *
+*  Contributor, or anyone who distributes Covered Software as          *
+*  permitted above, be liable to You for any direct, indirect,         *
+*  special, incidental, or consequential damages of any character      *
+*  including, without limitation, damages for lost profits, loss of    *
+*  goodwill, work stoppage, computer failure or malfunction, or any    *
+*  and all other commercial damages or losses, even if such party      *
+*  shall have been informed of the possibility of such damages. This   *
+*  limitation of liability shall not apply to liability for death or   *
+*  personal injury resulting from such party's negligence to the       *
+*  extent applicable law prohibits such limitation. Some               *
+*  jurisdictions do not allow the exclusion or limitation of           *
+*  incidental or consequential damages, so this exclusion and          *
+*  limitation may not apply to You.                                    *
+*                                                                      *
+************************************************************************
+
+8. Litigation
+-------------
+
+Any litigation relating to this License may be brought only in the
+courts of a jurisdiction where the defendant maintains its principal
+place of business and such litigation shall be governed by laws of that
+jurisdiction, without reference to its conflict-of-law provisions.
+Nothing in this Section shall prevent a party's ability to bring
+cross-claims or counter-claims.
+
+9. Miscellaneous
+----------------
+
+This License represents the complete agreement concerning the subject
+matter hereof. If any provision of this License is held to be
+unenforceable, such provision shall be reformed only to the extent
+necessary to make it enforceable. Any law or regulation which provides
+that the language of a contract shall be construed against the drafter
+shall not be used to construe this License against a Contributor.
+
+10. Versions of the License
+---------------------------
+
+10.1. New Versions
+
+Mozilla Foundation is the license steward. Except as provided in Section
+10.3, no one other than the license steward has the right to modify or
+publish new versions of this License. Each version will be given a
+distinguishing version number.
+
+10.2. Effect of New Versions
+
+You may distribute the Covered Software under the terms of the version
+of the License under which You originally received the Covered Software,
+or under the terms of any subsequent version published by the license
+steward.
+
+10.3. Modified Versions
+
+If you create software not governed by this License, and you want to
+create a new license for such software, you may create and use a
+modified version of this License if you rename the license and remove
+any references to the name of the license steward (except to note that
+such modified license differs from this License).
+
+10.4. Distributing Source Code Form that is Incompatible With Secondary
+Licenses
+
+If You choose to distribute Source Code Form that is Incompatible With
+Secondary Licenses under the terms of this version of the License, the
+notice described in Exhibit B of this License must be attached.
+
+Exhibit A - Source Code Form License Notice
+-------------------------------------------
+
+  This Source Code Form is subject to the terms of the Mozilla Public
+  License, v. 2.0. If a copy of the MPL was not distributed with this
+  file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+If it is not possible or desirable to put the notice in a particular
+file, then You may include the notice in a location (such as a LICENSE
+file in a relevant directory) where a recipient would be likely to look
+for such a notice.
+
+You may add additional accurate notices of copyright ownership.
+
+Exhibit B - "Incompatible With Secondary Licenses" Notice
+---------------------------------------------------------
+
+  This Source Code Form is "Incompatible With Secondary Licenses", as
+  defined by the Mozilla Public License, v. 2.0.

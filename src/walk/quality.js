@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // Pure-JS, zero-DOM 4-tier quality profile & 5-step dynamic degradation ladder for Forestime Walk (v1.25+).
 // Tier IDs preserve 100% backward compatibility with legacy SavedState.WalkQuality (0..2) and verify-s5 48-combo:
 //   0 = 均衡 (Balanced, default + auto-governed 5-step degradation ladder)

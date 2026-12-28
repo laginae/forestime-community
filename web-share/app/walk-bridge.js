@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // 浏览器 / macOS 离线分享版 WebView2 协议桥接层（零改动复用全部 3D 林间漫步模块）
 (function(){
   // 确保浏览器 WebGL 画布支持即时截图与林间明信片合成

@@ -14,7 +14,7 @@
 
 ## 选一个适合你的版本
 
-**1.44.0 RC1** 是首个公开候选版，以下下载包沿用[许可证 1.0](https://github.com/laginae/forestime-community/blob/community-v1.44.0-rc.1/LICENSE)。当前主分支采用[许可证 1.1](LICENSE)。[查看发行说明和校验表](https://github.com/laginae/forestime-community/releases/tag/community-v1.44.0-rc.1)
+**1.44.0 RC1** 是首个公开候选版，该版本的发布包沿用[许可证 1.0](https://github.com/laginae/forestime-community/blob/community-v1.44.0-rc.1/LICENSE)。[当前主分支源码](https://github.com/laginae/forestime-community/archive/refs/heads/main.zip)采用 [MPL 2.0](LICENSE)。[查看发行说明和校验表](https://github.com/laginae/forestime-community/releases/tag/community-v1.44.0-rc.1)
 
 | 版本 | 使用方法 |
 | --- | --- |
@@ -62,14 +62,14 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Build.ps1 -OutputDirec
 .\qa\check\Forestime.exe
 ```
 
-想自己做地图或桌宠外观，也可以免编译。下载[源码包](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0-rc.1/Forestime-Community-v1.44.0-source.zip)解压后，在本机打开[扩展工坊](tools/扩展工坊.html)，选择景物或外观，关页前导出 JSON，再到森时里预览。
+想自己做地图或桌宠外观，也可以免编译。下载[源码包](https://github.com/laginae/forestime-community/archive/refs/heads/main.zip)解压后，在本机打开[扩展工坊](tools/扩展工坊.html)，选择景物或外观，关页前导出 JSON，再到森时里预览。
 
 [新手指南](新手指南.md) · [桌面参考](桌面版参考.md) · [扩展示例](extensions/README.md) · [贡献指南](CONTRIBUTING.md) · [发布与校验](docs/RELEASING.md)
 
 ## 使用许可
 
-本项目按[森时社区版许可证 1.1](LICENSE)提供源码。允许学习、科研、受薪工作、企业内部使用和部署、修改及免费分享。可以为独立的定制、安装、培训和技术支持等服务收费。
+[当前主分支源码](https://github.com/laginae/forestime-community/archive/refs/heads/main.zip)采用标准 [Mozilla Public License 2.0](LICENSE)（SPDX 标识为 `MPL-2.0`）。允许商用、修改、转售和经营收费在线服务，无须另向维护者申请商业授权。
 
-**将本软件或衍生作品对外商业化前，须取得相关著作权人或其授权代表的书面许可。** 包括出售副本、付费捆绑、订阅、收费 SaaS、付费功能和广告变现等。修改代码、更换界面或改名后仍适用。
-
-[联系维护者洽谈商业授权](https://github.com/laginae/forestime-community/issues/new?title=Commercial%20licensing%20inquiry)。公开留言请只写业务概要，敏感细节另约私密渠道沟通。提交申请本身不构成授权。再分发时须保留许可全文和[第三方声明](THIRD_PARTY_NOTICES.md)，标明所作改动。1.1 不追溯改变此前已按旧版许可取得的权利。
+- MPL 2.0 的源码提供义务以文件为单位。对外分发受许可的源码文件及其修改时，须继续按 MPL 2.0 提供并保留相关声明。分发可执行程序或压缩后的脚本时，须向接收者提供受许可部分的对应源码，并说明取得方式。
+- 不包含 MPL 代码的独立文件可另选许可。内部修改、仅在服务器运行通常不触发分发义务。发送到浏览器的代码属于分发。详见 [Mozilla 官方问答](https://www.mozilla.org/en-US/MPL/2.0/FAQ/)与[第三方声明](THIRD_PARTY_NOTICES.md)。
+- 历史版本保留原许可。[1.44.0 RC1](https://github.com/laginae/forestime-community/blob/community-v1.44.0-rc.1/LICENSE) 沿用森时社区版许可证 1.0，[提交 648f017](https://github.com/laginae/forestime-community/blob/648f01783bbfaa434d9d377cf32d35219df28a21/LICENSE) 沿用 1.1。需要 MPL 版时请下载上方的主分支源码。

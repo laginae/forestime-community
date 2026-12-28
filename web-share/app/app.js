@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // 森时社区版 · 浏览器与桌面档案只通过用户选择的迁移包互通。
 const SPECIES = ['云杉', '橡树', '银杏', '樱花'];
 const CATEGORIES = ['自由专注', '事务工作', '学习提升', '写作实验'];

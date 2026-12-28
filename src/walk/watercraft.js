@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // v1.33 (L02): Handcrafted Rowboat, Cove Boarding Dock, Reed Loop, 4-Point Buoyancy & Boating Controller.
 // Pure ES module (ZERO DOM, ZERO runtime styles, ZERO external assets).
 // Shares unified water-height & winter-ice sampler from ./leisurenav.js (L01).

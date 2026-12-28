@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // v1.35 · 时间轴、树牌和休息入口共用一份宿主投影。书签只由宿主持久化。
 import {track,dateText,weekKey} from './atlas.js';
 import {addCalendarDays,treeStage} from './growth.js';

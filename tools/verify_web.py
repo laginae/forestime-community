@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Exercise both loopback servers in disposable directories, with no real profile or UI."""
 import io
 import json

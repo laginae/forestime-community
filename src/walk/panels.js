@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import {Portrait,looks} from './portrait.js';
 import {DayGarden} from './treegarden.js';
 import {canEditTree,editTree} from './treeedit.js';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // Forestime v1.29 — Dedicated Articulated Coach Rig, Analytical Support Solver & Light Static Porch Stage.
 // Engineering Decision (B03): Dedicated rig matching Traveler's warm stylized look & 4x4x4 look palettes,
 // dressed in short sleeves + fitted trousers + high-contrast flat shoe soles (NO robe/cape/wings/backpack),

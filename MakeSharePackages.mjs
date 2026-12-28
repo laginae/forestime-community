@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // 构建森时 Forestime 的 Windows 绿色分享包 & macOS 跨平台零编译离线分享包
 import fs from 'node:fs';
 import path from 'node:path';
@@ -146,6 +147,12 @@ if (from) {
 }
 
 function generate() {
+  const sourceInfo = [
+    '• 项目原创内容采用 Mozilla Public License 2.0，允许商用、修改和转售。详见 LICENSE、THIRD_PARTY_NOTICES.md 和 PRIVACY.md。',
+    '• 对应源码请取同一构建附带的 ' + prefix + types[2] + '.zip，或在下方发行页选择相同版本的源码包。',
+    '• For the MPL 2.0 source of this build, use the matching source archive supplied with it or the source under the same release tag.',
+    '  https://github.com/laginae/forestime-community/releases'
+  ];
   const winPortableBat = [
     '@echo off',
     'chcp 65001 >nul',
@@ -164,7 +171,7 @@ function generate() {
     '3. 运行环境：Windows 10 / 11（自带 .NET Framework 4.8；三维林间漫步依赖系统 Edge WebView2 运行时）。',
     '',
     '【社区版 v1.44】',
-    '• 使用前阅读 LICENSE、PRIVACY.md 和 THIRD_PARTY_NOTICES.md。许可证 1.1 允许内部使用、修改和免费分享。原版、修改版及衍生作品对外商业化须事先取得书面授权。',
+    ...sourceInfo,
     '• 月历可回顾树牌。漫步 → 绘卷 → 林间问道，可读《无相颂》、阳明案头书信与摘句。外观里可切换英文、分别配置声音。',
     '• 文字、转写和语音均为可选服务，可能计费。跨版本迁移不会沿用其他版的密钥。',
     '【核心亮点】',
@@ -305,7 +312,7 @@ function generate() {
     '================================================',
     '',
     '【社区版】',
-    '• 使用前阅读 LICENSE、PRIVACY.md 和 THIRD_PARTY_NOTICES.md。许可证 1.1 允许内部使用、修改和免费分享。原版、修改版及衍生作品对外商业化须事先取得书面授权。',
+    ...sourceInfo,
     '• 浏览器版可离线读碑和书信。设置 → 界面语言可切换英文。升级前先导出原有网页资料，新版默认使用独立目录。',
     '【macOS 启动方式】',
     '1. 解压整个文件夹到任意位置（如「桌面」或「文稿」）。',

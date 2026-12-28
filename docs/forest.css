@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MPL-2.0 */
 :root{--paper:#faf9f2;--ink:#19382d;--type:#496156;--green:#245942;--line:#d6dfd1;--serif:Georgia,"Times New Roman","Songti SC","SimSun",serif;--ui:system-ui,-apple-system,"Segoe UI","Microsoft YaHei UI",sans-serif;color:var(--ink);background:var(--paper);font:16px/1.6 var(--ui);scroll-behavior:smooth;scroll-padding-top:12px}
 *{box-sizing:border-box}
 body,h1,h2,p,figure{margin:0}

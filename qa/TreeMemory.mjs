@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // 只在模拟宿主内执行真实页面消息，不访问个人资料与网络。
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';

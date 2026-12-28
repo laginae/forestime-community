@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import * as T from './three.module.min.js';
 import {Batch,TAU,tone,makeSign,clearGroup} from './geometry.js';
 import {Joinery,wood,cedar,shade,honey,oak,deep,fern,ink,gold,paper,clay,group,own,sheet,luminous,

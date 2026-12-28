@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // 森时 Forestime · 零依赖跨平台离线本地服务器 (Node.js)
 import http from 'node:http';
 import fs from 'node:fs';

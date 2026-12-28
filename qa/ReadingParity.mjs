@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // node qa/ReadingParity.mjs [--write]
 // 复用桌面版内置书库。只读取编译源，不读取任何用户档案或缓存。
 import assert from 'node:assert/strict';

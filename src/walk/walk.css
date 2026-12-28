@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MPL-2.0 */
 *{box-sizing:border-box}
 :root{font:14px/1.55 "Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;color:#f5fbf3;--fade:#e1efe0;--edge:#f1fff026;--mint:#c7edb7;--ink:#204633;--slab:#132c25ce;--accent:#d5efc1}
 body{margin:0;overflow:hidden;background:#23392c;user-select:none}

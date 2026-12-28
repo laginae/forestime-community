@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // Forestime v1.27 Hands-Free Auto-Cinematic Camera System (6 Scenic Routes).
 // Pure-JS, zero-DOM, zero-Three.js-import module: works in pure Node unit tests AND drives park.camera in WebView2.
 // 100% interruptible by any key, pointer drag, Esc, panel/map open, or break expiry; Reduce Motion (`soft`) uses calm static vista steps.

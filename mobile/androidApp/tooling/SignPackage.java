@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import com.android.apksig.ApkSigner;
 import com.android.apksig.ApkVerifier;
 import java.io.*;

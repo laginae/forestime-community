@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import * as T from './three.module.min.js';
 import {buildLodge} from './cabin.js';
 import {Batch, tint, tone, rgb, TAU} from './geometry.js';

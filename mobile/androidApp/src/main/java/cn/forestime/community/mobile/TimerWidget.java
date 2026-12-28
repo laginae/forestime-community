@@ -1,4 +1,5 @@
 package cn.forestime.community.mobile;
+// SPDX-License-Identifier: MPL-2.0
 
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;

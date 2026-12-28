@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // 树牌只发送树序号和当前版本。项目、任务和改动确认都留在 Windows 本机窗口。
 export function canEditTree(app,index,day){
   const source=app?.source,meta=app?.groveAsm?.latestMeta;

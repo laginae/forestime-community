@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // 异境 v1：只允许已知构件和有界数值。外部数据不进入资源路径、着色器或 HTML。
 import * as T from './three.module.min.js';
 import {Batch,TAU,tint,tone} from './geometry.js';

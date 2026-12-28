@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 using System.Reflection;
 using System.Runtime.Versioning;
 [assembly: AssemblyTitle("森时社区版 · 计时与提醒")]

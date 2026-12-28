@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // 同一个大气时钟供光、雨、植物、水纹、环境声取样。切换季节只保留数值，绝不持有上一套场景引用。
 import {smooth,clamp,mix} from './atlas.js';
 

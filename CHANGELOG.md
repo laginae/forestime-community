@@ -1,6 +1,11 @@
 # Forestime Community 更新记录
 
-## 主分支 · 许可证 1.1
+## 主分支 · Mozilla Public License 2.0
+
+- 项目原创内容现按标准 [MPL 2.0](LICENSE) 开源。允许商用、修改和转售，无须另行取得项目维护者的商业许可。对外分发受许可内容时，须履行文件级源码提供义务并保留相应声明。
+- [下载当前主分支源码](https://github.com/laginae/forestime-community/archive/refs/heads/main.zip)。第三方材料仍适用各自条款，历史提交和发布包保留当时随附的许可。
+
+## 历史提交 648f017 · [森时社区版许可证 1.1](https://github.com/laginae/forestime-community/blob/648f01783bbfaa434d9d377cf32d35219df28a21/LICENSE)
 
 - 明确修改版、改名版和衍生作品对外商业化须事先取得书面授权，包括收费 SaaS、订阅会员、付费功能和广告变现。
 - 继续允许受薪工作、组织内部使用、修改、免费分享以及独立技术服务收费。贡献者保留著作权，商业再许可另行确认。

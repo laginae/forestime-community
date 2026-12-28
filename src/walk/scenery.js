@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import * as T from './three.module.min.js';
 import {addStele,springStele} from './sageinscriptions.js';
 import {Batch,TAU,tone,tint,disposeGroup} from './geometry.js';

@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# SPDX-License-Identifier: MPL-2.0
 """可选。使用 Python 和 numpy 重制随包的两种原创到时提示音。"""
 from pathlib import Path
 import wave

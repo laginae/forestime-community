@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import {english,L,uiText} from './walklang.js';
 import {PRAJNA_VERSE,PRAJNA_SOURCE} from './sagewall.js';
 import {verseMeaning} from './versegloss.js';

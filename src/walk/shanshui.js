@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // v1.32 (R01, R05): Eastern Shanshui Landscape & Waterside Academy Architecture.
 // Spatial sequence branching off existing Bamboo Grove (幽深竹海) along a verified 4-season
 // tree-free corridor: Branch Entrance & Return Signpost -> Mossy Stone Path & Roadside Stele ->

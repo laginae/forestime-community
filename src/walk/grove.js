@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // 纯 JS 项目森林轻量索引、多页乱序拼装与校验模块（零 DOM / 零 Three.js 依赖）。
 // 严格对齐 A02 冻结契约 `grove` v1 及示例 `项目森林.json` / `林地消息.json`。
 

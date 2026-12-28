@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import {clamp, dwellings, lakeRadius, riverS, smooth} from './atlas.js';
 import {localWeather} from './seasonlight.js';
 

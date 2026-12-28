@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // H04-JS, H07: Study desk fixed interactive objects:
 // 1. Project Sandtable (read-only miniature forest diorama, All vs Project, week<=12 / month>12 + drill-down,
 //    dual-ring co-cultivation, "本周参与 N 棵", 12-min zero-tree-day readout, rotatable, click-to-real-tree & return-to-desk)

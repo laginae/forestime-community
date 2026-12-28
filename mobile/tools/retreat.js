@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import * as T from '../../src/walk/three.module.min.js';
 import {SageArt} from '../../src/walk/sageart.js';
 import {JOY_LINES,JOY_SOURCE,JOY_EN,DESK_QUOTES} from '../../src/walk/sagereadings.js';

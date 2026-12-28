@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // v1.33 (L03): Shoreline Fish-Watching & Casual Angling Pier, Schooling Koi, Exact-Water Bobber & Catenary Line.
 // Pure ES module (ZERO DOM, ZERO runtime styles, ZERO external assets).
 // Shares EXACT SAME sampleWaterSurface(park, x, z, t) from ./leisurenav.js (L01) as watercraft.js (L02)!

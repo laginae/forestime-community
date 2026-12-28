@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // 纯 JS 时光回溯与互斥视图状态控制器（零 DOM / 零 Three.js 依赖，可注入时钟与模拟 atlas）。
 // 严格执行：单视图模式互斥（live | sample | replay | coach）、正交项目筛选、只读冻结快照、
 // 零布局平移、零后台偷跑/补帧、快速拖动每帧至多应用一次、退出还原最新真实数据。

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // 纯 JS 共享位置解析、序列化与投影模块（零 DOM / 零 Three.js 依赖）。
 // 统一服务于 worldmap.js、park.js、walk.js、web-share 与 Node 离线断言测试。
 import {track, clamp, mix, dateText, monthText, weekKey, dwellings} from './atlas.js';

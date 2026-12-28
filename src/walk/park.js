@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import * as T from './three.module.min.js';
 import {clamp,mix,layout,track,facing,terrain,riverS,lakeRadius,floorY,tileLength,seasonAt,lightAt,roomAt,dwellings,clearOfWalls,dateText} from './atlas.js';
 import {naturalMaterial,disposeGroup} from './geometry.js';

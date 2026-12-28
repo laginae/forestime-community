@@ -14,7 +14,7 @@ Forestime is a local-first focus timer. Name a task, start a countdown or use th
 
 ## Get started
 
-**1.44.0 RC1** is the first public preview. Its downloads retain [License 1.0](https://github.com/laginae/forestime-community/blob/community-v1.44.0-rc.1/LICENSE). The current main branch uses [License 1.1](LICENSE). [Release notes and file checksums](https://github.com/laginae/forestime-community/releases/tag/community-v1.44.0-rc.1)
+**1.44.0 RC1** is the first public preview. Its release assets retain [License 1.0](https://github.com/laginae/forestime-community/blob/community-v1.44.0-rc.1/LICENSE). [Current main-branch source](https://github.com/laginae/forestime-community/archive/refs/heads/main.zip) uses [MPL 2.0](LICENSE). [Release notes and file checksums](https://github.com/laginae/forestime-community/releases/tag/community-v1.44.0-rc.1)
 
 | Edition | Getting started |
 | --- | --- |
@@ -62,15 +62,15 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Build.ps1 -OutputDirec
 .\qa\check\Forestime.exe
 ```
 
-You can also build a map or a companion skin without compiling the app. Download the [source ZIP](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0-rc.1/Forestime-Community-v1.44.0-source.zip), open [the extension studio](tools/扩展工坊.html) locally and export your design as JSON before closing the page.
+You can also build a map or a companion skin without compiling the app. Download the [source ZIP](https://github.com/laginae/forestime-community/archive/refs/heads/main.zip), open [the extension studio](tools/扩展工坊.html) locally and export your design as JSON before closing the page.
 
 [Extension format](extensions/README.md) · [Contribution guide](CONTRIBUTING.md) · [Release checks](docs/RELEASING.md) · [User guide in Chinese](新手指南.md) · [Desktop reference in Chinese](桌面版参考.md)
 
 ## License
 
-Forestime Community is **source available** under the [Forestime Community License 1.1](LICENSE). Use it for study or paid work, deploy and modify it internally, or share it for free. You may charge for independent services such as customization, installation, training and support.
+The [current source](https://github.com/laginae/forestime-community/archive/refs/heads/main.zip) is open source under the [Mozilla Public License 2.0](LICENSE) (SPDX `MPL-2.0`). You may use, modify, sell and offer it as a commercial service without separate commercial permission from the maintainers.
 
-**Get prior written permission from the relevant copyright holders or their authorized representatives before commercializing the software or a derivative.** This includes selling copies, paid bundles, subscriptions, paid SaaS, premium features and advertising revenue. The same rules apply after renaming or modifying the software.
-
-[Contact the maintainer about licensing](https://github.com/laginae/forestime-community/issues/new?title=Commercial%20licensing%20inquiry). Share only a brief public description and ask for a private channel for sensitive details. A request alone does not grant permission. When redistributing, retain the license and [third-party notices](THIRD_PARTY_NOTICES.md) and identify changes. Version 1.1 does not change permissions already granted under earlier licenses.
+- When distributing covered source files, including modifications, keep them under MPL 2.0 and preserve applicable notices. When distributing executables or minified scripts, make the corresponding covered source available to recipients and tell them how to get it.
+- Independent files that contain no MPL-covered code can use other terms. Private changes and server-only use generally do not trigger distribution duties. Code delivered to a browser does. See the [Mozilla FAQ](https://www.mozilla.org/en-US/MPL/2.0/FAQ/) and [third-party notices](THIRD_PARTY_NOTICES.md).
+- Earlier versions keep their own terms. [1.44.0 RC1](https://github.com/laginae/forestime-community/blob/community-v1.44.0-rc.1/LICENSE) was released under Forestime Community License 1.0. [Commit 648f017](https://github.com/laginae/forestime-community/blob/648f01783bbfaa434d9d377cf32d35219df28a21/LICENSE) used version 1.1. Use the current source link above to get the MPL edition.
 

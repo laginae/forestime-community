@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """可选声音制作工具，常规构建直接使用随附的 Ogg 文件，无需运行。
 
 用法为 python qa/PrepareSounds.py <原始录音目录> [输出目录]。

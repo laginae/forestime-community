@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // R04-JS, R06: Waterside Academy Three-Layer Quiet Reading Space & Active-Recall UI Controller (v1.32).
 // Layer 1 (Bamboo Path Stone Stele): passive non-intrusive title badge on proximity/interact (NEVER force-pops modal).
 // Layer 2 (Waterside Pavilion): single recitation card view (2 lines, prev/next, favorite, source/variant/gloss drawer; NEVER marks reviewed).

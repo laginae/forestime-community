@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // 林间小路以米为单位。s 表示沿路向前的距离，世界坐标 z = -s。
 export const prizes = [
   [1,'第一棵树','第一枚树牌',8],

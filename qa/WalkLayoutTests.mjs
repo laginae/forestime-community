@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // 仅诊断林地的分区、路面和坐标。运行 node qa/WalkLayoutTests.mjs，无需安装 npm 包。
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';

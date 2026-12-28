@@ -1,4 +1,5 @@
-﻿param([switch]$RunTests, [string]$OutputDirectory = 'release')
+﻿# SPDX-License-Identifier: MPL-2.0
+param([switch]$RunTests, [string]$OutputDirectory = 'release')
 $ErrorActionPreference = 'Stop'
 $projectDir = $PSScriptRoot
 $frameworkDir = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'

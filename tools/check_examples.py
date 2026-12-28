@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Check declarative examples without executing packages. Python 3.9+."""
 from pathlib import Path
 import json

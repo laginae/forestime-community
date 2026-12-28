@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import {Forest} from './park.js';
 import {buildFavoriteSpot,parseFavoriteSpot} from './location.js';
 import {sanctuaryDefs} from './sanctuaries.js';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // Pure-JS, zero-DOM frame pacing, adaptive quality governor & lightweight telemetry for Forestime Walk.
 // Decouples deliberate frame pacing waits from real render/frame-budget overruns (fixes R08).
 

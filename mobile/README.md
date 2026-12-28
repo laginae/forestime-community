@@ -1,5 +1,7 @@
 # 森时社区版移动端 · Forestime Community Mobile 1.44.0
 
+主分支原创源码采用 [MPL 2.0](../LICENSE)。[当前源码](https://github.com/laginae/forestime-community/archive/refs/heads/main.zip)包括未压缩的前端、构建脚本和原生工程。分发手机安装包或部署压缩脚本时，请同时提供相应版本的源码及获取方式，保留[第三方声明](../THIRD_PARTY_NOTICES.md)。此前发布的 RC1 附件仍按随附的[许可 1.0](https://github.com/laginae/forestime-community/blob/community-v1.44.0-rc.1/LICENSE)提供。
+
 手机上可以安排专注与休息、查看林地和三行日志、写随手记、管理提醒，也能在设备支持 WebGL 时进入轻量林间问道。四处居所的题字和中英文阅读内容已内置。在「我的」切换界面语言、夜间外观与减少动态，点「许可与第三方声明」可离线查看完整许可。
 
 | 入口 | 运行方式 | 验证范围 |

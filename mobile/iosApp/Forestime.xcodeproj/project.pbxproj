@@ -1,4 +1,5 @@
 // !$*UTF8*$!
+// SPDX-License-Identifier: MPL-2.0
 {
     archiveVersion = 1;
     classes = {};

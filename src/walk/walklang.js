@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // 固定英文显示资源。只转换内置界面，不改语言无关的存档或用户输入。
 const labels={
  "森时 · 社区版":"Forestime Community",

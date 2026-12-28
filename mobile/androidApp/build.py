@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
 """Build Forestime Community for Android with a local JDK 17+ and pinned official Android artifacts.
 Python standard library only. No system SDK installation, Android studio setup or remote signing.
 """

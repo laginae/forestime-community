@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // v1.31 P03: Deterministic Wildlife Ecology, Seeded Replay, Spawn/Vocalization Matrix,
 // Anti-Chorus Audio Budget, Natural Behavior Planners & Daily First-Observation Notes.
 // Pure ES module (zero DOM, zero Three.js, zero external URLs, zero work-minute/medal coupling).

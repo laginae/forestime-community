@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // 项目森林与时光回溯控制面板（U01）
 // 严格纯 DOM textContent 渲染（零 innerHTML），不依赖 Three.js，可直接单测。
 

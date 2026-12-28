@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MPL-2.0 */
 /* 问道手记。画面与纸面各自保留独立的输入范围。 */
 #mapSages{flex:none;min-height:30px;border-radius:10px;padding:4px 11px;font-size:12px;background:#405e4e;color:#ffefca;border:1px solid #d5daab54}
 #mapSages:hover{background:#537663}

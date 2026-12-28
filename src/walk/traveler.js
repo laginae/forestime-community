@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 import * as T from './three.module.min.js';
 import {
   STYLE_OPTIONS, DEFAULT_TRAVELER_STYLE, EMOTE_IDS, EMOTE_META,
