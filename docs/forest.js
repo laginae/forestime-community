@@ -7,7 +7,7 @@ const tr = (english, chinese) => zh ? chinese : english;
 
 if (zh) {
   document.documentElement.lang = 'zh-CN';
-  document.title = '森时社区版 v2.0.0 · Forestime Community';
+  document.title = '森时社区版 v2.0.1 · Forestime Community';
   document.querySelectorAll('[data-zh]').forEach(el => { el.textContent = el.dataset.zh; });
   document.querySelectorAll('[data-aria]').forEach(el => { el.setAttribute('aria-label', el.dataset.aria); });
   id('language').textContent = 'English';

@@ -1,4 +1,4 @@
-森时社区版 Forestime Community 2.0.0　使用说明
+森时社区版 Forestime Community 2.0.1　使用说明
 
 【社区实验室】
 Ctrl+K 搜索「社区实验室」，或者在 F1 页打开。跟练默认关闭，确认后重启生效。

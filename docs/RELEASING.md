@@ -1,4 +1,4 @@
-# Forestime Community v2.0.0 · 本地构建与验收
+# Forestime Community v2.0.1 · 本地构建与验收
 
 使用独立 Windows 工作目录、.NET Framework 4.8、.NET 8 SDK、Python 3.10+ 和 Node 24。不要把工作区、运行目录或真实资料作为发布输入。先用合成资料验证独立目录、凭据和导入权限。此处的命令不会发布或推送。
 

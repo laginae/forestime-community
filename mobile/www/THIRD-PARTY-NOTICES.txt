@@ -14,10 +14,10 @@ The notice above applies to each original source file, document, example and ass
 
 ## 对应源码 / Corresponding source
 
-[v2.0.0 · 正式版 / Stable release](https://github.com/laginae/forestime-community/releases/tag/community-v2.0.0)
+[v2.0.1 · 正式版 / Stable release](https://github.com/laginae/forestime-community/releases/tag/community-v2.0.1)
 
-对应源码包含在同批 [Forestime-Community-v2.0.0-source.zip](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-source.zip) 和 Windows-with-source.zip 中。二次分发时请保留许可，并为接收者提供对应源码与取得方式。
-The corresponding source accompanies this release in [Forestime-Community-v2.0.0-source.zip](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-source.zip) and the Windows-with-source bundle. Keep the notices and make matching source available to recipients.
+对应源码包含在同批 [Forestime-Community-v2.0.1-source.zip](https://github.com/laginae/forestime-community/releases/download/community-v2.0.1/Forestime-Community-v2.0.1-source.zip) 和 Windows-with-source.zip 中。二次分发时请保留许可，并为接收者提供对应源码与取得方式。
+The corresponding source accompanies this release in [Forestime-Community-v2.0.1-source.zip](https://github.com/laginae/forestime-community/releases/download/community-v2.0.1/Forestime-Community-v2.0.1-source.zip) and the Windows-with-source bundle. Keep the notices and make matching source available to recipients.
 
 官方仓库 https://github.com/laginae/forestime-community
 

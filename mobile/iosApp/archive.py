@@ -14,8 +14,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 APP = 'cn.forestime.community.mobile'
-VERSION = '2.0.0'
-BUILD = '20003'
+VERSION = '2.0.1'
+BUILD = '20004'
 
 
 def require(ok, reason):

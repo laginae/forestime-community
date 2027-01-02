@@ -1,12 +1,14 @@
 <img src="docs/images/forestime.png" alt="Forestime" width="72" align="right">
 
-# Forestime Community · v2.0.0
+# Forestime Community · v2.0.1
 
 English · [简体中文](README.zh-CN.md) · [What's new](CHANGELOG.md) · [Privacy](PRIVACY.md) · [Build and verify](docs/RELEASING.md)
 
 **Plan the day. Grow a forest as you work.** Start with one task and a timer. Every 25 minutes of recorded focus adds a tree you can revisit, even offline.
 
-**[Download for Windows](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-Windows.zip)** · [Website and flight demo](https://laginae.github.io/forestime-community/?lang=en) · [v2.0.0 release notes](https://github.com/laginae/forestime-community/releases/tag/community-v2.0.0) · [SHA-256 checksums](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/SHA256SUMS.txt)
+**[Download for Windows](https://github.com/laginae/forestime-community/releases/download/community-v2.0.1/Forestime-Community-v2.0.1-Windows.zip)** · [Website and flight demo](https://laginae.github.io/forestime-community/?lang=en) · [v2.0.1 release notes](https://github.com/laginae/forestime-community/releases/tag/community-v2.0.1) · [SHA-256 checksums](https://github.com/laginae/forestime-community/releases/download/community-v2.0.1/SHA256SUMS.txt)
+
+**Fixed in v2.0.1** · On Windows, OpenRouter report progress and the suggestions heading in new reports now show the selected model. Existing reports keep their original text.
 
 Turn a quarterly goal into today’s next step. Start a timer from My plans, take a short movement break or fly to the future grove, then switch calendar views to compare what you planned with what you finished.
 
@@ -29,12 +31,12 @@ Turn a quarterly goal into today’s next step. Start a timer from My plans, tak
 
 | Download | What you get |
 |---|---|
-| [Windows desktop](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-Windows.zip) | Full app with Windows Light. Extract and open `Forestime.exe`. |
-| [Desktop browser](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-desktop-web.zip) | Run locally with Node.js 20+ or Python 3.10+ for the timer, notes and forest. |
-| [Mobile web](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-mobile-web.zip) | Serve `forestime-community/` on a dedicated HTTPS site. Keep the tab active for reminders. |
-| [Source code](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-source.zip) | Windows, Android and iOS projects with build instructions. |
-| [Windows with source](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-Windows-with-source.zip) | Launch `Windows/Forestime.exe`. Includes the matching source. |
-| [Mac Light · Experimental](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-macOS-Light-experimental.zip) | Standalone dimmer for Intel and Apple silicon. Ad hoc signed, unnotarized and untested on Mac hardware. |
+| [Windows desktop](https://github.com/laginae/forestime-community/releases/download/community-v2.0.1/Forestime-Community-v2.0.1-Windows.zip) | Full app with Windows Light. Extract and open `Forestime.exe`. |
+| [Desktop browser](https://github.com/laginae/forestime-community/releases/download/community-v2.0.1/Forestime-Community-v2.0.1-desktop-web.zip) | Run locally with Node.js 20+ or Python 3.10+ for the timer, notes and forest. |
+| [Mobile web](https://github.com/laginae/forestime-community/releases/download/community-v2.0.1/Forestime-Community-v2.0.1-mobile-web.zip) | Serve `forestime-community/` on a dedicated HTTPS site. Keep the tab active for reminders. |
+| [Source code](https://github.com/laginae/forestime-community/releases/download/community-v2.0.1/Forestime-Community-v2.0.1-source.zip) | Windows, Android and iOS projects with build instructions. |
+| [Windows with source](https://github.com/laginae/forestime-community/releases/download/community-v2.0.1/Forestime-Community-v2.0.1-Windows-with-source.zip) | Launch `Windows/Forestime.exe`. Includes the matching source. |
+| [Mac Light · Experimental](https://github.com/laginae/forestime-community/releases/download/community-v2.0.1/Forestime-Community-v2.0.1-macOS-Light-experimental.zip) | Standalone dimmer for Intel and Apple silicon. Ad hoc signed, unnotarized and untested on Mac hardware. |
 
 The Windows files are unsigned. Verify the source and checksums, then extract to a new folder. The editions store records separately. You can transfer plans and workouts manually. No phone installer is included. See [mobile instructions](mobile/README.md).
 
@@ -66,8 +68,8 @@ Build in a fresh directory. Run the inventory check before testing. See [releasi
 
 ## License
 
-Original Community code is under [MPL 2.0](LICENSE). Corresponding source is supplied in Forestime-Community-v2.0.0-source.zip. See [third-party notices](THIRD_PARTY_NOTICES.md).
+Original Community code is under [MPL 2.0](LICENSE). Corresponding source is supplied in Forestime-Community-v2.0.1-source.zip. See [third-party notices](THIRD_PARTY_NOTICES.md).
 
 - When distributing covered source files, including modifications, keep them under MPL 2.0 and preserve applicable notices. When distributing executables or minified scripts, make the corresponding covered source available to recipients and tell them how to get it.
 - Independent files that contain no MPL-covered code can use other terms. Private changes and server-only use generally do not trigger distribution duties. Code delivered to a browser does. See the [Mozilla FAQ](https://www.mozilla.org/en-US/MPL/2.0/FAQ/) and [third-party notices](THIRD_PARTY_NOTICES.md).
-- Earlier versions keep their own terms. [1.44.0 RC1](https://github.com/laginae/forestime-community/blob/community-v1.44.0-rc.1/LICENSE) was released under Forestime Community License 1.0. [Commit 648f017](https://github.com/laginae/forestime-community/blob/648f01783bbfaa434d9d377cf32d35219df28a21/LICENSE) used version 1.1. Version 2.0.0 uses MPL 2.0.
+- Earlier versions keep their own terms. [1.44.0 RC1](https://github.com/laginae/forestime-community/blob/community-v1.44.0-rc.1/LICENSE) was released under Forestime Community License 1.0. [Commit 648f017](https://github.com/laginae/forestime-community/blob/648f01783bbfaa434d9d377cf32d35219df28a21/LICENSE) used version 1.1. Version 2.0.1 uses MPL 2.0.

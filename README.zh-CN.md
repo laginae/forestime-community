@@ -1,12 +1,14 @@
 <img src="docs/images/forestime.png" alt="森时" width="72" align="right">
 
-# 森时社区版 · v2.0.0
+# 森时社区版 · v2.0.1
 
 简体中文 · [English](README.md) · [更新说明](CHANGELOG.md) · [数据与隐私](PRIVACY.md) · [构建及核验](docs/RELEASING.md)
 
 **安排今天的工作，走进自己种出的森林。** 每累计专注 25 分钟，就会长出一棵树。基础计时、计划、日历和森林均可离线使用。
 
-**[下载 Windows 版](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-Windows.zip)** · [中文官网与飞行演示](https://laginae.github.io/forestime-community/?lang=zh) · [v2.0.0 发布说明](https://github.com/laginae/forestime-community/releases/tag/community-v2.0.0) · [SHA-256 校验表](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/SHA256SUMS.txt)
+**[下载 Windows 版](https://github.com/laginae/forestime-community/releases/download/community-v2.0.1/Forestime-Community-v2.0.1-Windows.zip)** · [中文官网与飞行演示](https://laginae.github.io/forestime-community/?lang=zh) · [v2.0.1 发布说明](https://github.com/laginae/forestime-community/releases/tag/community-v2.0.1) · [SHA-256 校验表](https://github.com/laginae/forestime-community/releases/download/community-v2.0.1/SHA256SUMS.txt)
+
+**v2.0.1 修复**　Windows 版使用 OpenRouter 生成报告时，进度提示和新报告的建议标题会显示本次选中的模型。已有报告保留原文。
 
 把一个季度的目标拆到今天，从「我的计划」开始专注。休息时，可以到未来林地看看接下来的安排，也可以跟练一小节。收工后，切换日历里的计划和已完成视图，看看时间花在了哪里。
 
@@ -29,12 +31,12 @@
 
 | 选择下载 | 使用方式 |
 |---|---|
-| [Windows 绿色版](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-Windows.zip) | 完整功能。解压后运行 `Forestime.exe`，内含 Windows 柔光工具。 |
-| [桌面浏览器版](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-desktop-web.zip) | 本机用 Node.js 20+ 或 Python 3.10+ 启动，适合计时、记录和漫步。 |
-| [移动网页版](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-mobile-web.zip) | 将 `forestime-community/` 部署到独立 HTTPS 站点，提醒时保持前台。 |
-| [完整源码](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-source.zip) | 含 Windows、Android、iOS 工程和构建说明。 |
-| [Windows 程序与源码](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-Windows-with-source.zip) | 从 `Windows/Forestime.exe` 启动，附同版本完整源码。 |
-| [Mac 柔光实验版](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-macOS-Light-experimental.zip) | 适用于 Intel 和 Apple 芯片。独立调光工具，临时签名，未经 Apple 公证或 Mac 真机验证。 |
+| [Windows 绿色版](https://github.com/laginae/forestime-community/releases/download/community-v2.0.1/Forestime-Community-v2.0.1-Windows.zip) | 完整功能。解压后运行 `Forestime.exe`，内含 Windows 柔光工具。 |
+| [桌面浏览器版](https://github.com/laginae/forestime-community/releases/download/community-v2.0.1/Forestime-Community-v2.0.1-desktop-web.zip) | 本机用 Node.js 20+ 或 Python 3.10+ 启动，适合计时、记录和漫步。 |
+| [移动网页版](https://github.com/laginae/forestime-community/releases/download/community-v2.0.1/Forestime-Community-v2.0.1-mobile-web.zip) | 将 `forestime-community/` 部署到独立 HTTPS 站点，提醒时保持前台。 |
+| [完整源码](https://github.com/laginae/forestime-community/releases/download/community-v2.0.1/Forestime-Community-v2.0.1-source.zip) | 含 Windows、Android、iOS 工程和构建说明。 |
+| [Windows 程序与源码](https://github.com/laginae/forestime-community/releases/download/community-v2.0.1/Forestime-Community-v2.0.1-Windows-with-source.zip) | 从 `Windows/Forestime.exe` 启动，附同版本完整源码。 |
+| [Mac 柔光实验版](https://github.com/laginae/forestime-community/releases/download/community-v2.0.1/Forestime-Community-v2.0.1-macOS-Light-experimental.zip) | 适用于 Intel 和 Apple 芯片。独立调光工具，临时签名，未经 Apple 公证或 Mac 真机验证。 |
 
 Windows 版未签名。请核对来源与校验值。首次使用建议解压到空目录。各端功能和存储范围不同，训练与计划支持手动交换。本次未发布手机安装包，详见[移动端说明](mobile/README.md)。
 
@@ -66,7 +68,7 @@ Windows 版未签名。请核对来源与校验值。首次使用建议解压到
 
 ## 使用许可
 
-社区版原创源码使用 [MPL 2.0](LICENSE)。本版附带对应源码包 Forestime-Community-v2.0.0-source.zip。另见[第三方说明](THIRD_PARTY_NOTICES.md)。
+社区版原创源码使用 [MPL 2.0](LICENSE)。本版附带对应源码包 Forestime-Community-v2.0.1-source.zip。另见[第三方说明](THIRD_PARTY_NOTICES.md)。
 
 - MPL 2.0 的源码提供义务以文件为单位。对外分发受许可的源码文件及其修改时，须继续按 MPL 2.0 提供并保留相关声明。分发可执行程序或压缩后的脚本时，须向接收者提供受许可部分的对应源码，并说明取得方式。
 - 不包含 MPL 代码的独立文件可另选许可。内部修改、仅在服务器运行通常不触发分发义务。发送到浏览器的代码属于分发。详见 [Mozilla 官方问答](https://www.mozilla.org/en-US/MPL/2.0/FAQ/)与[第三方声明](THIRD_PARTY_NOTICES.md)。

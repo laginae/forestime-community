@@ -1,4 +1,4 @@
-const version='ac73ea428b506861',files=["COMMUNITY-LICENSE.txt","THIRD-PARTY-NOTICES.txt","app-icon.png","app.webmanifest","art.js","backup.js","bell.wav","engine.js","fflate-LICENSE.txt","fflate.min.js","index.html","main.js","motion-data.js","movement.js","moves.js","notices.js","pine.svg","pocket.js","retreat.js","routine.js","style.css","three-LICENSE.txt","training.css","training.js"];
+const version='5d8aec76aacf23d6',files=["COMMUNITY-LICENSE.txt","THIRD-PARTY-NOTICES.txt","app-icon.png","app.webmanifest","art.js","backup.js","bell.wav","engine.js","fflate-LICENSE.txt","fflate.min.js","index.html","main.js","motion-data.js","movement.js","moves.js","notices.js","pine.svg","pocket.js","retreat.js","routine.js","style.css","three-LICENSE.txt","training.css","training.js"];
 // SPDX-License-Identifier: MPL-2.0
 'use strict';
 // 仅处理安装清单内的社区版静态资源。激活时只清理同一安装范围自己的旧版缓存。

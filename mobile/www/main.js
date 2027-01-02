@@ -512,7 +512,7 @@ function settings(){
    window.ForestimeCommunityNotices.map((text,i)=>'<details class="gap"'+(i?'':' open')+'><summary>'+
     [L('项目许可','Community license'),L('第三方声明','Third-party notices'),'Three.js','fflate'][i]+
     '</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere;user-select:text">'+esc(text)+'</p></details>').join('')))+'</div>';
- h+='<small class="center" style="display:block">森时社区版　Forestime Community 2.0.0　·　'+L('数据保存在本机，卸载前请先备份。','Stored locally. Back up before uninstalling.')+'</small>';
+ h+='<small class="center" style="display:block">森时社区版　Forestime Community 2.0.1　·　'+L('数据保存在本机，卸载前请先备份。','Stored locally. Back up before uninstalling.')+'</small>';
  return h;
 }
 function to64(buf){let bin='';for(let i=0;i<buf.length;i+=32768)bin+=String.fromCharCode(...buf.subarray(i,i+32768));return btoa(bin)}

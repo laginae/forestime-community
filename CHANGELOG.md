@@ -1,5 +1,12 @@
 # Forestime Community · 更新记录
 
+## [v2.0.1](https://github.com/laginae/forestime-community/releases/tag/community-v2.0.1) · 正式版 / Stable release
+
+[Windows](https://github.com/laginae/forestime-community/releases/download/community-v2.0.1/Forestime-Community-v2.0.1-Windows.zip) · [完整源码 / Source](https://github.com/laginae/forestime-community/releases/download/community-v2.0.1/Forestime-Community-v2.0.1-source.zip) · [SHA-256](https://github.com/laginae/forestime-community/releases/download/community-v2.0.1/SHA256SUMS.txt)
+
+- Windows 使用 OpenRouter 生成日报、周报或月报时，进度提示和新报告的建议标题按本次选择的模型显示。修复了选择 Gemini 时可能误标为 GPT-5.4 mini 的问题。请求目标和已保存的报告原文保持不变。
+- On Windows, progress messages and the suggestions heading in new daily, weekly and monthly reports use the model selected for the request. Gemini reports could previously show GPT-5.4 mini. This fix leaves request routing and existing reports unchanged.
+
 ## [v2.0.0](https://github.com/laginae/forestime-community/releases/tag/community-v2.0.0) · 正式版 / Stable release
 
 [Windows](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-Windows.zip) · [完整源码 / Source](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-source.zip) · [SHA-256](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/SHA256SUMS.txt)

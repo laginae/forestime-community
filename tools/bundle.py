@@ -10,7 +10,7 @@ import sys
 import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
-STEM = 'Forestime-Community-v2.0.0'
+STEM = 'Forestime-Community-v2.0.1'
 VARIANTS = ['Windows', 'desktop-web', 'mobile-web', 'source', 'Windows-with-source']
 NOTICES = ['LICENSE', 'PRIVACY.md', 'SECURITY.md', 'CHANGELOG.md', 'THIRD_PARTY_NOTICES.md']
 MAC = 'macOS-Light-experimental'
@@ -40,8 +40,8 @@ def binary_files(folder):
         path=folder/exe
         require(regular(path),'Missing or linked Windows application')
         files[exe]=path.read_bytes()
-        require(files[exe][:2]==b'MZ' and '2.0.0\0'.encode('utf-16le') in files[exe]
-                and '2.0.0-rc'.encode('utf-16le') not in files[exe], 'Wrong Windows version')
+        require(files[exe][:2]==b'MZ' and '2.0.1\0'.encode('utf-16le') in files[exe]
+                and '2.0.1-rc'.encode('utf-16le') not in files[exe], 'Wrong Windows version')
     require(files['ForestimeLight.exe'] in files['Forestime.exe'],'Embedded Light differs')
     return files
 
