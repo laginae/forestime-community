@@ -476,7 +476,9 @@ namespace Forestime
             var token = owner.Token;
             var client = digestClient;
             string model=settings.Digests.ModelFor(facts.DeepReview);
-            var credential=Credential(settings.Digests.Service);
+            // Router models share a key, but the label must follow the model of this request.
+            var destination=TextService.ForModel(model);
+            var credential=Credential(destination);
             try
             {
                 Action<int> progress = automatic ? (Action<int>)null : delegate(int chars)
@@ -484,12 +486,12 @@ namespace Forestime
                     Dispatch(delegate
                     {
                         if (digestRequest != owner || token.IsCancellationRequested || exiting || digestWindow == null || ViewedPeriod.Key != period.Key) return;
-                        DigestMessage(credential.Target.Name + L(" 正在流式生成报告 · 已接收 " + chars + " 字…", " streaming report · " + chars + " chars received…"));
+                        DigestMessage(destination.Name + L(" 正在流式生成报告 · 已接收 " + chars + " 字…", " streaming report · " + chars + " chars received…"));
                     });
                 };
                 var reply = await Task.Run(() => client.ReportAsync(facts.Text,credential.ReadFor(model),token,period.Kind,facts.DeepReview,model,facts.Sources.Count,progress),token).ConfigureAwait(false);
                 token.ThrowIfCancellationRequested();
-                result=facts.Evidence.Compose(reply,facts,credential.Target.Name);
+                result=facts.Evidence.Compose(reply,facts,destination.Name);
             }
             catch (OperationCanceledException) { }
             catch (MimoProblem error) { problem = error; }

@@ -221,6 +221,7 @@ static partial class JournalOffscreenTests
         foreach(bool english in new[]{false,true}){
             string locale=english?"en":"zh";
             var consentFixture=new SavedState{SoundEnabled=false,HideDiaryPrompt=true,DiaryForAi=true};
+            consentFixture.Work.Days[id]=new long[]{0,0,TimeSpan.FromMinutes(35).Ticks,0};
             consentFixture.EnsureProjectBook().Flags.IncludeProjectsInAiReport=true;
             WithController(app,Path.Combine(output,"router-"+locale),consentFixture,delegate(DesktopController d,Window main,StateStore store){
                 Field<System.Windows.Threading.DispatcherTimer>(d,"ticker").Stop();
@@ -250,8 +251,19 @@ static partial class JournalOffscreenTests
                 Click(E<Button>(popup,"SwitchProvider"));
                 Check(E<TextBlock>(popup,"ActiveService").Text.Contains("google/gemini-3.8-flash"),"third router model");
                 Render(popup,Path.Combine(output,"router-"+locale+".png"));
+                Check(handler.Count==0,"switch without automatic HTTP requests");
+                var tabs=E<TabControl>(popup,"DigestTabs");
+                var go=E<Button>(popup,"GenerateDigest");
+                tabs.SelectedIndex=1;
+                Click(go);PumpDigest(()=>go.IsEnabled);
+                var savedReport=store.Load().Digests.Reports[id];
+                Check(handler.Count==1 && handler.Body.Contains("google/gemini-3.8-flash") &&
+                      savedReport.Model=="google/gemini-3.8-flash" &&
+                      savedReport.Text.Contains("OpenRouter · Gemini 3.8 Flash") &&
+                      !savedReport.Text.Contains("GPT-5.4 mini"),"report attribution follows request, not shared key");
+                tabs.SelectedIndex=2;
                 Click(E<Button>(popup,"ForgetKey"));
-                Check(!File.Exists(Path.Combine(store.DirectoryPath,"router-text.dpapi"))&&handler.Count==0,"no automatic HTTP requests");
+                Check(!File.Exists(Path.Combine(store.DirectoryPath,"router-text.dpapi"))&&handler.Count==1,"forget key without another request");
                 Check(!File.ReadAllText(Path.Combine(store.DirectoryPath,"state.json")).Contains("offline-router-fixture"),"no raw key in state");
                 Call(d,"OpenCommunityLabs");
                 var lab=panes.Last();
