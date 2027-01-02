@@ -10,6 +10,7 @@ namespace Forestime
 {
     internal static class LocalFiles
     {
+        static readonly byte[] SecretScope=Encoding.UTF8.GetBytes("ForestimeCommunity/credentials/2");
         internal static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
         internal static string Json<T>(T value)
         {
@@ -32,18 +33,51 @@ namespace Forestime
                 return BitConverter.ToString(sha.ComputeHash(Utf8.GetBytes(text))).Replace("-", "").ToLowerInvariant();
         }
 
+        // 从同一只读句柄取长度和内容。限制大小后再分配缓冲区。
+        internal static byte[] ReadPrivate(string path, int maximum)
+        {
+            DataTransfer.RegularPath(path);
+            using(var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read))
+            using(var reader=new BinaryReader(stream))
+            {
+                long size=stream.Length;
+                if(size<1 || size>maximum)throw new InvalidDataException();
+                byte[] bytes=reader.ReadBytes((int)size);
+                if(bytes.Length!=size)throw new EndOfStreamException();
+                return bytes;
+            }
+        }
+
+        internal static void WritePrivate(string path, byte[] bytes)
+        {
+            DataTransfer.RegularPath(path);
+            AtomicCore(path,bytes,true);
+        }
+
         internal static void Atomic(string path, byte[] bytes)
+        {
+            AtomicCore(path,bytes,false);
+        }
+
+        static void AtomicCore(string path,byte[] bytes,bool checkPath)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
             string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            bool created=false;
             try
             {
+                if(checkPath)DataTransfer.RegularPath(temp);
                 using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
+                    created=true;
                     file.Write(bytes, 0, bytes.Length);
                     file.Flush(true);
                 }
 
+                if(checkPath){
+                    DataTransfer.RegularPath(path);
+                    DataTransfer.RegularPath(temp);
+                }
                 if (File.Exists(path))
                     Replace(temp, path, null);
                 else
@@ -51,8 +85,10 @@ namespace Forestime
             }
             finally
             {
-                if (File.Exists(temp))
+                if (created && File.Exists(temp)){
+                    if(checkPath)DataTransfer.RegularPath(temp);
                     File.Delete(temp);
+                }
             }
         }
 
@@ -88,12 +124,25 @@ namespace Forestime
             return DateTime.TryParseExact(key, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out day);
         }
 
+        internal static void ForgetSecret(string file)
+        {
+            DataTransfer.RegularPath(file);
+            File.Delete(file);
+        }
+
         internal static void SaveSecret(string file, string value)
         {
+            DataTransfer.RegularPath(file);
             byte[] plain = Utf8.GetBytes(value);
             try
             {
-                Atomic(file, ProtectedData.Protect(plain, null, DataProtectionScope.CurrentUser));
+                byte[] protectedValue=ProtectedData.Protect(plain,SecretScope,DataProtectionScope.CurrentUser);
+                if(protectedValue.Length>32768)throw new IOException("凭据超过本机可读取的上限，原件未替换。");
+                var check=ProtectedData.Unprotect(protectedValue,SecretScope,DataProtectionScope.CurrentUser);
+                try{
+                    if(!System.Linq.Enumerable.SequenceEqual(plain,check))throw new CryptographicException();
+                }finally{Array.Clear(check,0,check.Length);}
+                WritePrivate(file,protectedValue);
             }
             finally
             {
@@ -103,9 +152,16 @@ namespace Forestime
 
         internal static string ReadSecret(string file)
         {
+            DataTransfer.RegularPath(file);
             if (!File.Exists(file) || new FileInfo(file).Length > 32768)
                 throw new IOException("请重新保存应用密码。");
-            byte[] plain = ProtectedData.Unprotect(File.ReadAllBytes(file), null, DataProtectionScope.CurrentUser);
+            byte[] raw;
+            using(var input=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read))
+            using(var reader=new BinaryReader(input)){
+                if(input.Length<=0||input.Length>32768)throw new IOException("无法读取凭据。");
+                raw=reader.ReadBytes((int)input.Length);
+            }
+            byte[] plain = ProtectedData.Unprotect(raw, SecretScope, DataProtectionScope.CurrentUser);
             try
             {
                 return Utf8.GetString(plain);

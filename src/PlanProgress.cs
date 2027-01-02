@@ -135,10 +135,16 @@ namespace Forestime
 
         internal static Dictionary<string, PlanItemStatus> ResolveGroup(IEnumerable<TaskEntry> group)
         {
+            return ResolveLinkedGroup(group,null);
+        }
+
+        internal static Dictionary<string, PlanItemStatus> ResolveLinkedGroup(IEnumerable<TaskEntry> group, Func<TaskEntry,PlanItem,bool> skip)
+        {
             var status = new Dictionary<string, PlanItemStatus>(StringComparer.Ordinal);
             foreach (var round in group.OrderBy(e => e.Started).ThenBy(e => e.Id, StringComparer.Ordinal))
                 foreach (var item in round.Items)
                 {
+                    if(skip!=null && skip(round,item)) continue;
                     PlanItemStatus current;
                     if (!status.TryGetValue(item.Key, out current))
                         status[item.Key] = current = new PlanItemStatus { Done = false };
@@ -197,6 +203,9 @@ namespace Forestime
 
         static string EffectiveKey(TaskEntry entry, IDictionary<string, string> proposed)
         {
+            // 两台设备离线启动同一计划时会产生独立轮次组，计划编号仍指向同一组清单项。
+            // 已选计划有自己的身份边界，不能因同名、旧轮次组或手工建议被合并到另一计划。
+            if(!String.IsNullOrEmpty(entry.PlannerId))return "scheduled/"+entry.PlannerId;
             string key;
             return proposed != null && proposed.TryGetValue(entry.RoundKey, out key) ? key : entry.RoundKey;
         }

@@ -37,6 +37,12 @@ static partial class JournalOffscreenTests
         {
             Pending.SetResult(new HttpResponseMessage((HttpStatusCode)code) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
         }
+        // 新版只接收建议。任务编号由同一次请求提供，纯统计没有任务编号。
+        public void Advice(string next)
+        {
+            string index=Body.Contains("[任务1]")?"1":"0";
+            Reply(200,"{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"content\":\"{\\\"actions\\\":[{\\\"source\\\":"+index+",\\\"next\\\":\\\""+next+"\\\",\\\"check\\\":\\\"可查到对应清单\\\"}]}\"}}]}");
+        }
     }
     static void PumpDigest(Func<bool> done)
     {
@@ -52,7 +58,7 @@ static partial class JournalOffscreenTests
     static void DigestControls(Application app, string output)
     {
         var flags = BindingFlags.Instance | BindingFlags.NonPublic;
-        const string ok = "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"content\":\"今天做了什么\\n写作实验 35 分钟，完成图表校对。[任务1]\\n\\n明日一步\\n建议预留时间核对图注。\"}}]}";
+        const string ok = "预留时间核对图注并记录图表校对结果";
         DateTime today = DateTime.Today;
         string id = today.ToString("yyyy-MM-dd");
         var initial = new SavedState();
@@ -86,7 +92,7 @@ static partial class JournalOffscreenTests
             handler.Pending = new TaskCompletionSource<HttpResponseMessage>(); Click(generate); Click(generate);
             PumpDigest(() => handler.Count > 0);
             Check(handler.Count == 1 && !generate.IsEnabled && handler.Body.Contains("样例图表"), "single in-flight request with selected day's facts");
-            handler.Reply(200, ok); PumpDigest(() => generate.IsEnabled);
+            handler.Advice(ok); PumpDigest(() => generate.IsEnabled);
             Check(tabs.SelectedIndex == 0 && ReportBody(popup).Contains("核对图注") && store.Load().Digests.Reports[id].Text.Contains("图表校对"), "answer shown and persisted");
             Click(E<Button>(popup, "ExportDigest"));
             string md = Path.Combine(store.DirectoryPath, "exports", "森时日报-" + id + ".md");
@@ -115,7 +121,7 @@ static partial class JournalOffscreenTests
                 handler.Pending = new TaskCompletionSource<HttpResponseMessage>(); Click(generate);
                 int count = 2 + scope; PumpDigest(() => handler.Count == count);
                 Check(handler.Body.Contains(label) && handler.Body.Contains(scope == 1 ? "下周" : "下月"), "UI sends period-specific prompt " + scope);
-                handler.Reply(200, ok.Replace("今天做了什么", "测试" + label)); PumpDigest(() => generate.IsEnabled);
+                handler.Advice(ok+"，测试"+label); PumpDigest(() => generate.IsEnabled);
                 Check(ReportBody(popup).Contains("测试" + label) && E<TextBlock>(popup, "ReportCaption").Text.Contains("阶段总结"),
                     "partial period labeled and displayed " + scope);
                 if (scope == 1)
@@ -123,7 +129,9 @@ static partial class JournalOffscreenTests
                     var report = store.Load().Digests.Reports.Values.Single(r => r.Text.Contains("测试周报"));
                     Check(report.TotalTasks == 1 && report.Sources.Single().Id == "fixture" && E<TextBlock>(popup, "ReportCaption").Text.Contains("展开 1 项"), "weekly report displays captured source coverage");
                     var rich = E<RichTextBox>(popup, "ReportText");
-                    var link = rich.Document.Blocks.OfType<System.Windows.Documents.Paragraph>().SelectMany(p => p.Inlines.OfType<System.Windows.Documents.Hyperlink>()).Single();
+                    var links = rich.Document.Blocks.OfType<System.Windows.Documents.Paragraph>().SelectMany(p => p.Inlines.OfType<System.Windows.Documents.Hyperlink>()).ToList();
+                    Check(links.Count==2&&links.All(l=>l.ToolTip.ToString()==report.Sources[0].Label),"same captured source in facts and actionable advice");
+                    var link=links.Last();
                     var advice = (System.Windows.Documents.Paragraph)rich.Document.Blocks.LastBlock;
                     rich.Selection.Select(advice.ContentStart, advice.ContentEnd);
                     Click(E<Button>(popup, "KeepWeekAction"));
@@ -145,7 +153,7 @@ static partial class JournalOffscreenTests
             E<DatePicker>(popup, "DigestDate").SelectedDate = today; handler.Pending = new TaskCompletionSource<HttpResponseMessage>(); Click(generate);
             PumpDigest(() => handler.Count == 5);
             Click(E<Button>(journal, "ReviewButton")); Click(E<Button>(journal, "RequestReset")); Click(E<Button>(journal, "ConfirmReset"));
-            handler.Reply(200, ok);
+            handler.Advice(ok);
             PumpDigest(() => generate.IsEnabled); Check(store.Load().Digests.Reports.Count == 0 && File.Exists(md) && ReportBody(popup) == "", "reset cannot resurrect outstanding result");
         });
         var auto = new SavedState(); auto.Digests.Automatic = true; auto.Digests.Since = today.AddDays(-1).ToString("yyyy-MM-dd");
@@ -163,7 +171,7 @@ static partial class JournalOffscreenTests
             Check(store.Load().Digests.Reports[auto.Digests.Since].RetryUtc > DateTime.UtcNow.Ticks, "temporary rate limit schedules delayed retry");
             handler.Pending = new TaskCompletionSource<HttpResponseMessage>();
             schedule.Invoke(owner, new object[]{ DateTime.UtcNow.AddHours(1) }); PumpDigest(() => handler.Count == 2);
-            handler.Reply(200, ok); PumpDigest(() => active.GetValue(owner) == null);
+            handler.Advice(ok); PumpDigest(() => active.GetValue(owner) == null);
             schedule.Invoke(owner, new object[]{ DateTime.UtcNow.AddHours(2) });
             Check(store.Load().Digests.Reports[auto.Digests.Since].Text.Contains("图表校对") && handler.Count == 2 &&
                 typeof(DesktopController).GetField("digestWindow", flags).GetValue(owner) == null, "catch-up completes silently and skips subsequent checks");
@@ -189,7 +197,7 @@ static partial class JournalOffscreenTests
                 schedule.Invoke(owner, new object[] { DateTime.UtcNow.AddMinutes(i * 2) });
                 int calls = i + 1; PumpDigest(() => handler.Count == calls);
                 Check(handler.Body.Contains(i == 0 ? "下周" : "下月") && handler.Body.Contains("20分0秒"), "raw records generate scheduled period " + i);
-                handler.Reply(200, ok); PumpDigest(() => active.GetValue(owner) == null);
+                handler.Advice(ok); PumpDigest(() => active.GetValue(owner) == null);
             }
             schedule.Invoke(owner, new object[] { DateTime.UtcNow.AddMinutes(5) });
             var stored = store.Load().Digests;

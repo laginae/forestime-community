@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+<key>CFBundleDisplayName</key><string>森时社区版 · 柔光实验</string>
+<key>CFBundleName</key><string>Forestime Light Community</string>
+<key>CFBundleExecutable</key><string>ForestimeLight</string>
+<key>CFBundleIdentifier</key><string>app.forestime.community.light.mac</string>
+<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>20003</string>
+<key>CFBundleShortVersionString</key><string>2.0.0</string>
+<key>LSMinimumSystemVersion</key><string>12.0</string>
+<key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+<key>LSUIElement</key><true/>
+<key>LSMultipleInstancesProhibited</key><true/>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSPrincipalClass</key><string>NSApplication</string>
+<key>CFBundleIconFile</key><string>ForestimeLight.icns</string>
+</dict></plist>

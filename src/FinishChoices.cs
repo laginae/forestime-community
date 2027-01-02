@@ -73,7 +73,7 @@ namespace Forestime
             primary.Children.Add(rest); primary.Children.Add(delay); body.Children.Add(primary);
             var secondary = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 7, 0, 2) };
             var links = (Style)window.FindResource("HistoryAction");
-            bool showExercise = coachHost.PersonalUse && settings.EnsureProjectBook().Flags.CoachEnabled;
+            bool showExercise = coachHost.TrainingEnabled && settings.EnsureProjectBook().Flags.CoachEnabled;
             if (showExercise)
             {
                 var exercise = new Button {
@@ -91,6 +91,7 @@ namespace Forestime
             secondary.Children.Add(other); secondary.Children.Add(skip);
             if (canContinue)
             {
+                secondary.Children.Add(ExtendFocusButton(host));
                 var next = ContinueRoundButton(host, showExercise ? "继续下一轮" : "直接开始下一轮");
                 next.Style = links; next.FontSize = 12; next.Padding = other.Padding;
                 secondary.Children.Add(next);

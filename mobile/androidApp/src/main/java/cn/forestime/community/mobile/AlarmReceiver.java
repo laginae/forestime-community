@@ -46,6 +46,15 @@ public final class AlarmReceiver extends BroadcastReceiver {
         NotificationChannel ch=nm.getNotificationChannel(sound?RING:QUIET);
         return notifyEnabled(c)&&ch!=null&&ch.getImportance()!=NotificationManager.IMPORTANCE_NONE;
     }
+    static boolean soundAllowed(Context c){
+        NotificationChannel ch=c.getSystemService(NotificationManager.class).getNotificationChannel(RING);
+        return notifyEnabled(c)&&ch!=null&&ch.getImportance()>=NotificationManager.IMPORTANCE_DEFAULT&&ch.getSound()!=null;
+    }
+    static Intent channelSettings(Context c,boolean sound){
+        return new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE,c.getPackageName())
+            .putExtra(Settings.EXTRA_CHANNEL_ID,sound?RING:QUIET);
+    }
     static boolean exact(Context c){
         return Build.VERSION.SDK_INT<31||c.getSystemService(AlarmManager.class).canScheduleExactAlarms();
     }

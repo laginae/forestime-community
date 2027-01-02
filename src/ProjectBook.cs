@@ -292,7 +292,7 @@ namespace Forestime
                 KeyRevisions = cleanRev;
             }
             if (Flags == null) Flags = new ProjectFeatureFlags();
-            Flags.CoachPreviewUnreviewed = false;
+            Flags.CoachPreviewUnreviewed=false;
             if (!String.IsNullOrEmpty(Flags.CoachLastClipId) && !CoachHost.IsValidClipId(Flags.CoachLastClipId))
                 Flags.CoachLastClipId = null;
         }

@@ -51,7 +51,7 @@ function get(id){
   return nodes.get(id);
 }
 get('walkFrame').contentWindow={postMessage:msg=>sent.push(msg)};
-const origin='https://forestime.invalid';
+const origin='https://community.forestime.invalid';
 const host={location:{origin},addEventListener(k,fn){this[k]=fn;}};
 const app=readFileSync(file('web-share/app/app.js'),'utf8');
 const api=runInNewContext(app.slice(0,app.indexOf('(async function init()'))+`
@@ -62,8 +62,8 @@ const rs=ensureWebReadingState(homeState);
 rs.cards.push({cardKey:'builtin.sutra.prajna.14',isBuiltin:true,favorite:true});
 rs.cards.push({cardKey:'personal',groupKey:'builtin.sutra.prajna',line1:'PRIVATE_CHECK',line2:'𠮷',userEdited:true});
 ({renderTimer,syncTimerReading,reading:()=>resolveWebReading(homeState),rs})`,{
-  window:host, document:{getElementById:get,createElement:element,addEventListener(){}}, setInterval(){},
-  fetch:async(url,{body})=>{assert.equal(url,'/api/save');saved.push(JSON.parse(body));return {ok:true,json:async()=>({ok:true})};}
+  window:host, document:{querySelector:()=>({content:"test-community"}),getElementById:get,createElement:element,addEventListener(){}}, setInterval(){},
+  fetch:async(url,{body})=>{assert.equal(url,'/api/community/save');saved.push(JSON.parse(body));return {ok:true,json:async()=>({ok:true})};}
 });
 assert.equal(api.reading().cards.length,38);
 assert.ok(api.reading().cards.find(c=>c.cardKey==='builtin.sutra.prajna.14').favorite);
@@ -95,7 +95,7 @@ assert.equal(api.reading().cards.filter(c=>c.groupKey==='custom').map(c=>c.cardK
 // 真实桥接脚本配合模拟 walk.js 接收器，确保每条状态消息只交付一次。
 const frame={location:{origin},addEventListener:host.addEventListener};
 const shim=readFileSync(file('web-share/app/walk-bridge.js'),'utf8');
-runInNewContext(shim,{window:frame,HTMLCanvasElement:class {}});
+runInNewContext(shim,{window:frame,document:{querySelector:()=>({content:'test-community'})},HTMLCanvasElement:class {}});
 const calls=[];
 const names={home:'Home',companion:'Companion',reading:'Reading',leisure:'Leisure'};
 for(const name of Object.values(names))frame['__set'+name+'State']=()=>calls.push(name);

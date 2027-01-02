@@ -1,0 +1,86 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Forestime · 我的计划</title>
+<style>
+:root{color-scheme:light dark;--bg:#f1f4ee;--paper:#fff;--ink:#254438;--green:#36664e;--muted:#59725e;--line:#dce6d8;--soft:#edf3e9;--inverse:white}
+@media(prefers-color-scheme:dark){:root{--bg:#14221e;--paper:#1d3029;--ink:#e6f3e8;--green:#9acbad;--muted:#b0c8b4;--line:#374f43;--soft:#293f35;--inverse:#102b20}}
+*{box-sizing:border-box}
+body{font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif;margin:auto;max-width:700px;padding:0 16px 36px;background:var(--bg);color:var(--ink)}
+header{padding:22px 4px 12px}small{color:var(--muted);letter-spacing:.08em}h1{font-size:26px;line-height:1.15;margin:10px 0}
+p{font-size:13px;color:var(--muted);margin:4px 0}
+nav{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:1;background:var(--bg);padding:8px 0;gap:8px;flex-wrap:wrap}
+button,input{font:inherit;color:inherit;max-width:100%;accent-color:var(--green)}
+button{border:none;border-radius:12px;background:var(--green);color:var(--inverse);font-weight:600;padding:10px 15px;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+article{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:16px;margin:10px 0;overflow-wrap:anywhere}
+article.changed{border-color:var(--green)}
+input[type=text],input[type=date]{font-size:16px;width:100%;min-width:0;min-height:42px;background:var(--soft);border:0;border-radius:10px;padding:7px}
+input[type=text]{font-weight:600}
+input[type=checkbox]{width:19px;height:19px;vertical-align:middle;margin:0 6px 0 0}
+label{display:block;font-size:14px;min-width:0}
+div{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+summary{cursor:pointer;font-size:14px;color:var(--green)}ul{padding-left:22px}
+@media(max-width:370px){div.dates{grid-template-columns:1fr}}
+</style></head>
+<body><header><small>F O R E S T I M E</small><h1 id="title">我的计划</h1><p id="help"></p></header>
+<nav><span id="count" aria-live="polite"></span><button id="save" disabled></button></nav><main></main>
+<script>
+'use strict';
+const data = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob('FORESTIME_PAYLOAD'),ch=>ch.charCodeAt(0))));
+const tr=(zh,en)=>data.English?en:zh;
+document.documentElement.lang=tr('zh-CN','en');
+const el=(parent,tag,txt)=>{const node=document.createElement(tag);if(txt!=null)node.textContent=txt;parent.append(node);return node};
+const save=document.querySelector('#save'),count=document.querySelector('#count');
+document.title=document.querySelector('#title').textContent=tr('我的计划','My plans');
+document.querySelector('#help').textContent=tr('离线副本。离开前下载修改文件，在电脑「我的计划 → 设置」中预览导入。重新打开网页会回到原始内容。','Offline copy. Download edits before leaving. Preview them on Windows in My plans → Settings. Reopening this file resets changes.');
+save.textContent=tr('下载修改','Download edits');
+const edits=new Map(), invalid=new Set();
+function update(){
+  count.textContent=invalid.size?tr('请检查标红的日期或名称','Check titles and dates'):tr('共 '+data.Rows.length+' 项 · 修改 '+edits.size+' 项',data.Rows.length+' plans · '+edits.size+' changed');
+  save.disabled=!edits.size||!!invalid.size;
+}
+for(const row of data.Rows){
+  const box=el(document.querySelector('main'),'article');
+  el(box,'small',[row.Project,row.Spent].filter(Boolean).join('  ·  '));
+  const name=el(box,'input'); name.type='text';name.maxLength=120; name.value=row.Title;name.setAttribute('aria-label',tr('名称','Title'));
+  const dates=el(box,'div');dates.className='dates';
+  function date(label,value){
+    const d=el(el(dates,'label',label),'input');d.type='date';d.min='1900-01-01';d.max='2200-12-31';d.value=value||'';return d;
+  }
+  const a=date(row.Milestone?tr('里程碑','Milestone'):tr('开始','From'),row.Begin),b=date(tr('截止','Due'),row.Due);
+  if(row.Milestone)b.parentElement.hidden=true;
+  const flags=el(box,'div');
+  function check(label,value){
+    const l=el(flags,'label');const f=el(l,'input');f.type='checkbox';f.checked=value;l.append(label);return f;
+  }
+  const important=check(tr('重点','Priority'),row.Priority),done=check(tr('已完成','Completed'),row.Done);
+  if(row.Steps.length){
+    const info=el(box,'details');el(info,'summary',tr('查看清单','Checklist')+' · '+row.Steps.length);
+    const list=el(info,'ul');for(const s of row.Steps)el(list,'li',s);
+  }
+  const message=el(box,'p');message.style.color='#bd5b44';
+  box.oninput=()=>{
+    if(row.Milestone)b.value=a.value;
+    const val={Id:row.Id,Stamp:row.Stamp,Title:name.value.trim(),Begin:a.value||null,Due:b.value||null,Done:done.checked,Priority:important.checked};
+    const ok=val.Title&&a.validity.valid&&b.validity.valid&&!!val.Begin===!!val.Due&&(!val.Begin||val.Begin<=val.Due);
+    if(!ok)invalid.add(row.Id);else invalid.delete(row.Id);
+    message.textContent=ok?'':tr('名称不能为空，起止日期请一起填写或清空。','Enter a title and a valid range, or clear both dates.');
+    const changed=Object.keys(val).some(k=>val[k]!==row[k]);
+    if(changed)edits.set(row.Id,val);else edits.delete(row.Id);
+    box.classList.toggle('changed',changed);update();
+  };
+}
+update();
+save.onclick=()=>{
+  if(save.disabled)return;
+  const link=document.createElement('a');
+  const url=URL.createObjectURL(new Blob([JSON.stringify({Version:1,Changes:[...edits.values()]})],{type:'application/json'}));
+  link.href=url; link.download='Forestime-plan-edits.json';document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+};
+</script></body></html>

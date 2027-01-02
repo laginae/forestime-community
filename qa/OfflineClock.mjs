@@ -21,7 +21,7 @@ function setup(){
     bindEvents();
     ({timer,state,sampleTimer,getWorkDayMap,getRestDayMap})
   `,{Date:Clock,performance:{now:()=>mono},window:{addEventListener(){}},document:{
-    querySelectorAll:()=>[],getElementById:node,createElement:element,addEventListener(){}
+    querySelector:()=>({content:"offline-test-profile"}),querySelectorAll:()=>[],getElementById:node,createElement:element,addEventListener(){}
   },setInterval(){}});
   node('customMinInput').value='1';node('customMinInput').onchange();
   const click=id=>node('btn'+id).onclick();

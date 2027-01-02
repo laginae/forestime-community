@@ -180,14 +180,16 @@ namespace Forestime
 
         void WireAppearance()
         {
+            C<Button>("LightButton").Click += delegate { OpenLight(); };
             C<Button>("Appearance").Click += delegate { OpenAppearance(); };
             SystemEvents.UserPreferenceChanged += OnSystemPreferenceChanged;
-            foreach (string name in new[] { "TimerNav","ForestNav","CalendarNav","NotesNav","DiaryNav" })
+            foreach (string name in new[] { "TimerNav","PlannerNav","ForestNav","CalendarNav","NotesNav","DiaryNav" })
             {
                 string target = name;
                 C<RadioButton>(name).Checked += delegate
                 {
                     FrameworkElement page = target == "TimerNav" ? (FrameworkElement)C<Grid>("TimerPage") :
+                        target == "PlannerNav" ? (FrameworkElement)C<Border>("PlannerPage") :
                         target == "NotesNav" ? C<Grid>("NotesPage") : target == "DiaryNav" ? C<Grid>("DiaryLibraryPage") :
                         (FrameworkElement)C<ContentControl>("JournalHost");
                     if (window.IsVisible && !settings.ReduceMotion && SystemParameters.ClientAreaAnimation)
@@ -220,7 +222,7 @@ namespace Forestime
                 RefreshAppearanceControls();
                 return;
             }
-            UiTheme.Apply(app, resolved);
+            UiTheme.Apply(app, resolved);NotifyPanelTheme();
             RefreshAppearanceControls();
             if (journal != null) journal.RefreshCategories();
             UpdateView();
@@ -233,6 +235,9 @@ namespace Forestime
             pane.View.Closed += delegate { appearancePane = null; };
             var body = pane.Body;
             LanguageSettings(pane);
+            var lightRow=ToolPane.Row(body);
+            pane.Button(lightRow,L("找功能与设置   Ctrl + K","Find settings   Ctrl + K"),OpenFinder,false).Name="AppearanceFinder";
+            pane.Button(lightRow,L("屏幕调光与色温…","Brightness & warmth…"),OpenLight,false).Name="AppearanceLight";
             body.Children.Add(ToolPane.Label("界面配色", true));
             var line = new UniformGrid { Rows = 1, Margin = new Thickness(0, 2, 0, 8) };
             body.Children.Add(line);
@@ -328,11 +333,16 @@ namespace Forestime
             settings.AutoTheme = enabled;
             if (enabled && settings.ThemeIndex == UiTheme.NightThemeIndex)
                 settings.ThemeIndex = 0;
-            UiTheme.Apply(app, EffectiveThemeIndex());
+            UiTheme.Apply(app, EffectiveThemeIndex());NotifyPanelTheme();
             RefreshAppearanceControls();
             if (journal != null) journal.RefreshCategories();
             UpdateView();
             if (!Save(store.Save) && appearancePane != null) appearancePane.Status.Text = "暂未写入磁盘，将重试。";
+        }
+
+        void NotifyPanelTheme()
+        {
+            if(desktopShown&&PresentTool==null)LightLink.SyncTone(UiTheme.IsDark);
         }
 
         void ApplyTheme(int index)
@@ -346,7 +356,7 @@ namespace Forestime
                 if (index == UiTheme.NightThemeIndex || systemDark)
                     settings.AutoTheme = false;
             }
-            UiTheme.Apply(app, EffectiveThemeIndex()); RefreshAppearanceControls();
+            UiTheme.Apply(app, EffectiveThemeIndex());NotifyPanelTheme(); RefreshAppearanceControls();
             if (journal != null) journal.RefreshCategories();
             UpdateView();
             if (!Save(store.Save) && appearancePane != null) appearancePane.Status.Text = "暂未写入磁盘，将重试。";

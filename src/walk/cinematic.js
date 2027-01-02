@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
+import {sanctuaryZ} from './atlas.js';
+import { cloudChain, chainIslets } from './outeranchors.js';
 // Forestime v1.27 Hands-Free Auto-Cinematic Camera System (6 Scenic Routes).
 // Pure-JS, zero-DOM, zero-Three.js-import module: works in pure Node unit tests AND drives park.camera in WebView2.
 // 100% interruptible by any key, pointer drag, Esc, panel/map open, or break expiry; Reduce Motion (`soft`) uses calm static vista steps.
@@ -106,7 +108,7 @@ export function buildCinematicRoute(routeId, context = {}) {
       keyframes: [
         { pos: [   2.0, 12.5,    2.0], lookAt: [ -16.0,  3.5,  -32.0], fov: 64, caption: '晨曦山谷起飞 · 溪桥与木屋' },
         { pos: [ -52.0, 18.0,  -34.0], lookAt: [ -74.0,  4.0,  -56.0], fov: 62, caption: '掠过樱花湖畔与拱桥轻舟' },
-        { pos: [-108.0, 39.0,  -72.0], lookAt: [ -68.0, 22.0, -116.0], fov: 62, caption: '穿行云海浮岛链与世界树' },
+        { pos: [-108.0, 39.0,  -72.0], lookAt: [cloudChain.x, cloudChain.y, cloudChain.z], fov: 62, caption: '穿行云海浮岛链与世界树' },
         { pos: [-122.0, 31.0, -142.0], lookAt: [ -78.0, 15.0, -162.0], fov: 62, caption: '古老遗迹 · 藤蔓古塔与铭文石碑' },
         { pos: [  24.0, 36.0, -184.0], lookAt: [  64.0, 16.0, -152.0], fov: 64, caption: '飞越北境雪峰望向暖雪汤池' },
         { pos: [  96.0, 30.0, -138.0], lookAt: [  68.0, 12.0,  -84.0], fov: 60, caption: '雪山温泉 · 俯瞰幽深竹海与山海' },
@@ -126,16 +128,17 @@ export function buildCinematicRoute(routeId, context = {}) {
       message: '自动运镜 · 穿越晨雾（按任意键或 Esc 结束）',
       keyframes: [
         { pos: [  1.5,  5.2,   2.0], lookAt: [  0.0,  2.6, -14.0], fov: 62, caption: '林径晨雾入口' },
-        { pos: [  8.2,  7.4,  -8.0], lookAt: [ 16.8,  4.2, -11.5], fov: 60, caption: '东坡听风茶亭' },
         { pos: [  4.5,  6.5, -20.5], lookAt: [-10.0,  3.6, -32.0], fov: 60, caption: '溪桥与林间木屋' },
-        { pos: [-16.5,  7.8, -26.0], lookAt: [-36.0,  2.4, -29.8], fov: 58, caption: '绯樱水镜花廊' },
-        { pos: [-26.0,  9.2, -36.5], lookAt: [-38.5,  1.6, -29.8], fov: 58, caption: '水镜晨曦倒影' }
+        { pos: [ 0, 22, -76], lookAt: [ 6, 4, -130], fov: 60, caption: '沿林径向北' },
+        { pos: [  8.2,  7.4,  sanctuaryZ(-8.0)], lookAt: [ 16.8,  4.2, sanctuaryZ(-11.5)], fov: 60, caption: '东坡听风茶亭' },
+        { pos: [-16.5,  7.8, sanctuaryZ(-26.0)], lookAt: [-36.0,  2.4, sanctuaryZ(-29.8)], fov: 58, caption: '绯樱水镜花廊' },
+        { pos: [-26.0,  9.2, sanctuaryZ(-36.5)], lookAt: [-38.5,  1.6, sanctuaryZ(-29.8)], fov: 58, caption: '水镜晨曦倒影' }
       ]
     };
   }
 
   if (routeId === 'worldtree_orbit') {
-    const cx = -38.0, cz = -112.0;
+    const cx = -38.0, cz = sanctuaryZ(-112);
     const keyframes = [];
     const steps = 8;
     for (let i = 0; i <= steps; i++) {
@@ -168,7 +171,7 @@ export function buildCinematicRoute(routeId, context = {}) {
         pos: [x, ys[idx], z + (idx === 0 ? -1.8 : 1.5)],
         lookAt: [idx >= 5 ? -29.0 : nextX, idx >= 5 ? 0.5 : 1.2, nextZ],
         fov: 62,
-        caption: idx < 2 ? '溪畔飞瀑深潭' : idx < 5 ? '林间溪流木桥' : '镜湖远山倒影'
+        caption: idx < 2 ? '溪畔林间浅滩' : idx < 5 ? '林间溪流木桥' : '镜湖远山倒影'
       };
     });
     return {
@@ -185,11 +188,11 @@ export function buildCinematicRoute(routeId, context = {}) {
       fallback: false,
       message: '自动运镜 · 追逐落日（按任意键或 Esc 结束）',
       keyframes: [
-        { pos: [ 23.0, 11.5, -23.0], lookAt: [ 37.5,  8.5, -39.8], fov: 62, caption: '风车花海暮色' },
-        { pos: [ 25.5, 18.8, -44.0], lookAt: [ 37.5,  9.2, -39.8], fov: 62, caption: '东坡金辉山脊' },
-        { pos: [ 45.0, 20.8, -74.0], lookAt: [ 37.0, 13.5, -92.0], fov: 60, caption: '天门绝壁 · 听云古钟' },
-        { pos: [ 22.0, 22.0, -96.0], lookAt: [-16.0, 12.0, -104.0], fov: 62, caption: '晚霞掠过深谷' },
-        { pos: [ -8.0, 16.5, -74.0], lookAt: [-29.0,  3.5, -55.0], fov: 60, caption: '落日镜湖余晖' }
+        { pos: [ 23.0, 11.5, sanctuaryZ(-23.0,'meadow')], lookAt: [ 37.5,  8.5, sanctuaryZ(-39.8,'meadow')], fov: 62, caption: '风车花海暮色' },
+        { pos: [ 25.5, 18.8, sanctuaryZ(-44.0,'meadow')], lookAt: [ 37.5,  9.2, sanctuaryZ(-39.8,'meadow')], fov: 62, caption: '东坡金辉山脊' },
+        { pos: [ 45.0, 20.8, sanctuaryZ(-74.0)], lookAt: [ 37.0, 13.5, sanctuaryZ(-92.0)], fov: 60, caption: '天门绝壁 · 听云古钟' },
+        { pos: [ 22.0, 22.0, sanctuaryZ(-96.0)], lookAt: [-16.0, 12.0, sanctuaryZ(-104.0)], fov: 62, caption: '晚霞掠过深谷' },
+        { pos: [ -8.0, 16.5, sanctuaryZ(-74.0)], lookAt: [-38.5,  3.5, sanctuaryZ(-29.8)], fov: 60, caption: '落日水镜余晖' }
       ]
     };
   }
@@ -200,11 +203,11 @@ export function buildCinematicRoute(routeId, context = {}) {
       fallback: false,
       message: '自动运镜 · 云海之旅（按任意键或 Esc 结束）',
       keyframes: [
-        { pos: [ -6.0, 22.0, -24.0], lookAt: [ -4.5, 29.0, -42.0], fov: 64, caption: '穿云升入云海' },
-        { pos: [-16.5, 33.5, -36.5], lookAt: [ -4.5, 29.5, -42.0], fov: 62, caption: '云端古樱浮岛' },
-        { pos: [  6.5, 36.5, -51.5], lookAt: [ 24.0, 40.0, -66.0], fov: 62, caption: '星光虹桥长廊' },
-        { pos: [ 34.5, 44.5, -58.0], lookAt: [ 24.0, 40.5, -66.0], fov: 60, caption: '星穹云殿云巅' },
-        { pos: [ 12.0, 46.0, -78.0], lookAt: [-20.0, 24.0, -98.0], fov: 64, caption: '云海俯览森时群峰' }
+        { pos: [ -6.0, 22.0, sanctuaryZ(-24.0)], lookAt: [ -4.5, 29.0, sanctuaryZ(-42.0)], fov: 64, caption: '穿云升入云海' },
+        { pos: [-16.5, 33.5, sanctuaryZ(-36.5)], lookAt: [ -4.5, 29.5, sanctuaryZ(-42.0)], fov: 62, caption: '云端古樱浮岛' },
+        { pos: [  6.5, 36.5, sanctuaryZ(-51.5)], lookAt: [ 24.0, 40.0, sanctuaryZ(-66.0)], fov: 62, caption: '星光虹桥长廊' },
+        { pos: [ 34.5, 44.5, sanctuaryZ(-58.0)], lookAt: [ 24.0, 40.5, sanctuaryZ(-66.0)], fov: 60, caption: '星穹云殿云巅' },
+        { pos: [ 12.0, 46.0, sanctuaryZ(-78.0)], lookAt: [-20.0, 24.0, sanctuaryZ(-98.0)], fov: 64, caption: '云海俯览森时群峰' }
       ]
     };
   }
@@ -342,15 +345,15 @@ export function buildCinematicRoute(routeId, context = {}) {
 const CINEMATIC_AVOID_LANDMARKS = Object.freeze([
   Object.freeze({ id: 'hut',             type: 'box', x: -12.0, z:  -34.0, hx: 5.8, hz: 5.2, minY: 0,    maxY: 9.0 }),
   Object.freeze({ id: 'library',         type: 'box', x:  15.0, z:  -64.0, hx: 5.8, hz: 5.2, minY: 0,    maxY: 9.2 }),
-  Object.freeze({ id: 'windmill',        type: 'cyl', x:  37.5, z:  -39.8, r:  8.6,          minY: 0,    maxY: 17.5 }),
-  Object.freeze({ id: 'waterfall_cliff', type: 'cyl', x:  21.5, z:  -22.2, r:  6.0,          minY: 0,    maxY: 9.2 }),
-  Object.freeze({ id: 'worldtree_trunk', type: 'cyl', x: -38.0, z: -112.0, r:  4.2,          minY: 0,    maxY: 23.0 }),
-  Object.freeze({ id: 'cliff_tower',     type: 'cyl', x:  37.0, z:  -92.0, r:  8.0,          minY: 0,    maxY: 20.0 }),
-  Object.freeze({ id: 'skyisland',       type: 'cyl', x:  -4.5, z:  -42.0, r:  9.2,          minY: 22.5, maxY: 36.0 }),
-  Object.freeze({ id: 'skybridge',       type: 'cyl', x:  24.0, z:  -66.0, r:  9.8,          minY: 34.0, maxY: 46.5 }),
-  Object.freeze({ id: 'cloudchain',      type: 'cyl', x: -66.0, z:  -72.0, r:  9.8,          minY: 28.5, maxY: 41.0 }),
-  Object.freeze({ id: 'cloudchain_s1',   type: 'cyl', x: -79.5, z:  -64.5, r:  6.2,          minY: 29.0, maxY: 41.0 }),
-  Object.freeze({ id: 'cloudchain_s2',   type: 'cyl', x: -53.0, z:  -82.5, r:  5.8,          minY: 25.0, maxY: 37.0 }),
+  Object.freeze({ id: 'windmill',        type: 'cyl', x:  37.5, z: sanctuaryZ(-39.8,'meadow'), r:  8.6,          minY: 0,    maxY: 17.5 }),
+  Object.freeze({ id: 'waterfall_cliff', type: 'cyl', x:  21.5, z: sanctuaryZ(-22.2), r:  6.0,          minY: 0,    maxY: 9.2 }),
+  Object.freeze({ id: 'worldtree_trunk', type: 'cyl', x: -38.0, z: sanctuaryZ(-112.0), r:  4.2,          minY: 0,    maxY: 23.0 }),
+  Object.freeze({ id: 'cliff_tower',     type: 'cyl', x:  37.0, z: sanctuaryZ(-92.0), r:  8.0,          minY: 0,    maxY: 20.0 }),
+  Object.freeze({ id: 'skyisland',       type: 'cyl', x:  -4.5, z: sanctuaryZ(-42.0), r:  9.2,          minY: 22.5, maxY: 36.0 }),
+  Object.freeze({ id: 'skybridge',       type: 'cyl', x:  24.0, z: sanctuaryZ(-66.0), r:  9.8,          minY: 34.0, maxY: 46.5 }),
+  Object.freeze({ id: 'cloudchain',      type: 'cyl', x: cloudChain.x, z: cloudChain.z, r:  9.8,          minY: 28.5, maxY: 41.0 }),
+  Object.freeze({ id: 'cloudchain_s1',   type: 'cyl', x: chainIslets[0].x, z: chainIslets[0].z, r:  6.2,          minY: 29.0, maxY: 41.0 }),
+  Object.freeze({ id: 'cloudchain_s2',   type: 'cyl', x: chainIslets[1].x, z: chainIslets[1].z, r:  5.8,          minY: 25.0, maxY: 37.0 }),
   Object.freeze({ id: 'deepcavern',      type: 'cyl', x: -74.0, z:  -92.0, r: 12.0,          minY: 0,    maxY: 13.5 }),
   Object.freeze({ id: 'lighthouse',      type: 'cyl', x: 132.0, z:   17.5, r:  6.2,          minY: 0,    maxY: 22.5 }),
   Object.freeze({ id: 'ruinstower',      type: 'cyl', x: -96.0, z: -164.0, r:  6.8,          minY: 8.0,  maxY: 26.0 })

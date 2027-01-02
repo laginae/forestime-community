@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
-"""Build Forestime Community for Android with a local JDK 17+ and pinned official Android artifacts.
+"""Build Forestime Android with a local JDK 17+ and pinned official Android artifacts.
 Python standard library only. No system SDK installation, Android studio setup or remote signing.
 """
 import argparse, base64, hashlib, io, json, os, re, secrets, shutil, struct, subprocess
@@ -50,23 +50,24 @@ def jdk_at(preference):
     raise SystemExit('Set JAVA_HOME or pass --jdk with a JDK 17+ directory.')
 def collect_www(path):
     """Reject user/private files and avoid staging any source directory or filesystem link."""
-    assets=set('app-icon.png app.webmanifest art.js backup.js bell.wav engine.js fflate-LICENSE.txt fflate.min.js index.html main.js pine.svg retreat.js style.css sw.js three-LICENSE.txt COMMUNITY-LICENSE.txt THIRD-PARTY-NOTICES.txt notices.js'.split())
+    public=set((PROJECT.parent/'tools/web-assets.txt').read_text(encoding='utf8').splitlines())
     allowed={'.html','.css','.js','.mjs','.png','.webp','.svg','.jpg','.webmanifest','.ogg','.wav','.woff2','.txt'}
     data={}
     for source in sorted(path.rglob('*')):
         if not source.is_file():continue
         rel=source.relative_to(path).as_posix()
-        require(rel in assets,'Unreviewed asset '+rel)
+        require(rel in public,'Asset is outside the release list: '+rel)
         require(not source.is_symlink() and path in source.resolve().parents and not any(p.startswith('.') or p in ('data','logs','qa','node_modules') for p in source.relative_to(path).parts),'Do not bundle file '+rel)
         require(source.suffix.lower() in allowed and re.fullmatch(r'(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9][A-Za-z0-9._-]*',rel),'Unknown asset '+rel)
         require(rel!='native-port.js' and (source.suffix!='.txt' or re.search(r'license|credits|notice',source.name,re.I)),'Unexpected asset '+rel)
         b=source.read_bytes()
         if source.suffix in ('.js','.mjs','.css','.html','.txt','.webmanifest'):
-            require(not re.search(rb'(?i)sk-(?:or-v1-)?[A-Za-z0-9_-]{18,}|-{5}BEGIN PRIVATE KEY-{5}|ghp_[a-zA-Z0-9]{32}|github[_]pat[_]',b),'Potential private key in '+rel)
+            require(not re.search(rb'(?i)sk-(?:or-v1-)?[A-Za-z0-9_-]{18,}|-----BEGIN PRIVATE KEY-----|ghp_[a-zA-Z0-9]{32}|github_pat_',b),'Potential private key in '+rel)
         data['assets/www/'+rel]=b
-    require(set(data)=={'assets/www/'+name for name in assets},'Incomplete asset directory')
-    for doc,name in [('LICENSE','COMMUNITY-LICENSE.txt'),('THIRD_PARTY_NOTICES.md','THIRD-PARTY-NOTICES.txt')]:
-        require((PROJECT.parents[1]/doc).read_bytes().replace(b'\r\n',b'\n')==data['assets/www/'+name].replace(b'\r\n',b'\n'),'Rebuild legal notices first')
+    require(len(data)==len(public),'Incomplete web asset set')
+    digest=hashlib.sha256((PROJECT.parent/'tools/cache.js').read_bytes())
+    for name in sorted(public-{'sw.js'}):digest.update(name.encode());digest.update(data['assets/www/'+name])
+    require(("const version='"+digest.hexdigest()[:16]).encode() in data['assets/www/sw.js'],'Rebuild the offline cache before packaging.')
     main=data.get('assets/www/index.html',b'')
     require(main.count(b'</head>')==1 and main.find(b'</head>')<main.find(b'<script'),'www/index.html must close head before local scripts.')
     for f in re.findall(r'(?:src|href)="([^"#]+)"',main.decode('utf-8')):
@@ -104,52 +105,57 @@ def verify(apk_path,assets):
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--tools',type=Path,required=True)
-    p.add_argument('--work',type=Path)
-    p.add_argument('--out',type=Path)
-    p.add_argument('--verify',type=Path,help='Check an existing APK without accessing any signing files')
+    p.add_argument('--work',type=Path,required=True)
+    p.add_argument('--out',type=Path,required=True)
     p.add_argument('--www',type=Path,default=PROJECT.parent/'www')
     p.add_argument('--jdk',type=Path)
+    identity=p.add_mutually_exclusive_group()
+    identity.add_argument('--temporary',action='store_true',help='One-off developer testing only; not for updates.')
+    identity.add_argument('--release-keystore',type=Path,help='External PKCS#12. Requires --cert-sha256 and FORESTIME_COMMUNITY_RELEASE_PASSWORD.')
+    p.add_argument('--key-alias',default='forestime')
+    p.add_argument('--cert-sha256',help='Expected SHA-256 of the signer certificate in hex, optional colons.')
+    p.add_argument('--previous-apk',type=Path,help='Verify prior v2/v3 APK, same package and signer, strictly newer version.')
     p.add_argument('--fetch',action='store_true')
     args=p.parse_args()
-    if args.verify:
-        require(args.verify.is_file() and not args.work and not args.out,'Pass --verify with an existing APK and no signing or output arguments.')
-        sdk=args.tools.resolve()
-        sdk.mkdir(parents=True,exist_ok=True)
-        tools_at(sdk,args.fetch)
-        jdk=jdk_at(args.jdk)
-        with tempfile.TemporaryDirectory(prefix='verify-') as scratch:
-            subprocess.run([jdk/'javac.exe','-encoding','UTF-8','-cp',sdk/'apksig.jar','-d',scratch,PROJECT/'tooling/SignPackage.java'],check=True)
-            subprocess.run([jdk/'java.exe','-cp',os.pathsep.join([scratch,str(sdk/'apksig.jar')]),'SignPackage','--verify',args.verify.resolve()],check=True)
-        badging=subprocess.check_output([sdk/'aapt2.exe','dump','badging',args.verify.resolve()]).decode('utf-8','replace')
-        require("package: name='cn.forestime.community.mobile'" in badging and "versionName='1.44.0'" in badging and "versionCode='14400'" in badging,'Unexpected package or version')
-        require("android.permission.INTERNET" not in badging and "android.permission.RECORD_AUDIO" not in badging,'Unexpected permissions')
-        print('APK SHA256',verify(args.verify,collect_www(args.www.resolve())))
-        return
-    require(args.work and args.out,'Build mode needs --work and --out')
     sdk=args.tools.resolve(); work=args.work.resolve(); out=args.out.resolve(); www=args.www.resolve()
     require(out.suffix=='.apk' and www.is_dir(),'Choose a .apk file and a valid www directory.')
-    require(not work.is_relative_to(PROJECT.parents[1]),'Pass an external --work directory for private test signing data.')
+    expected=re.sub(':','',args.cert_sha256 or '').lower()
+    require(args.cert_sha256 is None or re.fullmatch('[0-9a-f]{64}',expected),'Invalid certificate fingerprint.')
+    previous=args.previous_apk.resolve() if args.previous_apk else None
+    if previous:
+        require(previous.is_file() and previous!=out,'Keep the previous APK separate.')
+    if previous or expected:
+        require(args.release_keystore,'An update requires an explicit signing identity.')
+    require(args.release_keystore or args.temporary,'Choose an external identity or --temporary for a one-off test build.')
+    if args.release_keystore:
+        require(expected and os.environ.get('FORESTIME_COMMUNITY_RELEASE_PASSWORD'),'Missing release password or certificate fingerprint.')
+        require(bool(args.key_alias.strip()),'Select an existing release alias.')
     for f in (sdk,work,out.parent):
         require(f!=www and www not in f.parents,'Do not write build material into www.')
         f.mkdir(parents=True,exist_ok=True)
     assets=collect_www(www)
     tools_at(sdk,args.fetch)
     jdk=jdk_at(args.jdk)
-    key_dir=work/'community-signing';key_dir.mkdir(mode=0o700,exist_ok=True)
-    key_path=key_dir/'forestime-community-test.p12';password_path=key_dir/'community.pass'
-    def run(*args,secure=False,capture=False):
-        env={k:v for k,v in os.environ.items() if k in ('TEMP','TMP','SYSTEMROOT','WINDIR','COMSPEC','PATH','PATHEXT','PROCESSOR_ARCHITECTURE','NUMBER_OF_PROCESSORS','USERPROFILE','LOCALAPPDATA')}
-        if secure:env['FORESTIME_COMMUNITY_SIGN_PASSWORD']=password_path.read_text(encoding='ascii')
-        return subprocess.run([str(s) for s in args],env=env,check=True,stdout=subprocess.PIPE if capture else None).stdout
-    if not key_path.exists():
-        if not password_path.exists():password_path.write_text(secrets.token_urlsafe(30),encoding='ascii')
-        run(jdk/'keytool.exe','-genkeypair','-alias','forestime-community','-keyalg','RSA','-keysize','3072',
-            '-validity','10000','-dname','CN=Forestime Community Local Test','-keystore',key_path,'-storetype','PKCS12',
-            '-storepass:env','FORESTIME_COMMUNITY_SIGN_PASSWORD','-noprompt',secure=True)
-    require(password_path.is_file(),'Missing local signing password file. Restore the private test signing files before rebuilding.')
+    transient=secrets.token_urlsafe(32) if args.temporary else None
+    if args.release_keystore:
+        key_path=args.release_keystore.resolve()
+        require(key_path.is_file() and PROJECT.parent not in key_path.parents and www not in key_path.parents
+                and all(f not in key_path.parents for f in (sdk,work,out.parent)),
+                'Select a PKCS#12 outside the source, build and public output folders.')
+    def run(*command,secure=False,capture=False):
+        env=os.environ.copy()
+        secret=env.pop('FORESTIME_COMMUNITY_RELEASE_PASSWORD',None)
+        env.pop('FORESTIME_COMMUNITY_SIGN_PASSWORD',None)
+        if secure:env['FORESTIME_COMMUNITY_SIGN_PASSWORD']=secret if args.release_keystore else transient
+        return subprocess.run([str(s) for s in command],env=env,check=True,stdout=subprocess.PIPE if capture else None).stdout
     with tempfile.TemporaryDirectory(prefix='build-',dir=work) as scratch:
         wd=Path(scratch).resolve()
         require(wd.parent==work,'Unexpected work directory')
+        if args.temporary:
+            key_path=wd/'temporary.p12'
+            run(jdk/'keytool.exe','-genkeypair','-alias',args.key_alias,'-keyalg','RSA','-keysize','3072',
+                '-validity','30','-dname','CN=Temporary Build','-keystore',key_path,'-storetype','PKCS12',
+                '-storepass:env','FORESTIME_COMMUNITY_SIGN_PASSWORD','-noprompt',secure=True)
         gen=wd/'gen';classes=wd/'classes';tool=wd/'tool'
         for f in (gen,classes,tool):f.mkdir()
         aapt=sdk/'aapt2.exe';android=sdk/'android.jar'
@@ -162,18 +168,34 @@ def main():
         pack(wd,assets)
         run(jdk/'javac.exe','-encoding','UTF-8','-cp',sdk/'apksig.jar','-d',tool,PROJECT/'tooling/SignPackage.java')
         signed=wd/'signed.apk'
-        run(jdk/'java.exe','-cp',os.pathsep.join([str(tool),str(sdk/'apksig.jar')]),'SignPackage',wd/'unsigned.apk',signed,key_path,secure=True)
+        identity=run(jdk/'java.exe','-cp',os.pathsep.join([str(tool),str(sdk/'apksig.jar')]),'SignPackage',
+            wd/'unsigned.apk',signed,key_path,args.key_alias,expected or '-',previous or '-',secure=True,capture=True).decode('ascii').strip()
+        require(re.fullmatch('[0-9a-f]{64}',identity),'Unexpected signer verification output.')
         digest=verify(signed,assets)
         badging=run(aapt,'dump','badging',signed,capture=True).decode('utf-8','replace')
         require("package: name='cn.forestime.community.mobile'" in badging and "launchable-activity: name='cn.forestime.community.mobile.MainActivity'" in badging,'Bad app manifest')
-        require("android.permission.INTERNET" not in badging and "android.permission.RECORD_AUDIO" not in badging,'Unexpected permissions')
-        shutil.copyfile(signed,out)
+        permitted={'android.permission.'+name for name in ('POST_NOTIFICATIONS','SCHEDULE_EXACT_ALARM','RECEIVE_BOOT_COMPLETED')}
+        require(set(re.findall(r"uses-permission[^:]*: name='([^']+)'",badging))==permitted,'Unexpected permissions')
+        version=int(re.search(r"versionCode='(\d+)'",badging)[1])
+        if previous:
+            prior=run(aapt,'dump','badging',previous,capture=True).decode('utf-8','replace')
+            matched=re.search(r"package: name='cn\.forestime\.community\.mobile' versionCode='(\d+)'",prior)
+            require(matched and int(matched[1])<version,'Previous package or version mismatch.')
+        with tempfile.NamedTemporaryFile(dir=out.parent,delete=False) as staged:
+            tmp=Path(staged.name)
+        try:
+            shutil.copyfile(signed,tmp)
+            require(sha(tmp.read_bytes())==digest,'Staging copy checksum failed')
+            os.replace(tmp,out)
+        finally:tmp.unlink(missing_ok=True)
         require(sha(out.read_bytes())==digest,'Output copy checksum failed')
-        require("versionName='1.44.0'" in badging and "versionCode='14400'" in badging,'Wrong package version')
         (work/'badging.txt').write_text(badging,encoding='utf-8')
         (work/'verified.json').write_text(json.dumps({
             "apk":out.name,"sha256":digest,"size":out.stat().st_size,"api":[26,35],"verifiedSchemes":[2,3],
+            "signerSHA256":identity,"signingMode":"external" if args.release_keystore else "temporary",
+            "versionCode":version,"sameSignerAsPrevious":True if previous else None,
             "aligned":True,"deviceTested":False,"artifacts":{k:v[1] for k,v in ARTIFACTS.items()},
             "assets":{k:sha(v) for k,v in assets.items()}},indent=2),encoding='utf-8')
+        print('APK verified using Android apksig v2 + v3, API 26+', 'same signing certificate' if previous else '')
         print('APK',out.name,'bytes',out.stat().st_size,'SHA256',digest,'assets',len(assets))
 if __name__=='__main__':main()

@@ -1,26 +1,22 @@
 // SPDX-License-Identifier: MPL-2.0
 import * as T from './three.module.min.js';
 import {makeHorizon,fir,lightVeils,undergrowth} from './landscape.js';
-import {createDaylight} from './seasonlight.js';
-import {Batch, buildTree, tone, tint, TAU, rgb, makeSign, disposeGroup} from './geometry.js';
+import {createDaylight,seasonalLight} from './seasonlight.js';
+import {SceneBatch as Batch, buildTree, tone, tint, TAU, rgb, makeSign, treeLabels, flatNormals, disposeGroup} from './geometry.js';
 import {getTreeModelKey, normalizeStage} from './growth.js';
-import {clamp, mix, smooth, random, track, terrain, floorY, riverS, lakeRadius, streamY, tileLength, monthText, dateText, houses} from './atlas.js';
-import {nearGroundSanctuary,sanctuaryGroundY,atTeaPost,dayPostX} from './sanctuaries.js';
-import {macroTerrainY,isOpenWorldRoad,OPEN_WORLD_BOUNDS,openWorldMask,terrainColorAt} from './openworld.js';
+import {sanctuaryZ, sanctuaryTrailEnd, clamp, mix, smooth, random, track, terrain, floorY, riverS, lakeRadius, streamY, tileLength, monthText, dateText, houses} from './atlas.js';
+import {sanctuaryGroundY,atTeaPost,dayPostX} from './sanctuaries.js';
+import {macroTerrainY,isOpenWorldRoad,OPEN_WORLD_BOUNDS,openWorldMask,terrainColorAt,pineWorld} from './openworld.js';
+import {plaza,pineTone,trailPines} from './forestedge.js';
 
 export const fields=[
   null,
-  ['#8fbb69','#70ac57','#387654','#debc8e','#eab66b','#8fb753','#f9d1c4'],
-  ['#6ba958','#79ab5c','#296649','#d4b17d','#e2aa59','#699b42','#fff7cf'],
-  ['#c39b52','#b48244','#6c653c','#e7b67a','#f0ab58','#b46c2b','#ffdd88'],
-  ['#e0f3f7','#d4e7f1','#b8d4e2','#c4c8bb','#ebd4a9','#91aab1','#ffffff']
+  ['#87bf6e','#9cc762','#437f5c','#d9b882','#efb55c','#6cb74c','#ffb8c9'],
+  ['#438f54','#75ae52','#195f51','#c9ae79','#ecb160','#4c964c','#ffeb80'],
+  ['#aa874a','#a49751','#535c3a','#e3b384','#ffd493','#ba6026','#ffda64'],
+  ['#deeff9','#cee5f0','#a6bfd4','#a8acae','#dec9ab','#88a9bd','#ffffff']
 ];
-const skies=[null,
-  ['#508a9e','#ffdab4','#eddbc2','#ffeacd','#677781','#ffe4a8',1.90,2.32,.33],
-  ['#347daf','#e8f4e8','#b6d5d5','#fff9ed','#859198','#fff0bf',2.03,2.44,.66],
-  ['#514882','#ff9972','#efa084','#ffd6b5','#756789','#ffc37c',1.69,2.42,.24],
-  ['#081731','#345370','#274664','#b6d5f4','#506284','#e3f2ff',1.06,1.31,.48]
-];
+const lightLevels=[null,[1.80,2.34,.33],[1.84,2.6,.66],[1.58,2.27,.24],[1.04,1.31,.48]];
 
 function buildPrecipitation(park,weather,prof){
   if(weather!==3&&weather!==4)return null;
@@ -40,20 +36,21 @@ function buildPrecipitation(park,weather,prof){
   geo.setAttribute('aSeed',new T.BufferAttribute(seed,2));
   const eyeU={value:new T.Vector3()};
   const night=park.light===4;
-  const grottoTopY=terrain(-37.0,-84.0,park.total)+7.9;
-  const pavTopY=terrain(16.8,-11.5,park.total)+4.35;
+  const grottoTopY=terrain(-37.0,sanctuaryZ(-84),park.total)+7.9;
+  const campTopY=terrain(16.5,sanctuaryZ(-34.5),park.total)+4.5;
+  const pavTopY=terrain(16.8,sanctuaryZ(-11.5),park.total)+4.35;
   const mat=new T.ShaderMaterial({
     transparent:true,depthWrite:false,
-    customProgramCacheKey:()=>'biome-precip-v2',
+    customProgramCacheKey:()=>'biome-precip-v3',
     uniforms:{
       clock:park.time,wind:park.atmo.windPhase,eye:eyeU,isRain:{value:isRain?1:0},
-      grottoY:{value:grottoTopY},pavY:{value:pavTopY},
+      grottoY:{value:grottoTopY},pavY:{value:pavTopY},campY:{value:campTopY},
       col:{value:rgb(isRain?(night?'#9cc2de':'#dbeff7'):(night?'#cfe3f5':'#f5fbff'))},
       alpha:{value:isRain?(night?.42:.48):(night?.72:.82)}
     },
     vertexShader:`
       attribute vec2 aSeed;
-      uniform float clock,wind,isRain,grottoY,pavY;
+      uniform float clock,wind,isRain,grottoY,pavY,campY;
       uniform vec3 eye;
       varying float vA;
       void main(){
@@ -67,16 +64,16 @@ function buildPrecipitation(park,weather,prof){
         // 严格遮蔽木屋、图书馆、水晶秘窟穹洞、溶洞大厅、茶亭、竹亭、温泉廊檐、海滨木屋与营地帐篷，绝不穿顶落雨/飘雪
         bool inHut=world.x>-17.4&&world.x<-6.6&&world.z>-39.5&&world.z<-25.5&&world.y<8.8;
         bool inLib=world.x>9.6&&world.x<20.4&&world.z>-69.5&&world.z<-55.5&&world.y<8.8;
-        vec2 grottoD=world.xz-vec2(-37.8,-84.0);
+        vec2 grottoD=world.xz-vec2(-37.8,${sanctuaryZ(-84).toFixed(1)});
         bool inGrotto=dot(grottoD,grottoD)<58.0&&world.x<-30.8&&world.y<grottoY;
         vec2 cavD=world.xz-vec2(-74.0,-92.0);
         bool inCavern=dot(cavD,cavD)<110.0&&world.x<-65.5&&world.y<11.2;
-        vec2 pavD=world.xz-vec2(16.8,-11.5);
+        vec2 pavD=world.xz-vec2(16.8,${sanctuaryZ(-11.5).toFixed(1)});
         bool inPav=dot(pavD,pavD)<18.5&&world.y<pavY;
         bool inBambooPav=abs(world.x-78.)<3.1&&abs(world.z+76.)<3.1&&world.y<9.3;
         bool inReading=(abs(world.x-105.6)<4.4&&abs(world.z+86.4)<3.3&&world.y<11.4);
         bool inHotEaves=world.x>52.0&&world.x<56.8&&world.z>-162.7&&world.z<-157.9&&world.y<16.1;
-        bool inCampTent=(abs(world.x-16.5)<2.4&&abs(world.z+34.5)<2.4||abs(world.x-19.05)<1.3&&abs(world.z+36.05)<1.6)&&world.y<4.5;
+        bool inCampTent=(abs(world.x-16.5)<2.4&&abs(world.z-(${sanctuaryZ(-34.5).toFixed(1)}))<2.4||abs(world.x-19.05)<1.3&&abs(world.z-(${sanctuaryZ(-36.05).toFixed(2)}))<1.6)&&world.y<campY;
         bool inCoast1=false;
         {
           vec2 d=world.xz-vec2(121.8,22.8);
@@ -129,14 +126,15 @@ function buildPrecipitation(park,weather,prof){
 }
 
 export function lightRig(park) {
-  const {scene,light,season}=park, p=skies[light],night=light===4;
+  const {scene,light,season}=park,grade=seasonalLight(season,light),night=light===4;
+  const p=[...grade.slice(0,6),...lightLevels[light]];
   const prof=park.getQualityProfile?.();
   const winterNoon=season===4&&light===2;
   const sunrise = light===1, sunX=sunrise?-.43:.52;
   const sunDir = (light===3?new T.Vector3(-1,.287,-.31):
     new T.Vector3(sunX,light===2?.39:p[8]*.73,-1)).normalize();
   const horizon=makeHorizon(park,p,sunDir);
-  const fill = new T.HemisphereLight(night?'#95bcea':p[3],winterNoon?'#8195a8':p[4],p[6]*(winterNoon?.92:1));
+  const fill = new T.HemisphereLight(p[3],p[4],p[6]*(winterNoon?.92:1));
   const key = new T.DirectionalLight(p[5],winterNoon?2.08:p[7]);
   const dir=new T.Vector3(sunrise||light===3?-24:24,38*p[8]+12,light===3?-8:11);
   key.position.copy(dir);
@@ -163,13 +161,16 @@ export function lightRig(park) {
       const fogDensity=baseFog*fogMul;
       rig.baseFogDensity=fogDensity;
       targetPark.baseFogDensity=fogDensity;
-      scene.background=fogColor;
+      if(scene.background?.isColor)scene.background.copy(fogColor);
+      else scene.background=fogColor.clone();
       if(scene.fog&&scene.fog.isFogExp2){
         scene.fog.color.copy(fogColor);
         scene.fog.density=fogDensity;
       }else{
         scene.fog=new T.FogExp2(skyCol,fogDensity);
       }
+      // 使用过渡中的雾色对象，昼夜切换时远海与天空不会分别跳色。
+      horizon.userData.skyUniforms.seaHaze.value=scene.fog.color;
       if(targetPark.flight?.map){
         targetPark.flight.map.groundFog=fogDensity;
       }
@@ -181,9 +182,8 @@ export function lightRig(park) {
       if(targetPark.atmo){
         targetPark.atmo.sunDir.value.copy(sunDir);
         targetPark.atmo.sunColor.value.copy(rgb(p[5]));
-        targetPark.atmo.skyColor.value.copy(rgb(night?'#8fbbe8':p[3]));
-        const mistHex=night?(season===4?'#314e70':'#284664'):light===3?'#f69e6a':sunrise?'#f9d6a7':season===4?'#d5e9f0':'#c7e0dc';
-        const coolHex=night?'#162d4e':light===3?'#624d84':sunrise?'#7da6bd':season===4?'#a0c6df':'#87b7cb';
+        targetPark.atmo.skyColor.value.copy(rgb(p[3]));
+        const mistHex=grade[6],coolHex=grade[7];
         targetPark.atmo.mistColor.value.copy(rgb(weather===3?tint(mistHex,'#9eb4c2',.35):mistHex));
         targetPark.atmo.coolMist.value.copy(rgb(coolHex));
         const baseMist=curLowQ?.11:night?.36:light===3?.40:sunrise?.44:.25;
@@ -198,8 +198,8 @@ export function lightRig(park) {
         if(targetPark.atmo.rainRipples)targetPark.atmo.rainRipples.value=weather===3&&(curProf?curProf.waterRipples!==false:targetPark.quality!==1)?1:0;
       }
       fill.intensity=p[6]*(winterNoon?.92:1)*(weather===3?.92:weather===5?1.04:1);
-      key.intensity=(winterNoon?2.08:p[7])*(weather===3?.74:weather===2?.86:weather===5?1.06:1);
-      fill.color.set(night?'#95bcea':p[3]);
+      key.intensity=(winterNoon?2.08:p[7])*grade[8]*(weather===3?.68:weather===2?.83:weather===5?1.06:1);
+      fill.color.set(p[3]);
       key.color.set(p[5]);
       if(weather===3||weather===4){
         const amt=weather===3?.42:.25;
@@ -246,15 +246,6 @@ export function lightRig(park) {
   return rig;
 }
 
-function plaza(x,z,total) {
-  if(nearGroundSanctuary(x,z)) return true;
-  if(total>=50 && Math.abs(-z-riverS(x))<4.55) return true;
-  if(x<-3.6 && x>-19.3 && z<-21.2 && z>-40) return true;
-  if(total>=365 && (lakeRadius(x,z)<1.12 || x<-6&&Math.abs(z+55)<4))return true;
-  if(total>=1000 && x>6 && x<23 && z<-48 && z>-72)return true;
-  return x>1 && x<8 && Math.abs(z+5.6)<3 || x<0 && x>-8 && z<1 && z>-5;
-}
-
 // 把树根和路灯附近的明暗直接烘入地面顶点，省电模式也保留层次。
 function* shadeTile(park,group,k){
   const floor=group.children[0].geometry;
@@ -279,7 +270,8 @@ function* shadeTile(park,group,k){
   for(let j=0;j<pos.count;j++){
     if(j&&j%3072===0)yield;
     const x=pos.getX(j),z=pos.getZ(j);
-    const key=Math.round(x*100)+(z+k*tileLength)*16000;
+    // 细分后的最小行距为 0.25 m，量化键仍需让相邻行完全分开。
+    const key=Math.round(x*100)+(z+k*tileLength)*64000;
     let pair=values.get(key);
     if(!pair){
       let dim=1,glow=0;
@@ -301,21 +293,44 @@ function* shadeTile(park,group,k){
 }
 
 function isGrass(x,z,total) {
-  return Math.abs(x-track(-z))>1.7 && !plaza(x,z,total) && !(z>12&&isOpenWorldRoad(x,z));
+  return Math.abs(x-track(-z))>1.7 && !plaza(x,z,total) && !((z>12||z<-118||Math.abs(x)>42)&&isOpenWorldRoad(x,z));
 }
 
 function visualTerrainY(x,z,total) {
   let y=macroTerrainY(x,z,total);
-  // 绯樱水镜、飞瀑水车潭与水晶秘窟仅作视觉盆地下沉，绝不改变物理通行高度；守恒 R11 48/48 与 104/104 步石
-  const dm=Math.hypot(x+38.5,z+29.8);
+  // 飞瀑潭由 sanctuaryGroundY 统一塑形。仅镜池和水晶洞下沉绘制，不改变岛心与步石高度。
+  const dm=Math.hypot(x+38.5,z-sanctuaryZ(-29.8));
   if(dm<7.2) y-=.74*smooth(7.1,6.2,dm);
-  const dw=Math.hypot(x-16.0,z+21.0);
-  if(dw<4.4) y-=.45*smooth(4.35,2.45,dw);
-  const dwWheel=Math.hypot(x-21.35,z+20.15);
-  if(dwWheel<3.4) y=Math.min(y,streamY-.12-.36*smooth(3.35,1.75,dwWheel));
-  const dg=Math.hypot(x+37.0,z+84.0);
+  const dg=Math.hypot(x+37.0,z-sanctuaryZ(-84));
   if(dg<7.65) y-=.18*smooth(7.6,6.2,dg);
   return y;
+}
+
+// 仅为迁移地标旁起伏明显的地表细分。共边的两个三角形只根据同一对端点
+// 决定是否加点，跨地块也一致。保留原来的颜色、随机序列和外部区块接缝。
+function bankMid(a,b,total){
+  const x=(a[0]+b[0])*.5,z=(a[2]+b[2])*.5;
+  if(Math.abs(x)>55.94||Math.abs(x)<9.5||z> -122||z< -251)return null;
+  const pool=x>11&&x<32&&z< -132&&z> -153;
+  if(!pool&&Math.abs(x)<19&&!(x>9&&z< -150&&z> -179))return null;
+  const h=visualTerrainY(x,z,total);
+  // 潭口的凹凸转折可能刚好落在弦的中点。即便左右误差抵消也要采到两侧。
+  const long=pool&&(Math.abs(a[0]-b[0])>.85||Math.abs(a[2]-b[2])>.85);
+  return long||Math.abs(h-(a[1]+b[1])*.5)>(pool?.021:z< -220?.038:.05)?[x,h,z]:null;
+}
+function bankFace(out,a,b,c,color,total,depth){
+  if(!depth){out.tri(a,b,c,color);return;}
+  const ab=bankMid(a,b,total),bc=bankMid(b,c,total),ca=bankMid(c,a,total);
+  if(!ab&&!bc&&!ca){out.tri(a,b,c,color);return;}
+  const emit=(u,v,w)=>bankFace(out,u,v,w,color,total,depth-1);
+  if(ab&&bc&&ca){
+    emit(a,ab,ca);emit(b,bc,ab);emit(c,ca,bc);emit(ab,bc,ca);
+  }else if(ab&&bc){emit(a,ab,c);emit(ab,b,bc);emit(ab,bc,c);}
+  else if(bc&&ca){emit(b,bc,a);emit(bc,c,ca);emit(bc,ca,a);}
+  else if(ca&&ab){emit(c,ca,b);emit(ca,a,ab);emit(ca,ab,b);}
+  else if(ab){emit(a,ab,c);emit(ab,b,c);}
+  else if(bc){emit(b,bc,a);emit(bc,c,a);}
+  else {emit(c,ca,b);emit(ca,a,b);}
 }
 
 // 同一条随机序列，步行/跳转同步执行，飞行可在未挂入场景的单个地块上分帧完成。
@@ -334,6 +349,9 @@ export function* terrainTileSteps(park,cell,prof,deferCover=false) {
   const offsets=[-64,-55,-50,-48,-46,-44,-42,-40,-38,-36,-34,-32,-30,-28,-26,-24,-22,-20,-18,-16,-14,-13,-12,-11,-10,-9,-8,-7,-6,-5,-4,-3,-2.05,-1.53,-1.1,-.46,0];
   offsets.push(...offsets.slice(0,-1).reverse().map(v=>-v));
   const lastIdx=offsets.length-1;
+  // 地形仍合在同一份网格。按实际写入的顶点记录每四行的外包框，飞行时
+  // 可以直接裁掉视野两端整段不可见的行。岸边细分改变每行长度，不能用固定步长。
+  const rows=park.quality>=2&&!park.streamOptions?.legacy?[]:null;
   let before=null;
   for(let i=0;i<=40;i++){
     if(i>1&&i%2===1)yield;
@@ -365,7 +383,12 @@ export function* terrainTileSteps(park,cell,prof,deferCover=false) {
       const n=row[j],x=n[0],grain=.5+.26*Math.sin(x*1.74+s*.91)+.2*Math.cos(s*2.15-x);
       const green=tint(grass,meadow,clamp(.46+.19*Math.sin(s*.53+x*.28)+.27*Math.cos(x*.35-s*.14),0,1));
       const trail=tint(soil,ochre,.12+.14*grain);
-      n.push(tone(tint(trail,green,smooth(.95,2.00,d+.26*(grain-.5))),.94+.055*grain));
+      // 踩实的小径与两侧松雪采用同一条地表，细暗边帮助夜间认路。
+      const shoulder=d+.20*(grain-.5);
+      const edge=1-smooth(.08,.54,Math.abs(shoulder-1.42));
+      const band=tint(trail,green,smooth(1.06,1.97,shoulder));
+      if(shoulder<1.55 && park.light===4)band.lerp(rgb(season===4?'#d1c4af':'#ecc284'),.18);
+      n.push(tone(band,.96+.058*grain-edge*(season===4?.21:.17)));
     }
     if(before){
       for(let j=0;j<row.length-1;j++){
@@ -392,6 +415,11 @@ export function* terrainTileSteps(park,cell,prof,deferCover=false) {
           const slope=Math.hypot((row[j+1][1]-row[j][1])/Math.max(.5,Math.abs(row[j+1][0]-row[j][0])),(row[j][1]-before[j][1])/inc);
           c=tint(c,terrainColorAt(mx,mz,my,slope,season,.5),colorBlend);
         }
+        // 只调远坡的颜色，不新增网格或改变接缝坐标。林缘顺高度与水系分布。
+        if(!river&&!coast&&!crossing&&Math.abs(u)>3&&colorBlend<1){
+          const patch=.49+.30*Math.sin(mx*.29+mz*.23)+.21*Math.cos(mz*.35-mx*.13);
+          c.lerp(rgb(deep),(.05+.19*patch)*(1-colorBlend));
+        }
         const baseShade=1-(path?.055:.105)*rand();
         const shade=colorBlend>0?mix(baseShade,.985+(rand()-.5)*.03,colorBlend):baseShade;
         const jit=colorBlend>0?mix(.04*rand()-.012,(rand()-.5)*.025,colorBlend):(.04*rand()-.012);
@@ -400,8 +428,13 @@ export function* terrainTileSteps(park,cell,prof,deferCover=false) {
           b.vertex(a[0],a[1],a[2],a[3]);b.vertex(d[0],d[1],d[2],d[3]);b.vertex(m[0],m[1],m[2],m[3]);
           b.vertex(m[0],m[1],m[2],m[3]);b.vertex(d[0],d[1],d[2],d[3]);b.vertex(n[0],n[1],n[2],n[3]);
         }else{
-          b.tri(before[j],before[j+1],row[j],tone(c,shade));
-          b.tri(row[j],before[j+1],row[j+1],tone(c,shade+jit));
+          if(s>=122&&s<=252&&Math.abs(x)>8){
+            bankFace(b,before[j],before[j+1],row[j],tone(c,shade),total,2);
+            bankFace(b,row[j],before[j+1],row[j+1],tone(c,shade+jit),total,2);
+          }else{
+            b.tri(before[j],before[j+1],row[j],tone(c,shade));
+            b.tri(row[j],before[j+1],row[j+1],tone(c,shade+jit));
+          }
         }
         // k=-1 南缘 z=+40 向下 1.2m 接缝裙边
         if(k===-1&&i===1){
@@ -419,11 +452,24 @@ export function* terrainTileSteps(park,cell,prof,deferCover=false) {
         }
       }
     }
+    if(rows&&i>0&&i%4===0){
+      const start=rows.at(-1)?.end||0,end=b.count;
+      const box=new T.Box3().setFromArray(b.p.subarray(start*3,end*3)).expandByScalar(.8);
+      rows.push({start,end,box});
+    }
     before=row;
   }
   yield;
   const floorMesh=b.mesh(parent,park.floorMaterial,false,true);
   if(floorMesh)floorMesh.userData.noOcclude=true;
+  cell.terrainBounds=[];
+  const register=mesh=>{
+    if(!mesh)return;
+    mesh.geometry.computeBoundingBox();
+    cell.terrainBounds.push({mesh,box:mesh.geometry.boundingBox.clone().expandByScalar(.8)});
+  };
+  register(floorMesh);
+  if(rows&&floorMesh)cell.terrainBounds[0].rows=rows;
   yield* shadeTile(park,parent,k);
   yield;
   // 飞行时地被本就不可见。只延迟白天的地被，保留夜间可见的萤光蘑菇。
@@ -432,31 +478,36 @@ export function* terrainTileSteps(park,cell,prof,deferCover=false) {
   else yield* cover;
   // A distant fringe frames even an empty grove. It has no plaques and never counts as planted work.
   const pines=new Batch(k*89+309);
-  rand=random(9183+k*3727);
+  // Keep the same pine sequence, positions and wind. A single 110 m-wide
+  // sphere used to draw both sides of the path even when flying sideways.
+  const sectors=[pines];
+  if(!park.streamOptions?.legacy)for(let i=1;i<4;i++){
+    const sector=new Batch();sector.rand=pines.rand;sectors.push(sector);
+  }
   const pineCount=prof?prof.pineCount:(park.quality===1?95:park.quality===3?210:park.quality===2?185:170);
-  for(let i=0;i<pineCount;i++){
+  const sites=trailPines(park,k,pineCount,pineWorld);
+  for(let i=0;i<sites.length;i++){
     if(i&&i%22===0)yield;
-    const s=start+rand()*tileLength;
-    const x=track(s)+(rand()<.5?-1:1)*(11.5+Math.pow(rand(),1.3)*38);
-    if(plaza(x,-s,total)||((s<-10||s>118||Math.abs(x)>42)&&isOpenWorldRoad(x,-s))||houses.some(h=>total>=h.unlock&&Math.abs(x-h.x)<8.67&&Math.abs(-s-h.z)<8.47))continue;
-    if(total>=1000&&x>18&&x<29&&Math.abs(-s+64)<5.8)continue;
-    if(park.map.chunks.get(k)?.trees.some(t=>(t.x-x)**2+(t.z+s)**2<7.5))continue;
-    const y=macroTerrainY(x,-s,total),h=4.4+rand()*9.5, width=1.38+rand()*1.67;
-    const mPine=openWorldMask(x,-s);
-    const pineWinter=season===4||(mPine>.3&&y>8.5);
-    const base=tint('#104d40',pineWinter?'#69879a':season===3?'#967834':'#4d8b55',rand()*.87);
-    fir(pines,x,y,-s,h,width,base,pineWinter,k*263+i,Math.abs(x-track(s))<21&&park.quality!==1);
-    cell.blocks.push({x,z:-s,r:.35,depth:undefined});
+    const a=sites[i],{x,y,z,h,w,seed,dx}=a;
+    const pineWinter=season===4||(y>8.5&&openWorldMask(x,z)>.3);
+    const sector=sectors.length===1?0:(x<0?0:1)+(-z-start>tileLength*.5?2:0);
+    fir(sectors[sector],x,y,z,h,w,pineTone(a,season,pineWinter),pineWinter,seed,dx<21&&park.quality!==1);
+    cell.blocks.push({x,z,r:.35,depth:undefined});
   }
   yield;
-  const pineMesh=pines.mesh(parent,park.mat,prof?prof.tier>=2:park.quality>=2,true);
-  if(pineMesh)pineMesh.userData.noOcclude=true;
+  for(const sector of sectors){
+    const pineMesh=sector.mesh(parent,park.mat,prof?prof.tier>=2:park.quality>=2,true);
+    if(pineMesh){pineMesh.userData.noOcclude=true;pineMesh.name='RiparianPines';register(pineMesh);}
+  }
 }
 
 function* groundCoverSteps(park,cell,prof,rand){
   const {group:parent,k}=cell,start=k*tileLength;
   const {total,season}=park,[grass,meadow,deep,soil,ochre,leaf,petal]=fields[season];
-  const cover=new Batch(k*376+3980);
+  // Split the long tile into short verge strips. A single bounding sphere used to keep
+  // both the entire meadow behind the viewer and the next 40 m of detail on screen.
+  const strips=Array.from({length:4},(_,i)=>new Batch(k*376+3980+i));
+  const stripAt=s=>strips[clamp(Math.floor((s-start)*4/tileLength),0,3)];
   const blades=prof?prof.grassBlades:(park.quality===1?960:park.quality===3?4800:park.quality===2?3850:2420);
   for(let i=0;i<blades;i++){
     if(i&&i%180===0)yield;
@@ -465,6 +516,7 @@ function* groundCoverSteps(park,cell,prof,rand){
     const mGrass=openWorldMask(x,-s);
     if(dist<1.64||plaza(x,-s,total)||((s<-10||s>118||Math.abs(x)>42)&&isOpenWorldRoad(x,-s))||(mGrass>.4&&y>9.0)||season===4&&rand()<.86)continue;
     const h=.105+rand()*.32, green=tint(leaf,deep,rand()*.71),wide=.025+rand()*.035;
+    const cover=stripAt(s);
     const c=rand()>.75 ? tint(green,'#fff883',.18) : green;
     for(let j=0;j<3;j++){
       const delta=j-1;
@@ -479,16 +531,32 @@ function* groundCoverSteps(park,cell,prof,rand){
   yield;
   // 永久位置不与草叶、积雪、花瓣的随机流共用游标。
   rand=random(k*376+4312);
+  // 晨春落樱、深秋红叶、积雪下的深色薄石均复用静态路缘批次，独立种子不影响后续道具。
+  const scatter=random(k*731+9143);
   for(let i=0;i<140;i++){
     const s=start+rand()*tileLength, x=track(s)+(rand()-.5)*3.1;
     if(total>=50&&Math.abs(s-21)<6) continue;
     const y=terrain(x,-s,total);
-    cover.ell(x,y+.008,-s,.026+rand()*.08,.014,.043+rand()*.082,tint(soil,rand()>.5?'#815d43':'#ffecce',.27));
+    const rw=.026+rand()*.08,rd=.043+rand()*.082,lightStone=rand()>.5;
+    const cover=stripAt(s);
+    if((season===1||season===3) && i%4!==0){
+      const a=scatter()*TAU,cs=Math.cos(a),sn=Math.sin(a),fall=season===3;
+      for(let j=0;j<(fall?1:3);j++){
+        const cx=x+cs*j*.093,cz=-s+sn*j*.072,cy=y+.022+.003*j;
+        const r=(fall?.119:.055)*(.72+.59*scatter());
+        const face=fall?(scatter()>.38?'#bf4f21':'#efa628'):(scatter()>.38?'#ffa7c6':'#fff0df');
+        const lean=a+2.35*j,dx=Math.cos(lean)*r,dz=Math.sin(lean)*r;
+        const base=[cx-dx,cy,cz-dz],tip=[cx+dx,cy+.013,cz+dz];
+        cover.tri(base,[cx+dz*.65,cy+.008,cz-dx*.65],tip,face);
+        cover.tri(base,tip,[cx-dz*.61,cy-.008,cz+dx*.61],tone(face,.75));
+      }
+    }else cover.ell(x,y+.008,-s,rw,.014,rd,tint(soil,lightStone?'#815d43':'#ffecce',.27));
   }
   for(let i=0;i<155;i++){
     const s=start+rand()*tileLength,x=track(s)+(rand()<.5?-1:1)*(2.05+rand()*36);
     if(!isGrass(x,-s,total))continue;
     const y=macroTerrainY(x,-s,total);
+    const cover=stripAt(s);
     if(rand()>.55){
       const r=.10+rand()*.62;
       cover.ell(x,y-.035,-s,r,r*.72,r*.93,tint('#746d66',season===4?'#e2f6ff':'#d1c6af',rand()*.61),[rand(),rand(),.12]);
@@ -510,6 +578,7 @@ function* groundCoverSteps(park,cell,prof,rand){
     if(!isGrass(x,-s,total)||Math.abs(s-27)<1.8&&x<0)continue;
     const r=.21+verges()*.46;
     const y=terrain(x,-s,total);
+    const cover=stripAt(s);
     undergrowth(park,cover,x,y,-s,r,j+k*73);
     // 春夏草坡随风轻摇的蒲公英绒球
     if((season===1||season===2)&&j%4===0){
@@ -534,8 +603,50 @@ function* groundCoverSteps(park,cell,prof,rand){
     if(gm){gm.userData.ownMaterial=true;gm.userData.noOcclude=true;}
   }
   yield;
-  const details=cover.mesh(parent,park.mat,false,true);
-  if(details)details.userData.noOcclude=true;
+  // A few irregular groups of native flowers along the first bend. No solid collision
+  // objects or tree records; snow replaces the patch in winter.
+  // 停蝶点与花心共用路缘坐标，全部并入原有草木批次。
+  if(k>=0 && total>=25 && season!==4 && blades>0){
+    for(let i=0;i<3;i++){
+      const s=start+6+i*4.6,x=track(s)+(i%2===0?-2.55:2.57),y=terrain(x,-s,total);
+      if(!isGrass(x,-s,total))continue;
+      const stem=stripAt(s),center=[x,y+.37,-s];
+      stem.tri([x-.015,y-.05,-s],[x+.015,y-.05,-s],center,'#49773d');
+      stem.tri([x,y-.05,-s+.015],[x,y-.05,-s-.015],center,'#648d4c');
+      const base=season===1?'#ffb4cc':season===2?'#e4c9ff':'#ffa343';
+      for(let a=0;a<6;a++){
+        const ang=a*Math.PI/3,dx=Math.cos(ang)*.14,dz=Math.sin(ang)*.14;
+        stem.tri(center,[x+dx+dz*.49,y+.395,-s+dz-dx*.49],[x+dx-dz*.49,y+.395,-s+dz+dx*.49],
+          a%2?tint(base,'#ffffff',.33):base,.006);
+      }
+      stem.ell(x,y+.39,-s,.057,.033,.057,'#f7b53f');
+    }
+  }
+  if(k===0&&season!==4){
+    const bloom=random(14917);
+    for(const [side,offset] of [[-1,.1],[1,1.6],[-1,4.1],[1,6.4],[-1,9.8],[1,12.7]]){
+      const palette=season===1?['#ffe9ee','#ffb9c3','#e47291']:season===2?['#f9cb4c','#faf5dc','#9172da']:['#be4829','#f8bd4e','#a53e28'];
+      for(let i=0;i<19;i++){
+        const s=offset+bloom()*2.48,x=track(s)+side*(1.76+bloom()*(1.1+.56*Math.sin(i)));
+        const y=terrain(x,-s,total),h=.095+bloom()*.225,r=.045+bloom()*.052,clump=stripAt(s);
+        const dx=(bloom()-.5)*.16;
+        clump.tri([x-.014,y-.018,-s],[x+.014,y-.018,-s],[x+dx,y+h,-s],'#487948',.02);
+        for(const sign of [-1,1]){
+          clump.tri([x-.045,y-.01,-s+.04],[x+.046,y-.01,-s-.05],[x+sign*.11,y+h*.78,-s+.05],i%2?'#548550':'#88ad53',.025);
+        }
+        for(let j=0;j<5;j++){
+          const a=j*TAU/5,px=x+dx+Math.cos(a)*r*.62,pz=-s+Math.sin(a)*r*.62;
+          clump.ell(px,y+h,pz,r*.55,r*.31,r*.41,palette[i%3],[0,-a,.28],.026);
+        }
+        clump.ell(x+dx,y+h+.015,-s,r*.44,r*.39,r*.44,'#eab44d',null,.026);
+      }
+    }
+  }
+  const details=new T.Group();parent.add(details);
+  for(const batch of strips){
+    const mesh=batch.mesh(details,park.mat,false,true);
+    if(mesh){mesh.userData.noOcclude=true;mesh.geometry.computeBoundingBox();}
+  }
   cell.details=details;
   if(details&&cell.waitingCover)details.visible=false;
 }
@@ -555,7 +666,15 @@ function waypost(park,parent,x,z,lines,primary,action){
   const plaqueMesh=b.mesh(parent,park.mat);
   if(plaqueMesh)plaqueMesh.userData.noOcclude=true;
   const signMesh=makeSign(parent,lines,[x+.123*Math.sin(yaw),y+1.453,z+.123*Math.cos(yaw)],yaw,1.773,!primary);
-  park.hit(action,x,y+1.453,z,.969);
+  if(action.type==='day'&&!shared){
+    // The small dated trail markers sit below eye level, leaving the skyline open.
+    const scale=.76;
+    plaqueMesh.scale.setScalar(scale);
+    plaqueMesh.position.set(x*(1-scale),y*(1-scale),z*(1-scale));
+    signMesh.position.set(x+.123*scale*Math.sin(yaw),y+1.453*scale,z+.123*scale*Math.cos(yaw));
+    signMesh.scale.setScalar(scale);
+  }
+  park.hit(action,x,y+(action.type==='day'&&!shared?1.104:1.453),z,.969);
   const hitEntry=park.building?.hits?.[park.building.hits.length-1]||null;
   if(!shared)park.solid(x,z,.37);
   const solidEntry=shared?null:park.building?.blocks?.[park.building.blocks.length-1]||null;
@@ -605,7 +724,7 @@ function crownSpace(park,tree,key,geo){
     const cut=d-(start+soft*Math.tanh((d-start)/soft));
     pos.setXYZ(j,px-cut*sx,py,pz-cut*sz);
   }
-  trimmed.computeVertexNormals();trimmed.computeBoundingSphere();
+  flatNormals(trimmed);trimmed.computeBoundingSphere();
   park.models.set(name,trimmed);return trimmed;
 }
 
@@ -630,10 +749,15 @@ export function populateTile(park,parent,k,terrainReady=false) {
   const variantPool=prof?.treeVariants||(park.quality===1?12:park.quality===3?36:park.quality===2?30:24);
   const section=park.map.chunks.get(k);
   const gv=park.groveView||null;
-  if(gv)gv.beginChunk(parent,k,section?.trees?.length||0);
+  const binding=gv?.beginChunk(parent,k,section?.trees?.length||0);
   const b=new Batch(440+k);
   const rarePos=[],rareCol=[],rareSeed=[],rareVis=[];
   if(section){
+    const plates=section.trees.length>=3?treeLabels(parent,section.trees.length):null;
+    if(plates){
+      park.building.refreshPlates=plates.sync;
+      if(binding)binding.refreshPlates=plates.sync;
+    }
     for(const tree of section.trees) {
       const {x,z,scale,species,id}=tree, y=terrain(x,z,park.total);
       const rare=park.rareMap?.get(id)||0;
@@ -650,7 +774,9 @@ export function populateTile(park,parent,k,terrainReady=false) {
       const yaw=x<track(-z)?Math.PI/2-.44:-Math.PI/2+.44;
       const dx=Math.sin(yaw)*.31,dz=Math.cos(yaw)*.31;
       if(!gv)b.box(x+dx,y+1.24,z+dz,.61,.34,.09,rare?'#8c6734':'#563c29',[0,yaw,0]);
-      const signMesh=makeSign(parent,[(rare?'★ #':'# ')+(id+1)],[x+1.34*dx,y+1.24,z+1.34*dz],yaw,.59,false);
+      const label=(rare?'★ #':'# ')+(id+1);
+      const signMesh=plates?plates.add(label,x+1.34*dx,y+1.24,z+1.34*dz,yaw):
+        makeSign(parent,[label],[x+1.34*dx,y+1.24,z+1.34*dz],yaw,.59,false);
       signs.push(signMesh);
       const rarePrefix=rare===1?'✦ 星辉 · ':rare===2?'✦ 晨露 · ':rare===3?'✦ 金叶 · ':'';
       mesh.userData.action={type:'tree',id,rare,title:rarePrefix+namesFor(park,tree)};
@@ -729,12 +855,13 @@ export function populateTile(park,parent,k,terrainReady=false) {
       if(gv)gv.registerDaySign(parent,marker.day,wp);
     }
   }
-  const length=park.map.length;
+  const length=Math.max(park.map.length,sanctuaryTrailEnd);
   if(Math.floor((length-1)/tileLength)===k)waypost(park,parent,track(length-1)+2.4,-length+1,['林径尽头','返回入口'],true,{type:'home',title:'回到林地入口'});
   const plaqueMesh=b.mesh(parent,park.mat);
   if(plaqueMesh)plaqueMesh.userData.noOcclude=true;
   park.vegetation?.populateChunk(parent,k,{season:park.season,light:park.light,total:park.total,qualityProfile:prof,map:park.map});
   if(gv)gv.finalizeChunk(parent,k);
+  park.building.refreshPlates?.();
   park.water?.populateChunk(parent,k,{season:park.season,light:park.light,weather:park.weatherChoice||0,qualityProfile:prof,total:park.total});
 }
 function namesFor(park,tree){return (park.atlas.names[tree.species]||'树')+'  ·  '+dateText(tree.day)+'  第 '+tree.ordinal+' 棵';}

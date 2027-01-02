@@ -120,12 +120,20 @@ static class WalkRuntimeCheck
             var stats=(WorkStatistics)Activator.CreateInstance(typeof(WorkStatistics),Members,null,
                 new object[]{ settings.Work,TimeZoneInfo.Local,new Func<long>(()=>-1) },null);
             var sample=new TimerEngine(stats,settings.Notebook);
+            for(int i=0;i<8;i++)
+            {
+                var goal=new ScheduledPlan{Title="用例 "+i,Category=i%4,Estimate=80,Priority=i==0};
+                goal.Schedule(DateTime.Today,DateTime.Today.AddDays(i));
+                if(i%4==1)goal.Completed=DateTime.Today.ToString("yyyy-MM-dd");
+                settings.Planner.Put(goal);
+            }
             for(int i=0;i<64;i++)
             {
                 DateTime start=DateTime.Today.AddDays(-16+i/4).AddHours(8+i%4).ToUniversalTime();
                 stats.SelectCategory(3-i%4);
                 sample.StartCountdown(1500000,"活动一下",start,"示例工作 "+i);
                 sample.Tick(start.AddMinutes(25));
+                if(i<8&&i%2==0)settings.Notebook.Latest.PlannerId=settings.Planner.Items.Values.ElementAt(i).Id;
             }
             if(stats.TreeCount!=64 || !store.Save(settings))throw new Exception("Missing test data");
             using(var d=new DesktopController(app,store,lease,Path.Combine(profile,"logs"),s=>Path.Combine(directory,s)))
@@ -167,6 +175,27 @@ static class WalkRuntimeCheck
                 Invoke(d,"ReceiveWalk",session,"photo");
                 for(int i=0; i<65 && Field<bool>(session,"Capturing");i++)await Task.Delay(100);
                 if(!Directory.GetFiles(directory,"*留影*.png").Any(file=>new FileInfo(file).Length>4096))throw new Exception("Walk photo export failed");
+                Post(surface,new{kind="future-entry"});
+                for(int i=0;i<100 && Field<int>(session,"FutureVersion")==0;i++)await Task.Delay(100);
+                if(Field<int>(session,"FutureVersion")==0 || Field<string[]>(session,"FutureSlots").Length!=8)throw new Exception("Future grove handshake missing");
+                await Task.Delay(1100);
+                await Screenshot(surface,Path.Combine(directory,"future.png"));
+                // Exercise the actual WebView2 buttons inside this isolated hidden window.
+                Func<string, Task<string>> js=code=>(Task<string>)core.GetType().GetMethod("ExecuteScriptAsync",new[]{typeof(string)}).Invoke(core,new object[]{code});
+                if(await js("document.querySelectorAll('.fgGo').length")!="2")throw new Exception("Missing ways to enter the connected grove");
+                await js("document.querySelector('.fgGo').click()");
+                string landing="false";
+                for(int j=0;j<60 && landing!="true";j++){
+                    await Task.Delay(160);
+                    landing=await js("(()=>{const p=window.__watercraft?.park;return !!(p?.garden.here && p.garden.model.plots.length===8 && p.canStand(p.x,p.z)&&!p.flight.active)})()");
+                }
+                if(landing!="true")throw new Exception("The desktop did not receive a populated walkable garden");
+                var minimal=await js("JSON.stringify(window.__watercraft.park.garden.model)");
+                if(minimal.Contains("用例")||minimal.Contains("title")||minimal.Contains("start")||minimal.Contains("TaskId"))throw new Exception("Outdoor plot packet included private task fields");
+                await Task.Delay(850);await Screenshot(surface,Path.Combine(directory,"island.png"));
+                Console.WriteLine("PASS: desktop garden entry, ground support and masked plan packet.");
+                if(!timer.IsBreak||!timer.HasInterruptedWork||store.Load().Work.Trees.Count!=64)throw new Exception("Preview changed history or interrupted work");
+                Console.WriteLine("PASS: real WebView2 future grove handshake, eight preview plots, 64 actual trees.");
                 if(!timer.Tick(timer.DeadlineUtc.AddMilliseconds(1)))throw new Exception("Break did not expire");
                 Invoke(d,"Complete");
                 if(Field<object>(d,"walk")!=null || host.Children.OfType<FrameworkElement>().Any(el=>el.GetType().Name=="WebView2") ||

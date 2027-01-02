@@ -1,31 +1,42 @@
-<img src="docs/images/forestime.png" alt="Forestime leaf" width="76" align="right">
+<img src="docs/images/forestime.png" alt="Forestime" width="72" align="right">
 
-# Forestime Community
+# Forestime Community · v2.0.0
 
-**Grow a forest you can walk through, 25 minutes at a time.**
+English · [简体中文](README.zh-CN.md) · [What's new](CHANGELOG.md) · [Privacy](PRIVACY.md) · [Build and verify](docs/RELEASING.md)
 
-English · [简体中文](README.zh-CN.md)　｜　[Product tour](https://laginae.github.io/forestime-community/?lang=en) · [Download for Windows](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0/Forestime-Community-v1.44.0-Windows.zip) · [All downloads](https://github.com/laginae/forestime-community/releases/tag/community-v1.44.0)
+**Plan the day. Grow a forest as you work.** Start with one task and a timer. Every 25 minutes of recorded focus adds a tree you can revisit, even offline.
 
-Forestime is a local-first focus timer. Name a task, start a countdown or use the stopwatch. Each 25 minutes of focused work grows a tree. On your break, walk the paths, visit your cabin or take off above the treetops. The timer, journal and forest work offline without an account.
+**[Download for Windows](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-Windows.zip)** · [Website and flight demo](https://laginae.github.io/forestime-community/?lang=en) · [v2.0.0 release notes](https://github.com/laginae/forestime-community/releases/tag/community-v2.0.0) · [SHA-256 checksums](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/SHA256SUMS.txt)
 
-[![Flying over the spring valley in Forestime Community](docs/images/flight.gif)](https://laginae.github.io/forestime-community/?lang=en#flight)
+Turn a quarterly goal into today’s next step. Start a timer from My plans, take a short movement break or fly to the future grove, then switch calendar views to compare what you planned with what you finished.
 
-[Watch the full flight in the product tour](https://laginae.github.io/forestime-community/?lang=en#flight) · [Silent MP4](docs/images/flight.mp4) · [Still image](docs/images/flight.jpg)
+## Try one session
 
-## Get started
+1. Extract the Windows archive and start Forestime.exe. Windows 10 or 11 and .NET Framework 4.8 are required. The 3D world and workout demos use WebView2. The Windows files are unsigned.
+2. Pick a task in My plans, or set a countdown. Carry unfinished steps into the next round. Keep working counts only the extra time you explicitly start.
+3. Compare plans with actual time on the calendar. Completed work and gratitude use the first entry of the *next* day's journal. Check what is visible before screen sharing.
+4. Open the forest. Use M for the map, F for flight and J for the future grove. Five guides offer offline readings. Press Ctrl+K for commands and F1 for the local guide.
 
-**v1.44.0 stable**　Forestime Community is open source under the [Mozilla Public License 2.0](LICENSE) (MPL 2.0). The downloads and corresponding source below come from the same release tag. [Release notes](https://github.com/laginae/forestime-community/releases/tag/community-v1.44.0) · [SHA-256 checksums](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0/SHA256SUMS.txt)
+## Optional features
 
-| Edition | Getting started |
-| --- | --- |
-| [Windows 10 / 11](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0/Forestime-Community-v1.44.0-Windows.zip) | Extract the whole folder and open `Forestime.exe`. Requires .NET Framework 4.8. The 3D view uses WebView2. This build is unsigned. |
-| [Desktop browser](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0/Forestime-Community-v1.44.0-desktop-web.zip) | Extract and run `python3 app/server.py` or `node app/server.mjs` in the folder. Keep the local server open. Tested on Windows with both servers. macOS hardware testing is pending. |
-| [Mobile web preview](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0/Forestime-Community-v1.44.0-mobile-web.zip) | Host the included `forestime-community/` folder at the root of a dedicated HTTPS site. Keep the page in the foreground for reminders. |
-| [v1.44.0 source](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0/Forestime-Community-v1.44.0-source.zip) | The corresponding source for this release, including desktop, web and mobile projects. |
-| [Windows with source](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0/Forestime-Community-v1.44.0-Windows-with-source.zip) | The same Windows executable in `candidate/Forestime.exe`, plus the sources and build scripts. |
-| [Android and iOS source](mobile/README.md) | Android 8+ and iOS 16+ projects are included. No production mobile installer is published. The iOS project still needs an Xcode build and device testing. |
+- The timer, planner, calendar and forest work without an account. Text services include MiMo, DeepSeek and OpenRouter. Save your own credential under AI reports → Connection. Check what you are sending and confirm the provider. Voice keys are separate. Online requests can incur charges.
+- OpenRouter options are [GPT-5.4 mini](https://openrouter.ai/openai/gpt-5.4-mini), [Gemini 3.5 Flash Lite](https://openrouter.ai/google/gemini-3.5-flash-lite) and [Gemini 3.8 Flash](https://openrouter.ai/google/gemini-3.8-flash). Select a model explicitly. Its availability depends on the route and your account. If no compatible provider is available, the app stops without switching providers. Review automatic reports again after changing models.
+- Open Community labs from F1 or Ctrl+K. Workouts and AI coaching are experimental. Opt in locally and restart the Community app. Demo timing is not proof of exercise. Baduanjin, Tai Chi and standing meditation can be inaccurate. Do not copy them exactly. Learn from qualified instructors and reliable instructional videos.
+- Light is experimental. Open it from the header to preview settings. On a remote connection, adjust the local viewing device. Avoid using multiple dimmers at once. The optional Mac utility uses its own identifier, is ad hoc signed and not notarized. It has not been tested on a physical Mac.
+- Windows, desktop browser and mobile editions have separate storage and features. Manual transfer is optional. Never share your working folder or personal backups. Read [security guidance](SECURITY.md).
 
-To change the Windows interface language, choose **外观 → 界面语言 → English**. The pages below show the desktop browser edition with a sample garden project.
+## Packages
+
+| Download | What you get |
+|---|---|
+| [Windows desktop](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-Windows.zip) | Full app with Windows Light. Extract and open `Forestime.exe`. |
+| [Desktop browser](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-desktop-web.zip) | Run locally with Node.js 20+ or Python 3.10+ for the timer, notes and forest. |
+| [Mobile web](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-mobile-web.zip) | Serve `forestime-community/` on a dedicated HTTPS site. Keep the tab active for reminders. |
+| [Source code](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-source.zip) | Windows, Android and iOS projects with build instructions. |
+| [Windows with source](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-Windows-with-source.zip) | Launch `Windows/Forestime.exe`. Includes the matching source. |
+| [Mac Light · Experimental](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-macOS-Light-experimental.zip) | Standalone dimmer for Intel and Apple silicon. Ad hoc signed, unnotarized and untested on Mac hardware. |
+
+The Windows files are unsigned. Verify the source and checksums, then extract to a new folder. The editions store records separately. You can transfer plans and workouts manually. No phone installer is included. See [mobile instructions](mobile/README.md).
 
 ## One tree, two sessions
 
@@ -45,34 +56,18 @@ Suppose you have 15 minutes to sketch a garden path. Start a timer and write dow
 | --- | --- | --- |
 | ![Autumn bamboo](docs/images/bamboospring-autumn.jpg) | ![Bridge at dawn](docs/images/sakurabridge-dawn.jpg) | ![An island at night](docs/images/beacon.jpg) |
 
-Open the 3D forest. Press **M** for the map or **F** to fly. Visit the cabin for a look back at your week. At 12, 36, 72 and 120 trees, earn a wooden token to visit a retreat of your choice. Visiting leaves every tree standing. The inscriptions and letters are available offline.
+Open the 3D forest. Press **M** for the map or **F** to fly. Visit the cabin for a look back at your week. At 12, 36, 72, 120 and 180 trees, earn a wooden token to visit a retreat of your choice. Kant’s study is one of the five destinations. Visiting leaves every tree standing. The inscriptions and letters are available offline.
 
 <img src="docs/images/letter.jpg" alt="Reading a letter at the desk in the bamboo studio" width="760">
 
-## Your data
+## Contributing
 
-Windows stores records under `%LOCALAPPDATA%\ForestimeCommunity`. Portable mode uses `community-data`. The desktop browser edition keeps its files in `community-web-data` beside the local server folder. Back up both profiles before importing records. An export may contain plain text.
-
-Windows offers optional AI summaries and conversations, voice services and Nutstore sync. These require your own credentials and may incur charges. Review [what leaves your device](PRIVACY.md) before enabling them. Please report issues with sample records only. See [Security](SECURITY.md) for sensitive reports.
-
-## Build and contribute
-
-From the repository root in Windows PowerShell, build a local copy and run the core tests.
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Build.ps1 -OutputDirectory qa/check -RunTests
-.\qa\check\Forestime.exe
-```
-
-You can also build a map or a companion skin without compiling the app. Download the [source ZIP](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0/Forestime-Community-v1.44.0-source.zip), open [the extension studio](tools/扩展工坊.html) locally and export your design as JSON before closing the page.
-
-[Extension format](extensions/README.md) · [Contribution guide](CONTRIBUTING.md) · [Release checks](docs/RELEASING.md) · [User guide in Chinese](新手指南.md) · [Desktop reference in Chinese](桌面版参考.md)
+Build in a fresh directory. Run the inventory check before testing. See [releasing](docs/RELEASING.md) and [contributing](CONTRIBUTING.md). Use fictional fixtures only.
 
 ## License
 
-Forestime Community, including the [v1.44.0 release](https://github.com/laginae/forestime-community/releases/tag/community-v1.44.0), is open source under the [Mozilla Public License 2.0](LICENSE) (SPDX `MPL-2.0`). You may use, modify, sell and offer it as a commercial service without separate commercial permission from the maintainers.
+Original Community code is under [MPL 2.0](LICENSE). Corresponding source is supplied in Forestime-Community-v2.0.0-source.zip. See [third-party notices](THIRD_PARTY_NOTICES.md).
 
 - When distributing covered source files, including modifications, keep them under MPL 2.0 and preserve applicable notices. When distributing executables or minified scripts, make the corresponding covered source available to recipients and tell them how to get it.
 - Independent files that contain no MPL-covered code can use other terms. Private changes and server-only use generally do not trigger distribution duties. Code delivered to a browser does. See the [Mozilla FAQ](https://www.mozilla.org/en-US/MPL/2.0/FAQ/) and [third-party notices](THIRD_PARTY_NOTICES.md).
-- Earlier versions keep their own terms. [1.44.0 RC1](https://github.com/laginae/forestime-community/blob/community-v1.44.0-rc.1/LICENSE) was released under Forestime Community License 1.0. [Commit 648f017](https://github.com/laginae/forestime-community/blob/648f01783bbfaa434d9d377cf32d35219df28a21/LICENSE) used version 1.1. All default downloads above are for the MPL 2.0 release.
-
+- Earlier versions keep their own terms. [1.44.0 RC1](https://github.com/laginae/forestime-community/blob/community-v1.44.0-rc.1/LICENSE) was released under Forestime Community License 1.0. [Commit 648f017](https://github.com/laginae/forestime-community/blob/648f01783bbfaa434d9d377cf32d35219df28a21/LICENSE) used version 1.1. Version 2.0.0 uses MPL 2.0.

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import * as T from './three.module.min.js';
-import {clamp, random, track, terrain, riverS, lakeRadius, streamY, lakeY, tileLength, houses} from './atlas.js';
+import {sanctuaryZ, clamp, random, track, terrain, riverS, lakeRadius, streamY, lakeY, tileLength, houses} from './atlas.js';
 import {Batch, TAU, rgb, tint, tone, disposeGroup} from './geometry.js';
 import {nearGroundSanctuary, sanctuaryGroundY, sanctuaryFloorY} from './sanctuaries.js';
 import {macroTerrainY, isOpenWorldRoad, isOpenWorldWater} from './openworld.js';
@@ -73,10 +73,10 @@ export function isClearForEcology(x, z, total, minTrailClear = 2.28) {
   // 图书馆与门前小径
   if (total >= 1000 && x > 5.4 && x < 23.8 && z > -73.0 && z < -47.2) return false;
   if (total >= 1000 && x > tx && x < 16.5 && Math.abs(s - (58.6 - 0.15 * x)) < 1.9) return false;
-  // 溪流与木桥区域（显式排除 s ∈ [14, 28] 主木桥全段与飞瀑拱桥）
+  // 溪流与木桥区域（显式排除 s ∈ [14, 28] 主木桥全段）
   if (total >= 50 && Math.abs(s - riverS(x)) < 4.5) return false;
   if (total >= 50 && s >= 14.0 && s <= 28.0 && (Math.abs(x - tx) < 3.8 || (x >= -2.9 && x <= 3.9))) return false;
-  if (x >= 15.8 && x <= 18.7 && z >= -26.8 && z <= -17.8) return false;
+  if (x >= 15.8 && x <= 18.7 && z >= sanctuaryZ(-26.8) && z <= sanctuaryZ(-17.8)) return false;
   // 湖泊与栈桥区域
   if (total >= 365 && (lakeRadius(x, z) < 1.14 || (x < -5.8 && Math.abs(z + 55) < 4.4))) return false;
   // 建筑足迹保护
@@ -84,7 +84,7 @@ export function isClearForEcology(x, z, total, minTrailClear = 2.28) {
     if (total >= h.unlock && Math.abs(x - h.x) < h.w + 3.8 && Math.abs(z - h.z) < h.d + 4.8) return false;
   }
   // 开放世界连接道路与外围水体避让（南口湿地/海滨道路）
-  if ((z > 10 || Math.abs(x) > 50) && (isOpenWorldRoad(x, z) || isOpenWorldWater(x, z, total).inWater)) return false;
+  if ((z > 10 || z < -118 || Math.abs(x) > 50) && (isOpenWorldRoad(x, z) || isOpenWorldWater(x, z, total).inWater)) return false;
   return true;
 }
 
@@ -595,12 +595,10 @@ export class VegetationLayer {
       for (let i = 0; i < reedBudget * 3 && creekPlaced < reedBudget; i++) {
         const x = -34 + (i / Math.max(1, reedBudget * 3 - 1)) * 68 + (rand() - 0.5) * 1.2;
         if (Math.abs(x - bridgeX) < 4.4 || (x >= -3.0 && x <= 4.0)) continue;
-        if (Math.hypot(x - 17.25, -riverS(x) + 22.2) < 4.8) continue; // 避开飞瀑拱桥
         const side = i % 2 === 0 ? 1 : -1;
         const z = -riverS(x) + side * (2.25 + rand() * 0.95);
         const rs = -z;
         if (rs >= 14.0 && rs <= 28.0 && Math.abs(x - track(rs)) < 4.2) continue;
-        if (Math.hypot(x + 38.5, z + 29.8) < 8.6) continue; // 严守水镜池边界
         if (Math.abs(x - track(rs)) < 3.2) continue;
         if (nearGroundSanctuary(x, z)) continue; // 严禁在观星台等高台裙坡内生成芦苇
         const gy = sanctuaryFloorY(x, z, total);
@@ -612,12 +610,14 @@ export class VegetationLayer {
         });
         creekPlaced++;
       }
+    }
+    if (k === Math.floor(-sanctuaryZ(-29.8) / tileLength) && total >= 50) {
       // 绯樱水镜池外缘芦苇（严格 r = 8.05..8.85，在 7.8m 石沿之外且避开东岸步石入口！）
       const mirrorReeds = Math.round(14 * fDens);
       for (let i = 0; i < mirrorReeds; i++) {
         const a = 0.48 + (i / Math.max(1, mirrorReeds)) * (TAU - 0.96); // 避开 a ≈ 0 东岸入口
         const rr = 8.12 + rand() * 0.68;
-        const x = -38.5 + Math.cos(a) * rr, z = -29.8 + Math.sin(a) * rr;
+        const x = -38.5 + Math.cos(a) * rr, z = sanctuaryZ(-29.8) + Math.sin(a) * rr;
         const y = sanctuaryGroundY(x, z, total);
         reeds.push({
           x, y: y - 0.05, z, ry: rand() * TAU,

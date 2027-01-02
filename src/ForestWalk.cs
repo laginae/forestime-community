@@ -19,6 +19,16 @@ namespace Forestime
         // 只在打开漫步窗口期间保留一份按日期整理的索引，不复制日志正文。
         sealed class WalkSession
         {
+            public string LastRemovedWorld;
+            public bool LastRemovedOff;
+            public DateTime LastKeepsakeDay;
+            public int MarkGeneration;
+            public bool GaveKeepsakes;
+            public string MarkProfile;
+            // 只记录本次会话的计数和耗时，不记录图谱或私人文字。
+            internal int AtlasCount,AtlasLastMs,AtlasPeakMs,DeviceExits,LostCount,RecoveredCount,CommandErrors;
+            internal string MovementHold;
+            internal bool InTraining;
             internal Window View;
             internal Grid Root;
             internal IWalkSurface Surface;
@@ -38,6 +48,14 @@ namespace Forestime
             internal string Mode;
             internal string PendingFocusProjectId, PendingFocusDay;
             internal bool PendingFocusReplay;
+            internal bool PendingFuture;
+            internal string FutureProject;
+            internal int FutureVersion;
+            internal string[] FutureSlots,FutureStamps;
+            internal DateTime FutureDay;
+            internal GardenSnapshot Garden;
+            internal int GardenGeneration, FutureSnapshot, FuturePage;
+            internal bool FutureReveal, FutureAnnual;
             internal bool PendingRound;
             internal bool PendingFocusAcademy;
             internal string PendingFocusAcademyCardKey;
@@ -258,6 +276,7 @@ namespace Forestime
 
         internal void NotifyBreakCompletedForHost()
         {
+            coachHost.CoursePick="";
             StopSageVoice();
             var session = walk;
             if (session != null && session.InBreak && session.Ready && !session.Failed)
@@ -273,8 +292,13 @@ namespace Forestime
 
         void BeginWalkRest()
         {
-            if (engine.IsBreak && engine.IsActive)
-                coachHost.BeginRestSession((long)Math.Round(engine.Remaining(DateTime.UtcNow)));
+            StartMovementBreak(null);
+        }
+
+        void StartMovementBreak(string choice)
+        {
+            if (engine.IsBreak && engine.IsActive && BeginMovementSession(choice))return;
+            if(engine.IsBreak&&!settings.ShortBreakWalk&&engine.Remaining(DateTime.UtcNow)<=60000)return;
             var surface = coachHost.DecideBreakStartSurface(settings, false, false);
             if (surface == BreakSurface.Walk && engine.IsBreak && engine.State == RunState.Running)
                 OpenWalk(true);
@@ -324,6 +348,11 @@ namespace Forestime
         {
             if (disposed || exiting || !MayPresent) return;
             if (!engine.IsBreak || !engine.IsActive) return;
+            if(walk!=null&&walk.InBreak&&!walk.Failed&&walk.InitialSurface==BreakSurface.Coach){
+                if(walk.View.WindowState==WindowState.Minimized)walk.View.WindowState=WindowState.Normal;
+                if(manual&&desktopShown&&PresentTool==null)walk.View.Activate();
+                return;
+            }
             var flags = settings.EnsureProjectBook().Flags ?? new ProjectFeatureFlags();
             if (!flags.CoachEnabled)
             {
@@ -332,6 +361,8 @@ namespace Forestime
             }
             if (coachHost.RestSession == 0)
                 coachHost.BeginRestSession((long)Math.Round(engine.Remaining(DateTime.UtcNow)));
+            PendingMovementTitle();
+            PrepareActivityCourse(true);
             OpenWalkCore(!manual, BreakSurface.Coach, null, null, false);
         }
 
@@ -361,9 +392,14 @@ namespace Forestime
         void OpenWalkCore(bool automatic, BreakSurface targetSurface, string focusProjectId, string focusDay, bool focusReplay)
         {
             if (disposed || exiting || !MayPresent) return;
+            if(TrainingOpen){
+                if(MainClockBusy)TrainingReady();
+                else{OpenTraining();return;}
+            }
+            bool independent=training!=null&&targetSurface==BreakSurface.Coach&&!MainClockBusy;
             bool rest = engine.IsBreak && engine.IsActive;
             if (automatic && !rest) return;
-            if (targetSurface == BreakSurface.Coach && !rest) return;
+            if (targetSurface == BreakSurface.Coach && !rest && !independent) return;
             if (rest && BreakRestEditorOpen)
             {
                 Feedback("请先保存或收起正在编辑的下一项工作。", false);
@@ -390,13 +426,17 @@ namespace Forestime
                     session.InitialSurface = BreakSurface.Coach;
                     session.View.Title = "森时  ·  林间跟练";
                     DateTime now = DateTime.UtcNow;
+                    settings.Timer = engine.Snapshot();
                     PostWalk(session, coachHost.BuildCoachBootMessage(
                         settings, (long)Math.Round(engine.Remaining(now)), (long)Math.Round(engine.DurationMs), engine.State == RunState.Paused));
+                    if(session.Ready)coachHost.CoursePick="";
+                    SyncMovementHold(true);
                 }
                 else
                 {
                     session.InitialSurface = BreakSurface.Walk;
                     session.View.Title = "森时  ·  林间漫步";
+                    EnterWalkFromCoach(session);
                     if (!session.AtlasSent && session.Ready)
                     {
                         SendAtlas(session);
@@ -431,23 +471,28 @@ namespace Forestime
                 ShowActivated = !automatic, ShowInTaskbar = true, Topmost = !automatic && window.Topmost
             };
             view.Resources.MergedDictionaries.Add(window.Resources);
+            WindowLifetime.Attach(window, view);
             session = walk = new WalkSession
             {
                 View = view,
                 Root = root,
                 Mode = mode,
                 InBreak = rest,
+                InTraining = independent,
                 InitialSurface = targetSurface,
                 PendingFocusProjectId = focusProjectId,
                 PendingFocusDay = focusDay,
                 PendingFocusReplay = focusReplay
             };
-            WalkMessage(session, targetSurface == BreakSurface.Coach ? "正准备跟练示范，可随时返回普通休息…" : "正沿小路进入林地…", targetSurface == BreakSurface.Coach);
+            if(independent)view.Title=TrainingTitle;
+            WalkMessage(session, independent?L("正在准备课程，尚未开始计时…","Preparing courses. The clock is not running yet…"):targetSurface == BreakSurface.Coach ? "正准备跟练示范，可随时返回普通休息…" : "正沿小路进入林地…", targetSurface == BreakSurface.Coach);
             view.Loaded += delegate { if (walk == session && session.Generation == 0) StartWalk(session); };
             view.Closed += delegate
             {
+                WindowLifetime.Close(view, store.Log);
                 if (walk != session) return;
                 walk = null;
+                if(session.InTraining)EndTraining();
                 bool wasCoach = session.InitialSurface == BreakSurface.Coach;
                 ReleaseWalk(session);
                 if (wasCoach && session.InBreak) coachHost.MarkCoachExitedToPlain();
@@ -455,6 +500,8 @@ namespace Forestime
                 if (session.InBreak && engine.IsBreak && engine.IsActive && !exiting && !disposed) SyncBreakWindows();
             };
             view.StateChanged += delegate { WalkVisibility(session); };
+            view.Activated += delegate { WalkActivity(session,true); };
+            view.Deactivated += delegate { WalkActivity(session,false); };
             if (PresentTool != null) PresentTool(view, false);
             else view.Show();
         }
@@ -463,14 +510,14 @@ namespace Forestime
         {
             bool isCoach = session.InitialSurface == BreakSurface.Coach;
             var content = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            content.Children.Add(new TextBlock { Text = isCoach ? "林间跟练" : "林间漫步", FontSize = 26, FontWeight = FontWeights.SemiBold,
+            content.Children.Add(new TextBlock { Text = session.InTraining?L("独立训练","Training"):isCoach ? "林间跟练" : "林间漫步", FontSize = 26, FontWeight = FontWeights.SemiBold,
                 Foreground = Color("#D7ECC6"), HorizontalAlignment = HorizontalAlignment.Center });
             content.Children.Add(new TextBlock { Name = "WalkStatus", Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 440,
                 FontSize = 14, LineHeight = 25, Foreground = Brushes.White, TextAlignment = TextAlignment.Center, Margin = new Thickness(20, 14, 20, 20) });
             if (retry)
             {
                 var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-                var back = new Button { Content = isCoach ? "返回普通休息" : "返回森时", Name = "LeaveWalk", Style = (Style)window.FindResource("SoftButton") };
+                var back = new Button { Content = session.InTraining?L("结束训练","End session"):isCoach ? "返回普通休息" : "返回森时", Name = "LeaveWalk", Style = (Style)window.FindResource("SoftButton") };
                 back.Click += delegate
                 {
                     if (isCoach) coachHost.MarkCoachExitedToPlain();
@@ -498,32 +545,63 @@ namespace Forestime
             session.Root.Children.Clear(); session.Root.Children.Add(content);
         }
 
-        async void StartWalk(WalkSession session)
+        void ArmWalkTimeout(WalkSession session,int generation)
         {
-            int generation = ++session.Generation;
-            string runtimeRoot = store.DirectoryPath;
-            try { runtimeRoot = WalkPaths.ResolveRuntimeRoot(store.DirectoryPath); } catch (Exception) { }
-            session.Failed = session.Ready = session.Rendered = false;
+            if(session.Timeout!=null)session.Timeout.Stop();
             int timeoutSeconds = session.InitialSurface == BreakSurface.Coach ? 12 : 35;
             session.Timeout = new DispatcherTimer { Interval = TimeSpan.FromSeconds(timeoutSeconds) };
+            var owner=session.Timeout;
             session.Timeout.Tick += delegate
             {
+                if(session.Timeout!=owner||walk!=session||session.Generation!=generation)return;
                 WalkFailed(session, generation, session.InitialSurface == BreakSurface.Coach
                     ? "跟练画面加载超时，已退回普通休息，计时与预设均已保留。"
                     : "三维画面加载超时，可以稍后再试。");
             };
             if (session.View.WindowState != WindowState.Minimized) session.Timeout.Start();
+        }
+        // 轻量跟练点击漫步后等待林地自己的 ready，旧选课页拿不到个人林地图谱。
+        void EnterWalkFromCoach(WalkSession session)
+        {
+            if(session.Surface==null||!session.Surface.CoachOnly||!session.Ready)return;
+            session.Ready=session.Rendered=session.AtlasSent=false;
+            ArmWalkTimeout(session,session.Generation);
+            try{session.Surface.OpenWorld();}
+            catch(Exception){WalkFailed(session,session.Generation,L("林地切换未完成，请重试。","Could not open the forest. Try again."));}
+        }
+        async void StartWalk(WalkSession session)
+        {
+            if(walk!=session||session.Surface!=null||disposed||exiting)return;
+            int generation = ++session.Generation;
+            string runtimeRoot = store.DirectoryPath;
+            try { runtimeRoot = WalkPaths.ResolveRuntimeRoot(store.DirectoryPath); } catch (Exception) { }
+            session.Failed = session.Ready = session.Rendered = false;
+            ArmWalkTimeout(session,generation);
             try
             {
                 // 浏览器回调先退出自身的事件栈，再交给主窗口，避免关闭时重入。
                 session.Surface = WalkRuntime.Create(session.Root, runtimeRoot,
-                    message => Dispatch(delegate
-                    {
-                        if (session != walk || generation != session.Generation || session.Failed) return;
-                        try { ReceiveWalk(session, message); }
-                        catch (Exception) { WalkFailed(session, generation, "林地显示遇到问题，请重新打开。"); }
-                    }),
+                    message => {
+                        bool fromCoach=session.Surface!=null&&session.Surface.CoachOnly;
+                        Dispatch(delegate
+                        {
+                            if (session != walk || generation != session.Generation || session.Failed ||
+                                session.Surface==null||session.Surface.CoachOnly!=fromCoach) return;
+                            try { ReceiveWalk(session, message); }
+                            catch (Exception)
+                            {
+                                if(!session.Rendered||message=="ready"||message=="fatal"||message.StartsWith("coach|",StringComparison.Ordinal))
+                                    WalkFailed(session,generation,"林地显示遇到问题，请重新打开。");
+                                else
+                                {
+                                    session.CommandErrors++;
+                                    PostWalk(session,new{kind="message",text=L("操作未完成，请重试。","Could not complete the action. Try again.")});
+                                }
+                            }
+                        });
+                    },
                     message => Dispatch(delegate { WalkFailed(session, generation, message); }));
+                session.Surface.CoachOnly=session.InitialSurface==BreakSurface.Coach;
                 await session.Surface.Start(runtimeRoot);
             }
             catch (System.IO.PathTooLongException)
@@ -541,6 +619,11 @@ namespace Forestime
             if (session != walk || session.Generation != generation || session.Failed || disposed || exiting) return;
             bool wasCoach = session.InitialSurface == BreakSurface.Coach;
             session.Failed = true;
+            if(session.InTraining){
+                CloseWalk();
+                Feedback(L("画面未能载入，已停止训练。可从「找功能」打开文字动作卡。","Training stopped. Open Movement cards from Find."),true);
+                return;
+            }
             ReleaseWalk(session);
             if (wasCoach && session.InBreak)
             {
@@ -551,7 +634,7 @@ namespace Forestime
                     if (engine.State == RunState.Running) ShowBreakOverlay(true);
                     else SyncBreakWindows();
                 }
-                Feedback("跟练画面未能启动，已退回普通休息，主计时不受影响。", false);
+                Feedback(L("已返回普通休息。可从「找功能」打开文字动作卡。","Back to your break. Open Movement cards from Find."), false);
                 return;
             }
             WalkMessage(session, reason + "\n还可以使用原来的工作森林，主计时不受影响。", true);
@@ -563,6 +646,11 @@ namespace Forestime
         {
             ClearSageSession(session);
             session.Generation++;
+            if(session.InitialSurface==BreakSurface.Coach&&restSpeech!=null)
+            {
+                if(speechLesson)QuietCoachForNotice();
+                restSpeech.DropCues();
+            }
             if (session.Timeout != null) { session.Timeout.Stop(); session.Timeout = null; }
             var surface = session.Surface;
             session.Surface = null;
@@ -586,6 +674,7 @@ namespace Forestime
             var active = walk;
             if (active == null) return;
             walk = null;
+            if(active.InTraining)EndTraining();
             ReleaseWalk(active);
             active.View.Close();
         }
@@ -604,18 +693,26 @@ namespace Forestime
             PostWalk(session, new { kind = "screen", full = session.FullScreen });
         }
 
+        void WalkActivity(WalkSession session,bool active)
+        {
+            if(session==walk&&session.AtlasSent&&session.View.WindowState!=WindowState.Minimized)
+                PostWalk(session,new{kind="walk-activity",active});
+        }
+
         void WalkVisibility(WalkSession session)
         {
             if (walk != session || session.Surface == null) return;
             bool hidden = session.View.WindowState == WindowState.Minimized;
+            if(hidden&&session.InitialSurface==BreakSurface.Coach)QuietCoachForNotice();
             if(hidden)StopSageVoice();
             if (session.Timeout != null)
             {
                 if (hidden) session.Timeout.Stop();
                 else session.Timeout.Start();
             }
-            session.Surface.Silence(hidden);
+            session.Surface.Silence(hidden||MeetingQuiet);
             PostWalk(session, new { kind = "sleep", hidden = hidden });
+            if(!hidden && session.View.IsVisible) WalkActivity(session,session.View.IsActive);
         }
 
         void PostWalk(WalkSession session, object data)
@@ -638,7 +735,11 @@ namespace Forestime
 
         void SendAtlas(WalkSession session)
         {
+            if(walk!=session||session.Failed||!session.Ready||(session.Surface!=null&&session.Surface.CoachOnly))return;
+            var elapsed=System.Diagnostics.Stopwatch.StartNew();
             ClearSageSession(session);
+            session.FutureSlots=session.FutureStamps=null;
+            session.Garden=null;
             session.Catalogue = new WalkCatalogue(settings, work, ++session.Revision);
             session.Season = settings.GroveSeason; session.Light = settings.GroveLight; session.Soft = settings.ReduceMotion;
             session.StatsVersion = 1;
@@ -646,7 +747,11 @@ namespace Forestime
             session.AtlasSent = true;
             session.YearPreview = null;
             session.Grove = null;
-            PostWalk(session, session.Catalogue.Atlas(settings, session.Mode));
+            PostWalk(session, session.Catalogue.Atlas(settings, session.Mode, coachHost.RenderPolicy, coachHost.SteadyFlight));
+            session.AtlasCount++;
+            session.AtlasLastMs=(int)elapsed.ElapsedMilliseconds;
+            session.AtlasPeakMs=Math.Max(session.AtlasLastMs,session.AtlasPeakMs);
+            SendKeepsakes(session,true);
         }
 
         GroveBridge EnsureGroveBridge(WalkSession session)
@@ -806,10 +911,64 @@ namespace Forestime
             PostWalk(session, session.Catalogue.StatsDelta(session.StatsVersion));
         }
 
+        void SendKeepsakes(WalkSession s,bool force)
+        {
+            if(s==null||s!=walk||s.InTraining||!s.Ready||!s.AtlasSent||s.Failed||s.Mode=="sample"||!coachHost.TrainingEnabled)return;
+            var book=Activities;
+            var today=DateTime.Today;
+            bool allow=book.GroveKeepsakes&&!(eyes!=null&&eyes.Running);
+            if(!allow){
+                if(s.GaveKeepsakes)PostWalk(s,new{kind="keepsakes",active=(bool[])null});
+                s.GaveKeepsakes=false;return;
+            }
+            if(!force&&s.GaveKeepsakes&&s.LastKeepsakeDay==today&&s.MarkGeneration==book.Generation&&s.MarkProfile==work.ReviewId)return;
+            var from=WorkStatistics.WeekStart(today);
+            var active=new bool[7];
+            foreach(var e in book.Entries){
+                int i=(e.Day-from).Days;
+                if(i>=0&&i<7&&e.Practiced)active[i]=true;
+            }
+            PostWalk(s,new{kind="keepsakes",week=LocalFiles.Day(from),active=active,today=(today-from).Days});
+            s.GaveKeepsakes=true;s.MarkGeneration=book.Generation;s.MarkProfile=work.ReviewId;s.LastKeepsakeDay=today;
+        }
+
+        bool CanExtendMovementBreak(DateTime now)
+        {
+            return !exiting&&!disposed&&walk!=null&&walk.InBreak&&!walk.InTraining&&walk.Ready&&!walk.Failed&&
+                walk.InitialSurface==BreakSurface.Coach&&walk.View.WindowState!=WindowState.Minimized&&
+                engine.IsBreak&&engine.State==RunState.Running&&engine.Remaining(now)>0&&
+                !coachHost.Independent&&MovementHold().Length==0;
+        }
+
+        bool ExtendMovementBreak(int ms)
+        {
+            DateTime now=DateTime.UtcNow;
+            if(!CanExtendMovementBreak(now)||ms<=0||ms>3601000||engine.DurationMs+ms>TimerEngine.MaximumDurationMs)return false;
+            engine.AddTime(ms,now);
+            // 等本次命令的状态已发出再下发新截止时间，不在校验内重复进入播放器。
+            var session=walk;
+            window.Dispatcher.BeginInvoke(new Action(delegate{
+                if(disposed||exiting||session!=walk||!engine.IsBreak)return;
+                WalkTick(DateTime.UtcNow);
+                UpdateClock();
+                Save();
+            }));
+            return true;
+        }
+
+        void EnsureCoachFinish(DateTime now)
+        {
+            if(coachHost.ActiveClipId==null||!engine.IsBreak||engine.Remaining(now)>8300||
+               !CanExtendMovementBreak(now))return;
+            coachHost.ProtectFinish((long)Math.Ceiling(engine.Remaining(now)),0);
+        }
+
         void WalkTick(DateTime utc)
         {
             var session = walk;
             if (session == null) return;
+            if(session.InTraining){SendTrainingClock(session);return;}
+            SendKeepsakes(session,false);
             bool rest = engine.IsBreak && engine.IsActive;
             if (session.InBreak && !rest)
             {
@@ -820,6 +979,7 @@ namespace Forestime
             if (!session.Ready || session.Failed || session.View.WindowState == WindowState.Minimized) return;
             try
             {
+                SyncMovementHold();
                 if (session.AtlasSent)
                 {
                     if (session.Catalogue == null || !session.Catalogue.StructureCurrent(settings) || session.Season != settings.GroveSeason ||
@@ -872,7 +1032,34 @@ namespace Forestime
 
         void ReceiveWalk(WalkSession session, string message)
         {
-            if (String.IsNullOrEmpty(message) || message.Length > 240 || session != walk || session.Failed) return;
+            if (!CoachHost.AcceptMessageLength(message) || session != walk || session.Failed || disposed || exiting) return;
+            if(message.StartsWith("graphics|",StringComparison.Ordinal)){
+                if(message=="graphics|gpu-exit")session.DeviceExits++;
+                if(message=="graphics|lost")session.LostCount++;
+                if(message=="graphics|restored")session.RecoveredCount++;
+                if(message=="graphics|command")session.CommandErrors++;
+                return;
+            }
+            if(session.InBreak&&(!engine.IsBreak||!engine.IsActive)&&message=="ready"){
+                NotifyBreakCompletedForHost();CloseWalk();return;
+            }
+            if(session.InTraining){
+                if(!TrainingReady())return;
+                if(message!="exit"&&message!="plain"&&message!="fatal"&&message!="ready"&&message!="rendered"&&
+                   message!="fullscreen"&&message!="screen"&&message!="credits"&&!message.StartsWith("coach|",StringComparison.Ordinal))return;
+            }
+            if (message=="steadyFlight|1" || message=="steadyFlight|0")
+            {
+                if(session.AtlasSent && session.Mode!="sample" && !coachHost.SaveSteadyFlight(message=="steadyFlight|1"))
+                    PostWalk(session,new { kind="message",text=LanguageEnglish?"Steady camera is set for this visit only.":"稳镜设置未保存，本次仍可使用。" });
+                return;
+            }
+            if (message.StartsWith("renderPolicy|", StringComparison.Ordinal))
+            {
+                if (session.AtlasSent && session.Mode != "sample" && !coachHost.RememberRenderPolicy(message.Substring(13)))
+                    PostWalk(session, new { kind = "message", text = LanguageEnglish ? "Graphics preference not saved." : "画质偏好未保存，本次仍可使用。" });
+                return;
+            }
             if (message == "exit" || message == "plain")
             {
                 bool restore = engine.IsBreak && engine.IsActive;
@@ -890,17 +1077,23 @@ namespace Forestime
             }
             if (message == "ready")
             {
+                if(session.Ready)return;
                 session.Ready = true;
+                if(session.InitialSurface==BreakSurface.Walk && session.Surface!=null&&session.Surface.CoachOnly)
+                {EnterWalkFromCoach(session);return;}
                 if(LanguageEnglish)LanguageChangedForWalk();
                 if (session.InitialSurface == BreakSurface.Coach)
                 {
                     // 轻量教练启动握手：直接发 coach-boot，不构造万树 atlas 或读取项目/笔记（B01）。
                     DateTime now = DateTime.UtcNow;
+                    if (!session.InTraining) settings.Timer = engine.Snapshot();
                     PostWalk(session, coachHost.BuildCoachBootMessage(
                         settings,
-                        engine.IsBreak && engine.IsActive ? (long)Math.Round(engine.Remaining(now)) : 0L,
-                        engine.IsBreak && engine.IsActive ? (long)Math.Round(engine.DurationMs) : 0L,
-                        engine.State == RunState.Paused));
+                        ExerciseLeft(now),
+                        session.InTraining?training.Total:engine.IsBreak && engine.IsActive ? (long)Math.Round(engine.DurationMs) : 0L,
+                        !session.InTraining && engine.State == RunState.Paused));
+                    coachHost.CoursePick="";
+                    SyncMovementHold(true);
                     WalkVisibility(session);
                     WalkTick(now);
                     return;
@@ -912,6 +1105,21 @@ namespace Forestime
                 return;
             }
             if (!session.Ready) return;
+            if(message.StartsWith("keepsake|",StringComparison.Ordinal)){
+                if(message.Length==14&&message.StartsWith("keepsake|day|",StringComparison.Ordinal)&&
+                   session.AtlasSent&&session.GaveKeepsakes&&coachHost.TrainingEnabled&&session.Mode!="sample"&&
+                   session.MarkProfile==work.ReviewId&&Activities.GroveKeepsakes&&session.LastKeepsakeDay==DateTime.Today&&
+                   (eyes==null||!eyes.Running)&&!session.Capturing&&!session.InTraining){
+                    int dayIndex=message[13]-'0';
+                    if(dayIndex>=0&&dayIndex<7)OpenActivityDay(WorkStatistics.WeekStart(session.LastKeepsakeDay).AddDays(dayIndex));
+                }
+                return;
+            }
+            if(message=="coach|bandbook"){
+                if(session.InTraining||session.InBreak&&engine.IsBreak&&engine.IsActive)OpenBandBook(session.View);
+                return;
+            }
+            if (session.AtlasSent && message.StartsWith("future|",StringComparison.Ordinal)) { FutureCommand(session,message);return; }
             if(session.AtlasSent && message.StartsWith("sage|",StringComparison.Ordinal)){ SageCommand(session,message); return; }
             if(session.AtlasSent && message.StartsWith("sagevoice|",StringComparison.Ordinal)){ HandleSageVoice(session,message); return; }
             if(session.AtlasSent && message.StartsWith("treeedit|",StringComparison.Ordinal)){ HandleTreeEdit(session,message); return; }
@@ -922,16 +1130,25 @@ namespace Forestime
             }
             if (message.StartsWith("coach|", StringComparison.Ordinal))
             {
-                if (HandleSpeechCommand(message, session.InBreak)) return;
+                if(HoldMovementCommand(session,message))return;
+                if (HandleSpeechCommand(message, session.InBreak||session.InTraining)) return;
                 DateTime now = DateTime.UtcNow;
-                long remMs = engine.IsBreak && engine.IsActive ? (long)Math.Round(engine.Remaining(now)) : 0L;
+                long remMs = ExerciseLeft(now);
                 object coachResp;
                 BreakSurface? switchTo;
                 bool prefsChanged, failedFallback;
                 if (coachHost.TryHandleCommand(message, settings, remMs, engine.State == RunState.Paused, out coachResp, out switchTo, out prefsChanged, out failedFallback))
                 {
+                    bool firstTrainingFrame=false;
+                    if(session.InTraining){
+                        if(switchTo.HasValue){CloseWalk();return;}
+                        bool start=!training.Started;
+                        MarkTrainingStarted(session);
+                        firstTrainingFrame=start&&training.Started;
+                    }
                     if (prefsChanged) Save();
                     if (coachResp != null) PostWalk(session, coachResp);
+                    if(firstTrainingFrame)SendTrainingClock(session);
                     if (switchTo.HasValue)
                     {
                         if (switchTo.Value == BreakSurface.Plain)
@@ -949,6 +1166,8 @@ namespace Forestime
                         {
                             session.InitialSurface = BreakSurface.Walk;
                             session.View.Title = "森时  ·  林间漫步";
+                            EnterWalkFromCoach(session);
+                            if (!session.Ready) return;
                             if (!session.AtlasSent)
                             {
                                 SendAtlas(session);
@@ -1072,6 +1291,7 @@ namespace Forestime
                 session.Rendered = true;
                 if (session.Timeout != null) { session.Timeout.Stop(); session.Timeout = null; }
                 ShowRoundWhenReady(session);
+                if(session.PendingFuture && session.AtlasSent)ShowFutureWhenReady(session);
                 return;
             }
             if (message == "pause" || message == "extend")
@@ -1086,7 +1306,11 @@ namespace Forestime
             if (message == "credits")
             {
                 PostWalk(session, new { kind = "credits", title = "第三方组件说明",
-                    body = Encoding.UTF8.GetString(WalkRuntime.Resource("CREDITS.txt")) + "\n\nThree.js r180\n\n" + Encoding.UTF8.GetString(WalkRuntime.Resource("LICENSE")) +
+                    body = L("本次漫步 · 图谱构建次数 ","This visit · atlas builds ")+session.AtlasCount+
+                        L(" · 最近 / 峰值 "," · last / peak ")+session.AtlasLastMs+" / "+session.AtlasPeakMs+" ms\n"+
+                        L("图形进程重启 ","GPU exits ")+session.DeviceExits+L(" · 图形中断 / 恢复 "," · context losses / recoveries ")+session.LostCount+" / "+session.RecoveredCount+
+                        L(" · 单项错误 "," · action errors ")+session.CommandErrors+"\n\n"+
+                        Encoding.UTF8.GetString(WalkRuntime.Resource("CREDITS.txt")) + "\n\nThree.js r180\n\n" + Encoding.UTF8.GetString(WalkRuntime.Resource("LICENSE")) +
                     "\n\nMicrosoft.Web.WebView2 1.0.3405.78\n\n" + Encoding.UTF8.GetString(WalkRuntime.Resource("LICENSE.txt")) +
                     "\n\n" + Encoding.UTF8.GetString(WalkRuntime.Resource("NOTICE.txt")) });
                 return;

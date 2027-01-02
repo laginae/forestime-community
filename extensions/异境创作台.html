@@ -1,0 +1,787 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>森时 · 异境创作台</title>
+<style>
+:root{--ink:#1d3a33;--soft:#576e62;--cream:#fffefa;--line:#d7e0d5;--accent:#2b6452;--wash:#e7efe3;--dark:#173e35;--warn:#934424;--radius:18px}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:#f3f4ec;color:var(--ink);font:14px/1.55 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;margin:auto;max-width:1560px;padding:0 clamp(12px,2.4vw,40px)}
+header,.row,.bar,.pair,.tools,.palette,.entry,.tag,.costHeader,.inspectorTitle,footer,.meterText{display:flex;align-items:center}
+header,.bar,.pair,.costHeader,.inspectorTitle,footer,.meterText{justify-content:space-between}
+header,.bar,.pair,.tools,footer{gap:8px;flex-wrap:wrap}
+header{padding:18px 0 16px;margin-bottom:18px;border-bottom:1px solid var(--line)}
+.row,.entry{gap:10px}
+h1,h2,h3,p{margin:0}
+h1{font-size:21px;font-weight:710;letter-spacing:.03em}
+h2{font-size:16px;line-height:1.6;font-weight:700}
+h3{font-size:14px}
+small,.note{font-size:12px;color:var(--soft)}
+.brand{font-size:10px;color:var(--soft);letter-spacing:.18em;font-weight:650}
+.logo{width:46px;height:46px;flex-shrink:0}
+button,select,input,textarea{color:var(--ink);font:inherit;border-radius:10px;background:#fafbf7;border:1px solid var(--line);padding:7px 10px;min-width:0}
+button{font-size:13px;cursor:pointer;font-weight:550;white-space:nowrap}
+button:not(:disabled):hover{border-color:#97af9c;background:var(--wash)}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,canvas:focus-visible{outline:3px solid #b67928;outline-offset:2px}
+button:disabled{opacity:.47;cursor:default}
+button:active:not(:disabled){transform:translateY(1px)}
+button[aria-pressed=true]{color:var(--dark);border-color:#70a389;background:#e5f1e3;box-shadow:inset 0 0 0 1px #70a389}
+.primary{background:var(--accent);color:white;border-color:transparent;padding:8px 18px}
+button.primary:not(:disabled):hover{background:#174a3e;color:white}
+.subtle{background:none;border-color:transparent}
+header .subtle{background:var(--wash)}
+button.remove{color:var(--warn)}
+input,select,textarea{width:100%;background:#f8f9f4;font-size:13px}
+input[type=range]{padding:0;accent-color:var(--accent);min-width:60px;flex:1}
+input[type=number]{font-variant-numeric:tabular-nums}
+textarea{resize:vertical;min-height:4.2em;display:block}
+label{display:block;font-size:12px;color:var(--soft);min-width:0}
+label>span:first-child{display:block;margin:0 0 4px}
+main{display:grid;grid-template-columns:minmax(245px, .85fr) minmax(385px, 1.8fr) minmax(258px,.95fr);gap:16px;align-items:start}
+aside{display:grid;gap:14px;min-width:0}
+article,.board,dialog{background:var(--cream);border:1px solid var(--line);border-radius:var(--radius);padding:15px 16px;min-width:0}
+article>*+*{margin-top:11px}
+.badge{padding:2px 8px;display:inline-block;border-radius:7px;font:600 11px/1.6 system-ui,sans-serif;color:#3d674f;background:var(--wash)}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.variety{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.variety button{padding:6px 2px;font-size:12px;overflow:hidden}
+.variety b{display:block;height:13px;border-radius:5px;width:78%;margin:0 auto 4px}
+.palette{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:stretch}
+.palette button{position:relative;background:#f6f8f1;padding:6px 1px;font-size:12px;overflow-wrap:anywhere;white-space:normal}
+.palette button[aria-pressed=true]{background:#e4f1df}
+.palette canvas{display:block;width:36px;height:32px;margin:0 auto 2px}
+.palette em{position:absolute;right:5px;top:4px;font:500 10px/1.1 system-ui;color:var(--soft)}
+.board{padding:0;overflow:hidden}
+.board .bar{padding:11px 14px;gap:6px}
+.board button{padding:5px 9px}
+.mapWrap{position:relative;background:#123d46;isolation:isolate}
+#map{display:block;touch-action:none;cursor:crosshair;margin:auto;width:100%;aspect-ratio:1}
+#map:focus-visible{outline-offset:-4px}
+#map[data-drag=true]{cursor:grabbing}
+#mapLabel,#mapCoords{position:absolute;border-radius:10px;color:#fffce3;background:#123435e0;font-size:12px;line-height:1.65;padding:5px 9px;pointer-events:none}
+#mapLabel{top:11px;left:11px;max-width:58%;overflow-wrap:anywhere}
+#mapCoords{bottom:11px;right:11px;font-variant-numeric:tabular-nums}
+#hint{min-height:48px;display:flex;align-items:center;padding:8px 14px;font-size:12px;color:var(--soft)}
+#hint.error{color:var(--warn);background:#fff0d8}
+#summary{padding:15px 16px}
+#summary h2{font-size:15px}
+.costHeader strong{font-size:21px;font-weight:600;font-variant-numeric:tabular-nums}
+.costHeader strong span{font-size:13px;opacity:.8}
+#budget{display:block;width:100%;height:7px;background:#dbe7dd;border-radius:10px;overflow:hidden;margin:9px 0}
+#fill{display:block;height:100%;background:var(--accent)}
+.meterText{flex-wrap:wrap;gap:5px;color:var(--soft);font-size:12px}
+#errors{margin:8px 0 0;padding:0;list-style:none;color:var(--warn);font-size:12px}
+#errors:empty{display:none}
+#items{max-height:260px;overflow:auto;scrollbar-width:thin;scrollbar-color:#a5bbae transparent}
+.entry{width:100%;text-align:left;padding:6px 8px;font-size:13px;white-space:normal;overflow-wrap:anywhere;border:1px solid transparent;background:transparent}
+.entry b{display:inline-grid;place-items:center;height:23px;min-width:23px;border-radius:50%;font-size:11px;color:#445d50;background:#e7eee4}
+.entry.named b{background:#f4e3b7;color:#785321}
+.entry small{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
+.inspectorTitle{gap:6px}
+.inspectorTitle strong{font-size:14px}
+.inspectorTitle .badge{white-space:nowrap}
+#editFields>*+*{margin-top:10px}
+#editFields .tools{gap:5px}
+#editFields .tools button{font-size:12px;padding:5px 8px}
+#scaleValue{min-width:45px;text-align:right}
+footer{margin-top:14px;border-top:1px solid var(--line);padding:14px 0 23px;color:var(--soft);font-size:12px}
+dialog{max-width:min(500px,93vw);padding:22px;line-height:1.8;color:var(--ink)}
+dialog::backdrop{background:#102c29a3}
+dialog h2{font-size:19px}
+dialog p{margin:12px 0}
+dialog .tools{margin-top:16px;justify-content:flex-end}
+@media(min-width:1500px){main{grid-template-columns:305px minmax(0,1fr) 330px}}
+@media(max-width:1040px){
+ main{grid-template-columns:minmax(225px, .8fr) minmax(0,1.85fr);gap:12px}
+ .editor{grid-column:1/-1;grid-template-columns:1fr 1fr}
+ .board{position:sticky;top:12px}
+ #items{max-height:300px}
+ .palette{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:720px){
+ header{padding:12px 0;gap:12px;margin-bottom:12px}
+ header .tools{gap:6px}button{padding:6px 8px}.primary{padding:7px 12px}
+ main{display:flex;flex-direction:column;gap:10px}aside,.board,.editor{width:100%;position:static}
+ .settings,.editor{display:contents}
+ #mapArea{order:1}#toolbox{order:2}#selected{order:3}#properties{order:4}#legend{order:5}
+ .palette{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .board .bar{padding:9px 11px}
+ article{padding:12px}#hint{min-height:42px}
+}
+</style>
+</head>
+<body>
+<header>
+ <div class="row">
+  <svg aria-hidden="true" class="logo" viewBox="0 0 48 48"><rect width="48" height="48" rx="14" fill="#245642"/><circle cx="24" cy="24" r="16" fill="none" stroke="#d9eacf" stroke-width="2.6"/><path d="M13 31L20 21 25 28 30 20 37 31Z" fill="#9bbe93"/><circle cx="31" cy="16" r="3" fill="#fce3a5"/><path d="M14 34H34" stroke="#ffecbf" stroke-width="2" stroke-linecap="round"/></svg>
+  <div><div class="brand">FORESTIME　 /　 WORLD STUDIO</div><h1 data-t="title">异境创作台</h1></div>
+ </div>
+ <div class="tools">
+  <button id="lang" aria-label="English / 简体中文" class="subtle">EN</button>
+  <button id="help" data-t="help"></button>
+  <button id="example" data-t="example"></button>
+  <input type="file" hidden id="file" accept=".json">
+  <button id="open" data-t="open"></button>
+  <button id="download" class="primary" data-t="download"></button>
+ </div>
+</header>
+<main>
+ <aside class="settings">
+  <article id="properties">
+   <div class="pair"><h2 data-t="props"></h2><span class="badge">WORLD　v2</span></div>
+   <label><span data-t="name"></span><input id="name" maxlength="20" autocomplete="off"></label>
+   <label><span data-t="author"></span><input id="author" maxlength="24" autocomplete="off"></label>
+   <label><span data-t="caption"></span><textarea rows="2" id="caption" maxlength="60"></textarea></label>
+   <div class="fields">
+    <label><span data-t="theme"></span><select id="theme"><option value="tide" data-t="tide"></option><option value="dawn" data-t="dawn"></option><option value="mist" data-t="mist"></option></select></label>
+    <label><span data-t="seed"></span><input type="number" id="seed" min="-10000000" max="10000000" step="1"></label>
+   </div>
+   <div class="variety" role="group" id="materials"></div>
+  </article>
+  <article id="toolbox">
+   <div class="pair"><h2 data-t="parts"></h2><small data-t="price"></small></div>
+   <div class="palette" id="parts"></div>
+   <p class="note" data-t="placing"></p>
+  </article>
+ </aside>
+ <section class="board" id="mapArea">
+  <div class="bar">
+   <h2 data-t="layout"></h2>
+   <div class="tools">
+    <button id="undo" data-t="undo"></button>
+    <button id="redo" data-t="redo"></button>
+    <button id="new" data-t="new"></button>
+   </div>
+  </div>
+  <div class="mapWrap"><canvas id="map" width="1280" height="1280" tabindex="0"></canvas><div id="mapLabel"></div><div id="mapCoords"></div></div>
+  <div id="hint" role="status" aria-live="polite"></div>
+  <div id="summary">
+   <div class="costHeader"><h2 data-t="budget"></h2><strong id="cost"></strong></div>
+   <div id="budget"><span id="fill"></span></div>
+   <div class="meterText"><span id="nParts"></span><span id="nStops"></span><span id="nLarge"></span><span id="nBytes"></span></div>
+   <ul id="errors" aria-live="polite"></ul>
+  </div>
+ </section>
+ <aside class="editor">
+  <article id="selected">
+   <div class="inspectorTitle"><h2 data-t="select"></h2><span id="index" class="badge"></span></div>
+   <p id="pick" data-t="pick" class="note"></p>
+   <div id="editFields">
+    <label><span data-t="type"></span><select id="kind"></select></label>
+    <div class="fields">
+     <label><span data-t="x"></span><input type="number" id="x" min="-26" max="26" step="0.1"></label>
+     <label><span data-t="z"></span><input type="number" id="z" min="-26" max="26" step="0.1"></label>
+    </div>
+    <label><span data-t="scale"></span><span class="row"><input type="range" id="scale" min="0.45" max="1.65" step="0.01"><output id="scaleValue" for="scale"></output></span></label>
+    <label><span data-t="stop"></span><input id="mark" maxlength="18" autocomplete="off"></label>
+    <div class="tools"><button id="up" data-t="earlier"></button><button id="down" data-t="later"></button><button id="duplicate" data-t="copy"></button><button class="remove" id="remove" data-t="remove"></button></div>
+   </div>
+  </article>
+  <article id="legend">
+   <div class="pair"><h2 data-t="list"></h2><button id="filter" aria-pressed="false" data-t="only"></button></div>
+   <div id="items"></div>
+   <p class="note" data-t="route"></p>
+  </article>
+ </aside>
+</main>
+<footer><span data-t="offline"></span><span>FORESTIME　 ·　 MPL 2.0</span></footer>
+<dialog id="guide"><h2 data-t="helpTitle"></h2><p data-t="help1"></p><p data-t="help2"></p><p data-t="help3"></p><p data-t="help4"></p><p data-t="help5"></p><div class="tools"><button class="primary" id="done" data-t="close"></button></div></dialog>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const words={
+ title:['异境创作台','World Studio'],help:['怎么用','Help'],example:['月过竹庭','Sample'],open:['打开 v2','Open v2'],download:['导出 JSON ↓','Export JSON ↓'],
+ props:['场景设置','Scene'],name:['异境名称','World name'],author:['公开署名 · 建议用笔名','Public credit · use a pen name'],caption:['入口短句','Description'],
+ theme:['光色','Lighting'],seed:['地形种子','Terrain seed'],tide:['星潮','Tide'],dawn:['杏霞','Dawn'],mist:['青岚','Mist'],
+ jade:['青玉','Jade'],lacquer:['朱漆','Lacquer'],porcelain:['青花','Porcelain'],material:['材质模板','Materials'],
+ parts:['添置景物','Place an object'],price:['右上角为点数','Cost in points'],placing:['选一个构件，再点地图空地。再点同一构件可退出布置。','Choose a part and click open ground. Select it again to stop placing.'],
+ layout:['布置庭院','Layout'],undo:['撤销','Undo'],redo:['重做','Redo'],new:['新建','New'],
+ budget:['构件预算','Object budget'],select:['当前构件','Selection'],pick:['点选地图或清单中的构件。','Pick a part on the map or in the list.'],
+ type:['构件类型','Object type'],x:['横向 X','East X'],z:['纵向 Z','South Z'],scale:['大小','Scale'],stop:['地标名 · 留空即普通构件','Landmark name · blank for a regular object'],
+ earlier:['前移','Earlier'],later:['后移','Later'],copy:['复制','Copy'],remove:['移除','Remove'],list:['构件清单','Scene list'],only:['只看地标','Stops only'],
+ route:['虚线表示访问顺序。按住构件可拖动，列表顺序决定地标顺序。','Dashes show the stop order. Drag objects to move them. The list controls visit order.'],
+ offline:['离线编辑 · 关闭页面前请导出文件。试游需要支持异境 v2 的森时。','Offline editor · Export before closing. Visit your map in Forestime with v2 support.'],
+ helpTitle:['从图纸到山谷','From layout to landscape'],
+ help1:['1. 选「月过竹庭」从示例入手，或点「新建」。地图朝上为出发时的前方，白色箭头是起点，虚圈内请留空。','1. Start from the sample or a new map. Up is forward. The white arrow marks the start. Keep the dashed circle clear.'],
+ help2:['2. 选左侧构件，点空地添加。拖动它，或在右侧输入坐标。地图获得焦点后可按方向键，每次移动 0.1 米，按住 Shift 每次 1 米。Esc 退出布置。','2. Pick a part and click to place. Drag or enter coordinates. Focus the map and use arrow keys for 0.1 m steps, or Shift for 1 m. Esc leaves placement mode.'],
+ help3:['3. 为想跳转的构件填入地标名。每张地图最多 64 个构件、12 个大型构件，须有 1–8 处地标。总预算 160 点，最多 32 KiB。','3. Name 1–8 landmarks. Use up to 64 objects including 12 large ones. Keep the cost within 160 points and the file within 32 KiB.'],
+ help4:['4. 导出前请检查公开署名和地标名。进入森时的林间漫步 → 绘卷 → 穿越异境 → 导入异境。预览图只表示位置，实际地形和视角请在森时试游。','4. Check your public credit and names before export. In Forestime, open Forest walk → Map → Other worlds → Import world. Visit the actual terrain to check your layout.'],
+ help5:['本页不联网、不自动保存。仅导入 v2 地图。v1 地图请用原「扩展工坊」。撤销最多保留最近 100 步。','No network or automatic saving. This tool imports v2 only. For v1, use the original extension workshop. Undo keeps up to 100 edits.'],
+ close:['我知道了','Got it'],map:['俯视示意图，选中后用方向键移动','Top view. Focus to move the selection with arrow keys.'],
+ moon:['月洞门','Moon gate'],shrine:['亭子','Pavilion'],lotus:['莲灯','Lotus'],bamboo:['竹丛','Bamboo'],pine:['松树','Pine'],blossom:['花树','Blossom'],arch:['朱门','Arch'],lantern:['路灯','Lantern'],crystal:['晶簇','Crystal'],beacon:['灯塔','Beacon'],stone:['山石','Rock'],
+ ready:['拖动构件调整位置。点击空地可取消选中。','Drag objects to move them. Click a blank area to deselect.'],
+ outside:['这里不可放置。构件中心应在 26 米内，离起点至少 4 米。','Choose a spot within 26 m of the center and 4 m or more from the start.'],
+ capacity:['构件达到上限，或剩余点数不足。可先移除一个构件。','Too many objects or too few points. Remove an object first.'],
+ noRoom:['附近没有空位，请先移动构件。','No room beside this object. Try moving it first.'],
+ imported:['已载入本地文件。按撤销可恢复上一张图。','Loaded locally. Undo to restore the previous world.'],
+ saved:['已请求导出。请在浏览器下载列表确认。','Export requested. Check your browser downloads.'],
+ count:['构件','Objects'],landmarks:['地标','Stops'],large:['大型','Large'],limit:['构件超出预算或数量上限。','Too many objects or over budget.'],
+ badFile:['未载入。请选择不超过 32 KiB 的有效森时 v2 地图。','Not loaded. Choose a valid Forestime v2 map up to 32 KiB.'],
+ badText:['名称、短句和地标名须有可见文字，不可含链接、换行或尖括号。','Names and descriptions need text. Avoid links, line breaks or angle brackets.'],
+ badAuthor:['须填写公开署名，只用文字、数字、空格、·、_ 或 -。','Use letters, digits, spaces, ·, _ or - for your public credit.'],
+ badSeed:['地形种子须为 ±10000000 以内的整数。','Use an integer between –10000000 and 10000000.'],
+ badMark:['请保留 1–8 处地标。选中一个构件，填入地标名。','Keep 1–8 landmarks. Select an object and enter a name.'],
+ badValue:['构件位置或大小无效。请检查选中的构件。','Check the position and size of the selected object.'],
+ empty:['还没有地标','No landmarks yet'],blankName:['小小庭院','Little courtyard'],blankAuthor:['山中客','Wanderer'],blankCaption:['去门外看一看。','Walk beyond the gate.'],blankStop:['起步','Gateway'],
+ invalid:['请先更正下方提示，再导出。','Resolve the warnings below before export.'],error:['文件没有被更改。','The file was left unchanged.']
+};
+const cost={moon:10,shrine:16,beacon:8,bamboo:5,blossom:7,pine:2,lotus:5,lantern:2,arch:3,crystal:2,stone:1};
+const material={
+ jade:['#265a5a','#d0e3d9','#4e926d','#d48769','#f8d986'],
+ lacquer:['#552d35','#f5cfac','#607b50','#c65a40','#ffd771'],
+ porcelain:['#254772','#ebf3ef','#46867f','#84abcb','#f4d7a8']
+};
+const themes={
+ tide:['#123540','#205568','#397179','#487f75','#285d5d','#fadd9b','#e9f1da'],
+ dawn:['#623f56','#9f6f6e','#ba987d','#c0aa77','#ae8959','#fff2c1','#fff7d8'],
+ mist:['#254944','#507f76','#80ad8a','#90b37a','#6c9c72','#feeec4','#e7f3e2']
+};
+const initial={
+  "format": "forestime-world",
+  "version": 2,
+  "name": "月过竹庭",
+  "author": "森时工坊",
+  "caption": "月色穿过石环，竹影落在水上。沿灯而行，在亭前听一会儿风。",
+  "theme": "tide",
+  "material": "jade",
+  "seed": 812,
+  "objects": [
+    ["moon",0,7,1.14,"望月门"],
+    ["lotus",-4.2,3.2,1.3,"碧水浮灯"],
+    ["shrine",0,-8.1,1.2,"听竹亭"],
+    ["blossom",8,-2.6,1.39,"花下听潮"],
+    ["lantern",-2.1,13,0.93],
+    ["lantern",2.1,13,0.93],
+    ["lantern",-2.3,0,0.84],
+    ["lantern",2.3,0,0.84],
+    ["lantern",-2.8,-4.4,1.06],
+    ["lantern",2.8,-4.4,1.06],
+    ["stone",-3.4,7.3,0.82],
+    ["stone",3.6,6.7,1.07],
+    ["stone",5.25,7.2,0.62],
+    ["stone",-6.4,8.6,1.17],
+    ["bamboo",-5.9,6.8,1.28],
+    ["bamboo",6,6.5,1.45],
+    ["bamboo",-4.8,10.6,1.34],
+    ["bamboo",5.5,11.6,1.03],
+    ["bamboo",7,9.8,0.94],
+    ["bamboo",-9,3.8,0.93],
+    ["bamboo",7,-10.4,1.42],
+    ["bamboo",-4.7,-9,1.54],
+    ["lotus",4.45,2,1.24],
+    ["blossom",-8.1,-4.85,1.36],
+    ["pine",11.7,1.1,1.26],
+    ["pine",13.5,0,1.44],
+    ["pine",-10,-8,1.16],
+    ["pine",9.8,-7,1.36],
+    ["pine",-5,-13.6,1.45],
+    ["pine",4,-16,1.49],
+    ["pine",-9,-10.5,1.16],
+    ["crystal",-7,6.2,1.05],
+    ["crystal",4.2,6.5,1.1]
+  ]
+};
+const clone=o=>JSON.parse(JSON.stringify(o));
+let lang=0,w=clone(initial),pick=0,tool='',only=false,drag=null,back=[],forth=[];
+const t=k=>words[k][lang], map=$('map'),g=map.getContext('2d');
+const own=(obj,k)=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(obj,k);
+function tag(type,className,content){
+ const el=document.createElement(type);
+ if(className)el.className=className;
+ if(content!=null)el.textContent=content;
+ return el;
+}
+function tell(s,error=false){$('hint').textContent=s;$('hint').classList.toggle('error',error)}
+function promptTool(){tell(tool?(lang?'Placing · '+t(tool)+' · Click an empty spot. Esc to finish.':'布置「'+t(tool)+'」 · 点空地添加，按 Esc 退出。'):t('ready'))}
+function validText(s,n){
+ return typeof s==='string'&&s.length<=n&&s.trim()&&!/[<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]|[a-z][a-z0-9+.-]*\s*:|[\\/]{2}|\.\.[\\/]|[\uD800-\uDFFF]/iu.test(s);
+}
+const validPosition=(x,z)=>Number.isFinite(x)&&Number.isFinite(z)&&x*x+z*z<=676&&x*x+(z-18)*(z-18)>=16;
+const validAsset=a=>Array.isArray(a)&&(a.length===4||a.length===5)&&own(cost,a[0])&&validPosition(a[1],a[2])&&Number.isFinite(a[3])&&a[3]>=.45&&a[3]<=1.65;
+const bytes=str=>new TextEncoder().encode(str).length;
+function stats(items){
+ let points=0,large=0,marks=0;
+ for(const a of items){points+=cost[a[0]];large+=Number(cost[a[0]]>=7);marks+=Number(a.length===5)}
+ return {points,large,marks,full:points>160||large>12||items.length>64};
+}
+function validate(d){
+ const issues=new Set();
+ const fields=['format','version','name','author','caption','material','theme','seed','objects'];
+ if(!d||typeof d!=='object'||Object.keys(d).length!==9||fields.some(k=>!own(d,k))||
+    d.format!=='forestime-world'||d.version!==2||!own(themes,d.theme)||!own(material,d.material)||
+    !Array.isArray(d.objects)||d.objects.length>64)return ['badFile'];
+ if(!validText(d.name,20)||!validText(d.caption,60))issues.add('badText');
+ if(!validText(d.author,24)||!/^[\p{L}\p{Nd}· _-]+$/u.test(d.author)||/[\uD800-\uDFFF]/.test(d.author))issues.add('badAuthor');
+ if(!Number.isSafeInteger(d.seed)||Math.abs(d.seed)>10000000)issues.add('badSeed');
+ for(const a of d.objects){
+  if(!validAsset(a))return ['badValue'];
+  if(a.length===5&&!validText(a[4],18))issues.add('badText');
+ }
+ const s=stats(d.objects);
+ if(s.full)issues.add('limit');
+ if(s.marks<1||s.marks>8)issues.add('badMark');
+ return Array.from(issues);
+}
+function decode(raw){
+ if(bytes(raw)>32768)throw Error('badFile');
+ const d=JSON.parse(raw),fields=new Set();
+ for(const m of raw.matchAll(/"(?:[^"\\]|\\.)*"\s*(:)?/gu)){
+  if(!m[1])continue;
+  const k=JSON.parse(m[0].slice(0,-1));
+  if(fields.has(k))throw Error('badFile');
+  fields.add(k);
+ }
+ const problems=validate(d);
+ if(problems.length)throw Error(problems[0]);
+ if(fields.size!==9)throw Error('badFile');
+ return d;
+}
+function encode(d){
+ const str=JSON.stringify(d,null,2);
+ return bytes(str)<=32768?str:JSON.stringify(d);
+}
+function saved(){return {world:clone(w),index:pick}}
+function push(snapshot=saved()){
+ back.push(snapshot);
+ if(back.length>100)back.shift();
+ forth=[];
+}
+function restore(from,to){
+ if(!from.length)return;
+ to.push(saved());
+ const state=from.pop();w=state.world;pick=state.index;tool='';drag=null;
+ paint();promptTool();
+}
+function changeWorld(next){
+ push();w=clone(next);pick=0;tool='';only=false;drag=null;
+ paint();promptTool();
+}
+function canPlace(obj,replace=-1){
+ if(!validAsset(obj)){tell(t('outside'),true);return false}
+ const rows=w.objects.slice();
+ if(replace<0)rows.push(obj);else rows[replace]=obj;
+ if(stats(rows).full){tell(t('capacity'),true);return false}
+ return true;
+}
+function update(obj){
+ if(pick<0||!canPlace(obj,pick)){inspector();return}
+ if(JSON.stringify(w.objects[pick])===JSON.stringify(obj))return;
+ push();w.objects[pick]=obj;paint();promptTool();
+}
+function addObject(obj){
+ if(!canPlace(obj))return;
+ push();w.objects.push(obj);pick=w.objects.length-1;only=false;paint();promptTool();
+}
+function shiftObject(offset){
+ const i=pick+offset;if(pick<0||i<0||i>=w.objects.length)return;
+ push();w.objects.splice(i,0,w.objects.splice(pick,1)[0]);pick=i;paint();promptTool();
+}
+function erase(){
+ if(pick<0)return;
+ push();w.objects.splice(pick,1);pick=Math.min(pick,w.objects.length-1);paint();promptTool();
+}
+function choose(i){
+ tool='';pick=i;paint();promptTool();
+}
+function duplicate(){
+ if(pick<0)return;
+ const [kind,x,z,s]=w.objects[pick];
+ for(const d of [2,4,6])for(const [a,b] of [[1,0],[0,1],[-1,0],[0,-1]]){
+  const x1=round(x+d*a),z1=round(z+d*b);
+  if(validPosition(x1,z1)&&w.objects.every(row=>Math.hypot(row[1]-x1,row[2]-z1)>1.5)){
+    addObject([kind,x1,z1,s]);return;
+  }
+ }
+ tell(t('noRoom'),true);
+}
+
+const TAU=Math.PI*2,round=n=>Math.round(n*10)/10;
+function polygon(c,coords,fill,outline,width=1){
+ c.beginPath();c.moveTo(coords[0],coords[1]);
+ for(let i=2;i<coords.length;i+=2)c.lineTo(coords[i],coords[i+1]);
+ c.closePath();c.fillStyle=fill;c.fill();
+ if(outline){c.lineWidth=width;c.strokeStyle=outline;c.stroke()}
+}
+function line(c,x,y,a,b,col,width){
+ c.beginPath();c.moveTo(x,y);c.lineTo(a,b);c.strokeStyle=col;c.lineWidth=width;c.stroke();
+}
+function dot(c,x,y,r,col,outline,width=1){
+ c.beginPath();c.arc(x,y,r,0,TAU);c.fillStyle=col;c.fill();
+ if(outline){c.lineWidth=width;c.strokeStyle=outline;c.stroke()}
+}
+function oval(c,x,y,rx,ry,col,angle=0){
+ c.beginPath();c.ellipse(x,y,rx,ry,angle,0,TAU);c.fillStyle=col;c.fill();
+}
+function symbol(c,key,x,y,size,p){
+ const [ink,stone,green,paint,gold]=p;
+ c.save();c.translate(x,y);c.scale(size,size);c.lineJoin='round';c.lineCap='round';
+ switch(key){
+ case 'moon':
+  polygon(c,[-15,-3,15,-3,15,7,-15,7],'#00000000');
+  line(c,-14,7,-14,-2,ink,2);line(c,14,7,14,-2,ink,2);
+  for(const s of [-1,1]){
+   polygon(c,[14*s,8,14*s,-3,10*s,-3,6*s,8],stone,ink,1.2);
+   line(c,10*s,-3,15*s,-4,ink,2);dot(c,14*s,-5,1.7,gold,ink);
+  }
+  for(const [col,width] of [[ink,5],[stone,2.7],[gold,.9]]){
+   c.beginPath();c.arc(0,0,10,.34*Math.PI,.66*Math.PI,true);
+   c.lineWidth=width;c.strokeStyle=col;c.stroke();
+  }
+  line(c,-6,9,6,9,stone,1.8);
+  break;
+ case 'shrine':
+  polygon(c,[-10,7,-10,-3,10,-3,10,7],paint,ink);
+  polygon(c,[-5,7,-5,-3,5,-3,5,7],ink);
+  for(const s of [-1,1]){line(c,s*8,0,s*8,3,gold,2.5);line(c,s*11,4,s*11,8,stone,1.4)}
+  polygon(c,[-15,-5,-8,-6,0,-13,8,-6,15,-5,11,-2,-11,-2],ink,stone,1);
+  polygon(c,[-10,-11,-4,-13,0,-16,4,-13,10,-11,7,-9,-7,-9],ink,gold,.9);
+  line(c,-13,8,13,8,stone,2.6);line(c,-9,10,9,10,ink,1.6);
+  break;
+ case 'beacon':
+  polygon(c,[-7,11,-4,-6,4,-6,7,11],stone,ink);
+  polygon(c,[-6,6,-5,1,5,1,6,6],paint);
+  line(c,-6,-5,6,-5,ink,2);polygon(c,[-4,-7,-4,-12,4,-12,4,-7],gold,ink);
+  polygon(c,[-7,-12,0,-17,7,-12],ink);line(c,0,10,0,7,ink,3);break;
+ case 'bamboo':
+  for(let j=-1;j<=1;j++){
+   const h=j===0?-13:-8;
+   line(c,j*2,9,j*6,h,ink,2.8);line(c,j*2,9,j*6,h,green,1.45);
+   for(let k=1;k<4;k++){
+    const x=j*(2+k),y=9+(h-9)*k/3,s=k%2?1:-1;
+    line(c,x-1,y,x+1,y,stone,.87);
+    oval(c,x+s*4,y-2,5.4,1.25,k===1?green:'#badf91',-s*.61);
+   }
+  }break;
+ case 'pine':
+  line(c,0,10,0,-5,ink,3);
+  for(let j=0;j<3;j++){
+   const y=7-j*5,r=10-j*1.74;
+   polygon(c,[-r,y,0,y-11,r,y,0,y+1],j===0?ink:j===1?green:'#a0c381',ink,.75);
+  }break;
+ case 'blossom':
+  line(c,0,9,0,-5,ink,3);line(c,0,5,-6,-3,ink,1.5);
+  for(let j=0;j<7;j++){
+   const h=TAU*j/7;
+   dot(c,Math.sin(h)*6,-4+Math.cos(h)*4.8,5,j<3?'#de8066':'#f9ba96');
+  }
+  dot(c,0,-5,4,'#f9dfc9');dot(c,-5,-8,1.8,'#fff7db');break;
+ case 'lotus':
+  oval(c,0,5,13,6,ink);oval(c,0,4,12,4,'#639e9e');
+  for(const s of [-1,1]){
+   oval(c,8*s,5,4,2,'#aec888');
+   oval(c,5*s,-1,3,8,'#faac96',s*.97);oval(c,3*s,-4,3,6,'#ffdebe',s*.42);
+  }
+  dot(c,0,0,3,gold);break;
+ case 'lantern':
+  line(c,0,10,0,-5,ink,3);line(c,-5,10,5,10,ink,2);
+  polygon(c,[-5,-1,-5,-9,5,-9,5,-1],gold,ink,1.4);
+  line(c,0,-7,0,-3,'#fffaca',2.3);
+  polygon(c,[-8,-9,0,-15,8,-9],ink,stone,.72);break;
+ case 'arch':
+  for(const s of [-1,1]){line(c,8*s,10,8*s,-9,ink,4.5);line(c,8*s,10,8*s,-9,paint,2.8)}
+  line(c,-11,-3,11,-3,paint,2);line(c,-14,-10,14,-10,ink,3.7);line(c,-14,-11,14,-11,gold,1.23);break;
+ case 'crystal':
+  for(let i=-1;i<=1;i++){
+   const x=i*6,y=i?-4:-12;
+   polygon(c,[x-3,8,x-3,y+3,x,y,x+3,y+3,x+3,8],'#79c6cc',ink,.7);
+   polygon(c,[x,7,x,y,x+3,y+3,x+3,7],'#c6f5ef');
+  }break;
+ case 'stone':
+  polygon(c,[-12,6,-9,-4,-1,-8,9,-6,13,5,5,8,-8,8],'#819e9b',ink);
+  polygon(c,[-9,-4,-1,-8,9,-6,5,0,-6,1],stone);break;
+ }
+ c.restore();
+}
+const side=640,toMap=n=>320+n*10.55;
+function draw(){
+ const theme=themes[w.theme],p=material[w.material],c=g;
+ const [dark,deep,shore,lawn,shade,glow,light]=theme;
+ let seed=(w.seed||0)>>>0;
+ function next(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
+ c.setTransform(2,0,0,2,0,0);c.clearRect(0,0,side,side);
+ const sea=c.createLinearGradient(0,0,640,610);sea.addColorStop(0,dark);sea.addColorStop(.51,deep);sea.addColorStop(1,dark);
+ c.fillStyle=sea;c.fillRect(0,0,side,side);
+ c.save();c.globalAlpha=.19;
+ for(let i=0;i<170;i++){
+  const x=next()*side,y=next()*side;
+  line(c,x,y,x+6+24*next(),y,light,.7+next());
+  if(i%3===0)line(c,x-6,y+4,x+4,y+4,light,.7);
+ }
+ c.restore();
+ const coast=(r,n=0)=>{
+  c.beginPath();for(let i=0;i<144;i++){
+   const a=TAU*i/144,d=r+4*Math.sin(a*5+w.seed)+6*Math.sin(a*8+2)+3*Math.cos(a*12+n*.2);
+   c.lineTo(320+d*Math.cos(a),320+d*Math.sin(a));
+  }
+  c.closePath();
+ };
+ for(let i=3;i>=0;i--){
+  coast(288+i*6,i);c.strokeStyle=glow;c.lineWidth=i===0?1.7:.8;c.globalAlpha=i===0?.84:.3;c.stroke();
+ }
+ c.globalAlpha=1;coast(288);
+ const land=c.createRadialGradient(260,240,0,320,320,310);land.addColorStop(0,lawn);land.addColorStop(.88,shade);land.addColorStop(1,shore);
+ c.fillStyle=land;c.fill();c.save();c.clip();
+ c.globalAlpha=.16;
+ for(let i=0;i<12;i++){
+  coast(277-i*4,i);c.strokeStyle=light;c.lineWidth=1;c.stroke();
+ }
+ for(let i=0;i<40;i++){
+  c.fillStyle=i%2?shade:shore;
+  const x=next()*640,y=next()*640;
+  oval(c,x,y,16+next()*65,5+next()*21,i%3?shade:light,next()*TAU);
+ }
+ c.globalAlpha=.26;
+ for(let i=0;i<300;i++){const x=next()*640,y=next()*640;dot(c,x,y,.45+next()*.8,i%5?light:glow)}
+ c.globalAlpha=.11;
+ for(let i=-5;i<=5;i++){
+  line(c,toMap(i*5),20,toMap(i*5),620,light,1);line(c,20,toMap(i*5),620,toMap(i*5),light,1);
+ }
+ c.globalAlpha=.55;c.setLineDash([2,6]);dot(c,320,320,26*10.55,'#00000000',glow,1.6);
+ c.setLineDash([]);c.globalAlpha=.42;c.strokeStyle='#f6dcaf';c.lineWidth=23;c.lineCap='round';c.beginPath();
+ for(let j=0;j<34;j++){const z=21-j*1.14;c.lineTo(toMap(Math.sin(z*.36)*.68),toMap(z))}
+ c.stroke();c.restore();
+ const spawn=toMap(18);
+ c.setLineDash([5,5]);dot(c,320,spawn,42.2,'#2548425a','#f3f8dfac',1.45);c.setLineDash([]);
+ c.beginPath();c.moveTo(320,spawn);
+ for(const [,x,z,,label] of w.objects){if(label)c.lineTo(toMap(x),toMap(z))}
+ c.strokeStyle='#1c373274';c.lineWidth=4;c.stroke();c.strokeStyle=glow;c.lineWidth=2.6;c.setLineDash([6,7]);c.stroke();c.setLineDash([]);
+ polygon(c,[320,spawn-15,331,spawn+10,320,spawn+5,309,spawn+10],'#ffffef','#214438',1.7);
+ c.fillStyle=light;c.font='bold 12px system-ui';c.textAlign='center';c.fillText(lang?'START':'出发',320,spawn+28);
+ const stops=[];let num=0;
+ for(const o of w.objects)stops.push(o[4]?++num:0);
+ const paintOne=i=>{
+  const [k,x,z,scale]=w.objects[i],u=toMap(x),v=toMap(z),s=Math.min(1.54,Math.max(.69,scale))*(k==='moon'||k==='shrine'?1.26:1.03);
+  oval(c,u,v+8*s,11*s,3.8*s,'#153b3f61');
+  if(i===pick){
+   dot(c,u,v,21*s,'#fef8dd26','#193d40aa',4.1);
+   dot(c,u,v,21*s,'#00000000','#fff0b4',2.6);
+  }
+  symbol(c,k,u,v,s,p);
+  if(stops[i]){
+   dot(c,u+13*s,v-13*s,10,'#ffdc97','#483e2b',1.5);c.fillStyle='#3e3b2e';c.font='bold 12px system-ui';c.fillText(stops[i],u+13*s,v-13*s+4);
+  }
+ };
+ w.objects.map((_,i)=>i).sort((a,b)=>w.objects[a][2]-w.objects[b][2]).forEach(i=>{if(i!==pick)paintOne(i)});
+ if(pick>=0)paintOne(pick);
+ c.fillStyle=light;c.font='bold 13px system-ui';c.fillText('N',595,34);
+ polygon(c,[595,43,587,69,595,65,603,69],light);
+ line(c,32,598,32,606,light,1.4);line(c,32,602,84.75,602,light,1.4);line(c,84.75,598,84.75,606,light,1.4);
+ c.fillText('5 m',58,592);
+ $('mapLabel').textContent=w.name||t('layout');
+ const active=w.objects[pick];
+ $('mapCoords').textContent=active?'X '+active[1]+'   Z '+active[2]:'↔ 52 m';
+}
+
+function controls(){
+ $('undo').disabled=!back.length;$('redo').disabled=!forth.length;
+ $('filter').setAttribute('aria-pressed',String(only));
+ const s=stats(w.objects),issues=validate(w);
+ $('cost').textContent=s.points+' / 160';
+ $('fill').style.width=Math.min(100,s.points/1.6)+'%';
+ $('fill').style.background=s.full?'#ac5441':s.points>135?'#bc8b47':'#44765d';
+ $('nParts').textContent=t('count')+' '+w.objects.length+'/64';
+ $('nStops').textContent=t('landmarks')+' '+s.marks+'/8';
+ $('nLarge').textContent=t('large')+' '+s.large+'/12';
+ $('nBytes').textContent=(bytes(encode(w))/1024).toFixed(1)+' / 32 KiB';
+ $('errors').replaceChildren(...issues.map(k=>tag('li','',t(k))));
+ $('download').disabled=!!issues.length;
+ for(const b of $('parts').children)b.setAttribute('aria-pressed',String(tool===b.dataset.key));
+ for(const b of $('materials').children)b.setAttribute('aria-pressed',String(w.material===b.dataset.key));
+}
+function entries(scroll=false){
+ const root=$('items'),top=root.scrollTop;
+ let num=0;
+ root.replaceChildren();
+ w.objects.forEach(([type,x,z,size,mark],i)=>{
+  if(mark)num++;
+  if(only&&!mark)return;
+  const b=tag('button',mark?'entry named':'entry');
+  b.setAttribute('aria-pressed',String(i===pick));b.title=t(type)+' · '+x+', '+z;
+  b.append(tag('b','',mark?num:'·'),tag('span','',mark||t(type)),tag('small','',x+', '+z));
+  b.onclick=()=>{choose(i);$('items').querySelector('[aria-pressed=true]')?.focus({preventScroll:true})};
+  root.append(b);
+ });
+ if(!root.children.length)root.append(tag('small','',t('empty')));
+ root.scrollTop=top;
+ const chosen=root.querySelector('[aria-pressed=true]');
+ if(scroll&&chosen){
+  const rect=root.getBoundingClientRect(),item=chosen.getBoundingClientRect();
+  if(item.top<rect.top)root.scrollTop-=rect.top-item.top;
+  else if(item.bottom>rect.bottom)root.scrollTop+=item.bottom-rect.bottom;
+ }
+}
+function inspector(){
+ const a=w.objects[pick];
+ $('pick').hidden=!!a;$('editFields').hidden=!a;
+ $('index').textContent=a?'#'+(pick+1)+' · '+t(a[0]):'—';
+ if(a){
+  $('kind').value=a[0];$('x').value=a[1];$('z').value=a[2];$('scale').value=a[3];
+  $('scaleValue').textContent=a[3].toFixed(2)+'×';$('mark').value=a[4]||'';
+  $('up').disabled=pick===0;$('down').disabled=pick===w.objects.length-1;
+ }
+}
+function paint(){
+ for(const k of ['name','caption','author','seed','theme'])$(k).value=w[k];
+ controls();draw();inspector();entries(true);
+}
+function palette(){
+ $('materials').replaceChildren();
+ for(const [id,p] of Object.entries(material)){
+  const b=tag('button'),swatch=tag('b');
+  b.dataset.key=id;b.append(swatch,document.createTextNode(t(id)));
+  swatch.style.background='linear-gradient(115deg,'+p[0]+' 0 33%,'+p[3]+' 33% 66%,'+p[1]+' 66% 100%)';
+  b.onclick=()=>{
+   if(w.material===id)return;
+   push();w.material=id;controls();draw();icons();promptTool();
+  };
+  $('materials').append(b);
+ }
+ $('parts').replaceChildren();$('kind').replaceChildren();
+ for(const [k,points] of Object.entries(cost)){
+  const b=tag('button'),icon=tag('canvas');
+  icon.width=108;icon.height=96;b.append(icon,document.createTextNode(t(k)),tag('em','',points));b.dataset.key=k;
+  b.onclick=()=>{tool=tool===k?'':k;controls();promptTool()};
+  const option=tag('option','',t(k));option.value=k;$('kind').append(option);
+  $('parts').append(b);
+ }
+ icons();
+}
+function icons(){
+ for(const b of $('parts').children){
+  const c=b.querySelector('canvas').getContext('2d');
+  c.setTransform(3,0,0,3,0,0);c.clearRect(0,0,36,32);
+  symbol(c,b.dataset.key,18,18,.96,material[w.material]);
+ }
+}
+function translate(){
+ document.documentElement.lang=lang?'en':'zh-CN';document.title='Forestime · '+t('title');
+ document.querySelectorAll('[data-t]').forEach(el=>el.textContent=t(el.dataset.t));
+ $('lang').textContent=lang?'中文':'EN';
+ map.setAttribute('aria-label',t('map'));$('materials').setAttribute('aria-label',t('material'));
+ palette();paint();promptTool();
+}
+$('lang').onclick=()=>{lang=1-lang;translate()};
+$('example').onclick=()=>{changeWorld(initial);icons()};
+$('new').onclick=()=>{
+ changeWorld({format:'forestime-world',version:2,name:t('blankName'),caption:t('blankCaption'),author:t('blankAuthor'),seed:518,material:'jade',theme:'mist',objects:[['moon',0,7,1,t('blankStop')]]});
+ icons();
+};
+$('undo').onclick=()=>{restore(back,forth);icons()};
+$('redo').onclick=()=>{restore(forth,back);icons()};
+$('up').onclick=()=>shiftObject(-1);$('down').onclick=()=>shiftObject(1);$('remove').onclick=erase;$('duplicate').onclick=duplicate;
+$('filter').onclick=()=>{only=!only;controls();entries(true)};
+$('help').onclick=()=>$('guide').showModal();$('done').onclick=()=>$('guide').close();
+$('theme').onchange=e=>{push();w.theme=e.target.value;draw();controls()};
+$('seed').onchange=e=>{
+ const n=e.target.valueAsNumber;
+ if(!Number.isSafeInteger(n)||Math.abs(n)>10000000){tell(t('badSeed'),true);e.target.value=w.seed;return}
+ push();w.seed=n;draw();controls();promptTool();
+};
+for(const k of ['name','author','caption','mark']){
+ const input=$(k);let editing=false;
+ input.onblur=()=>{editing=false};
+ input.oninput=()=>{
+  if(!editing){push();editing=true}
+  if(k==='mark'){
+   if(pick<0)return;
+   const a=w.objects[pick];a.length=4;
+   if(input.value)a.push(input.value);entries();
+  }else w[k]=input.value;
+  draw();controls();
+ };
+}
+$('kind').onchange=()=>{const a=w.objects[pick].slice();a[0]=$('kind').value;update(a)};
+for(const id of ['x','z']){
+ $(id).onchange=()=>{
+  const a=w.objects[pick].slice();a[id==='x'?1:2]=round($(id).valueAsNumber);
+  update(a);
+ };
+}
+let scaleEditing=false;
+$('scale').oninput=()=>{
+ if(!scaleEditing){push();scaleEditing=true}
+ const value=$('scale').valueAsNumber;
+ w.objects[pick][3]=value;$('scaleValue').textContent=value.toFixed(2)+'×';
+ draw();controls();
+};
+$('scale').onchange=$('scale').onblur=()=>{scaleEditing=false};
+function locate(e){
+ const r=map.getBoundingClientRect();
+ return [round(((e.clientX-r.left)*side/r.width-320)/10.55),round(((e.clientY-r.top)*side/r.height-320)/10.55)];
+}
+function nearest(x,z){
+ let index=-1,best=Infinity;
+ for(let i=0;i<w.objects.length;i++){
+  const [,a,b,size]=w.objects[i],d=Math.hypot(a-x,b-z);
+  if(d<best&&d<=Math.max(1.03,size*1.15)){best=d;index=i}
+ }
+ return index;
+}
+map.addEventListener('pointerdown',e=>{
+ if(drag||e.button!==0||!e.isPrimary)return;
+ e.preventDefault();map.focus({preventScroll:true});
+ const [x,z]=locate(e),i=nearest(x,z);
+ if(i<0){
+  if(!validPosition(x,z)){tell(t('outside'),true);return}
+  if(tool)addObject([tool,x,z,1]);else choose(-1);
+  return;
+ }
+ choose(i);const o=w.objects[i];
+ drag={id:e.pointerId,ox:o[1]-x,oz:o[2]-z,old:saved()};map.dataset.drag='true';map.setPointerCapture(e.pointerId);
+});
+map.addEventListener('pointermove',e=>{
+ if(!drag||drag.id!==e.pointerId)return;
+ const [mx,mz]=locate(e),x=round(mx+drag.ox),z=round(mz+drag.oz);
+ if(!validPosition(x,z)){tell(t('outside'),true);return}
+ const a=w.objects[pick];a[1]=x;a[2]=z;draw();inspector();promptTool();
+});
+function endDrag(e){
+ if(!drag||drag.id!==e.pointerId)return;
+ const old=drag.old;drag=null;map.dataset.drag='false';
+ if(e.type==='pointercancel')w=old.world;
+ else if(encode(old.world)!==encode(w))push(old);
+ paint();promptTool();
+}
+for(const k of ['pointerup','pointercancel','lostpointercapture'])map.addEventListener(k,endDrag);
+document.addEventListener('keydown',e=>{
+ if(e.isComposing||drag||$('guide').open||e.target.matches('input,textarea,select'))return;
+ if(e.key==='Escape'){tool='';controls();promptTool();return}
+ if(e.ctrlKey||e.metaKey){
+  if(e.key.toLowerCase()==='z'){e.preventDefault();$(e.shiftKey?'redo':'undo').click()}
+  else if(e.key.toLowerCase()==='y'){e.preventDefault();$('redo').click()}
+  return;
+ }
+ if(e.target!==map||pick<0)return;
+ if(e.key==='Delete'){e.preventDefault();erase();return}
+ const steps={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowRight:[1,0],ArrowLeft:[-1,0]};
+ if(!own(steps,e.key))return;
+ e.preventDefault();
+ const a=w.objects[pick].slice(),s=e.shiftKey?1:.1,[dx,dz]=steps[e.key];
+ a[1]=round(a[1]+s*dx);a[2]=round(a[2]+s*dz);update(a);
+});
+$('open').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';
+ if(!f)return;
+ try{
+  if(f.size>32768||!/\.json$/i.test(f.name))throw Error('badFile');
+  const next=decode(new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer()));
+  changeWorld(next);icons();tell(t('imported'));
+ }catch(err){tell(t('badFile')+' '+(own(words,err.message)&&err.message!=='badFile'?t(err.message):''),true)}
+};
+$('download').onclick=()=>{
+ const str=encode(w);
+ try{decode(str)}catch{tell(t('invalid'),true);return}
+ const url=URL.createObjectURL(new Blob([str],{type:'application/json'}));
+ const a=tag('a');a.href=url;a.download='forestime-world-v2.json';a.hidden=true;
+ document.body.append(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),30000);tell(t('saved'));
+};
+translate();
+</script>
+</body>
+</html>

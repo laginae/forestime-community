@@ -55,12 +55,16 @@ namespace Forestime
                 DisplayLanguage.Enabled=english;
                 RefreshLanguage();
                 LanguageChangedForWalk();
+                if(desktopShown&&PresentTool==null)LightLink.Language(LanguageEnglish);
             };
             var voices=pane.Button(row,"问道音色…",delegate { OpenSageVoices(pane.View); },false);
             voices.Name="AppearanceSageVoices";
         }
         void RefreshLanguage()
         {
+            C<RadioButton>("PlannerNav").Content = L("我的计划","My plans");
+            C<Button>("PickPlanner").Content = L("选计划","Plans");
+            if (PlannerVisible) DrawPlans();
             var targets=app.Windows.Cast<Window>().ToArray();
             foreach(var w in targets)DisplayLanguage.Apply(w);
             DisplayLanguage.Apply(window);
@@ -68,6 +72,11 @@ namespace Forestime
             if(appearancePane!=null)DisplayLanguage.Apply(appearancePane.View);
             DisplayLanguage.Menus(tray.ContextMenuStrip.Items);
             DisplayLanguage.Menus(miniAppearanceMenu.Items);
+            RefreshEyeLanguage();
+            RefreshShellLanguage();
+            RefreshCalendarLanguage();
+            C<Button>("FindFeatures").Content=L("设置 · 找功能","Settings");
+            UpdateAtmosphereLabels();
             lastTrayText=null;editingCurrentReminder=null;UpdateView();
         }
     }
@@ -77,6 +86,17 @@ namespace Forestime
     internal static class DisplayLanguage
     {
         internal static bool Enabled;
+        // 显式双语文案随控件生命周期保存。只按对象身份查找，避免把同名的笔记或任务当成界面文案。
+        sealed class Phrase {internal string Zh,En;}
+        static readonly ConditionalWeakTable<string,Phrase> labels=new ConditionalWeakTable<string,Phrase>();
+        internal static string Local(string zh,string en,bool english)
+        {
+            string value=english?en:zh;
+            if(String.IsNullOrEmpty(value)||zh==en||value.Length>512)return value;
+            string key=String.Copy(value);
+            labels.Add(key,new Phrase{Zh=zh,En=en});
+            return key;
+        }
         static readonly DependencyProperty Watches=DependencyProperty.RegisterAttached("Watches",typeof(WatchList),typeof(DisplayLanguage));
         sealed class WatchList
         {
@@ -96,6 +116,7 @@ namespace Forestime
         static readonly DependencyProperty[] Shadow=Input.Select((x,i)=>DependencyProperty.RegisterAttached(
             "Observe"+i,typeof(object),typeof(DisplayLanguage),new PropertyMetadata(null,OnChanged))).ToArray();
         static readonly HashSet<string> Verbatim=new HashSet<string>(new[]{
+            "PlannerText","DayPlannerNames",
             "ActiveProjectName","ActiveProjectSymbol","ProjectPickerSymbol","ProjectPickerLabel","FocusPlanLine",
             "LastRoundSnippet","NotesProjectSummaryTitle","NotesProjectSummarySymbol","RoundHistoryTitle",
             "MiniCaption","MiniProjectName","MiniProjectSymbol","MottoPreview","PreviewText","TimeDisplay",
@@ -129,9 +150,10 @@ namespace Forestime
         {
             string s=d.GetValue(slot.Property) as string;
             if(s==null){slot.Source=slot.Result=null;return;}
-            if(s!=slot.Result){slot.Source=s;slot.Result=s;}
+            if(!Object.ReferenceEquals(s,slot.Result)){slot.Source=s;slot.Result=s;}
             if(slot.Source==null)return;
-            string next=Get(slot.Source);
+            Phrase explicitText;
+            string next=labels.TryGetValue(slot.Source,out explicitText)?(Enabled?explicitText.En:explicitText.Zh):Get(slot.Source);
             if(next==s)return;
             list.Applying=true;
             try{slot.Result=next;d.SetCurrentValue(slot.Property,next);}
@@ -153,6 +175,11 @@ namespace Forestime
         static void Attach(FrameworkElement f)
         {
             if(f is TextBoxBase || f is PasswordBox)return;
+            var calendar=f as DatePicker;
+            if(calendar!=null){
+                calendar.SetCurrentValue(FrameworkElement.LanguageProperty,XmlLanguage.GetLanguage(Enabled?"en-US":"zh-CN"));
+                calendar.FirstDayOfWeek=DayOfWeek.Monday;
+            }
             var text=f as TextBlock;
             if(text!=null&&BindingOperations.IsDataBound(text,TextBlock.TextProperty))
             {

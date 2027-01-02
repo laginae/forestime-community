@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
@@ -23,25 +24,30 @@ namespace Forestime
             "以惠能思想为线索，帮助来访者觉察执着，回到眼前能做的事。语气朴素，避免故弄玄虚。",
             "以王阳明的知行合一、事上磨炼为线索，由一件具体的小事谈实践与反省。",
             "以斯宾诺莎的理性与情感理论为线索，分清事实、成因、感受及可改变的条件。",
-            "以罗素的分析方法为线索，澄清概念和证据，寻找反例或检验判断的办法。"
+            "以罗素的分析方法为线索，澄清概念和证据，寻找反例或检验判断的办法。",
+            "这是星穹书斋的康德通信。用现代中文写一封简短的拟答，不冒充康德或历史书信，不加历史人物署名。围绕自律、义务、把人同时当作目的或判断的边界，贴合来信只选一个角度。可请来访者把自己的做法写成一条准则，想一想能否愿意人人遵守，或区分自己知道的和仅仅假定的。"
         };
         static readonly string[] Tones={
-            "平和、舒缓、简朴，句间自然停顿。","清朗、亲切、沉稳，稍慢。","冷静、温暖，条理清楚，语速适中。","明晰、温和、带一点幽默，吐字清楚。"
+            "平和、舒缓、简朴，句间自然停顿。","清朗、亲切、沉稳，稍慢。","冷静、温暖，条理清楚，语速适中。","明晰、温和、带一点幽默，吐字清楚。",
+            "标准普通话，平实、严谨、从容，像读一封现代来信，按句意停顿，不模仿任何人的声音。"
         };
-        internal static readonly string[] Presets={"白桦","苏打","Milo","Dean"};
+        internal static readonly string[] Presets={"白桦","苏打","Milo","Dean","mimo_default"};
         internal static readonly string[] TalkVoices={"白桦","苏打","Milo","Dean","茉莉","冰糖","Mia","Chloe","mimo_default"};
         internal bool English;
+        internal Func<string,string,CancellationToken,Task<string>> RoutedQuestion;
         static readonly string[] EnglishGuides={
             "Draw on Huineng's teachings to help the reader notice attachment and return to the present.",
             "Explore Wang Yangming's unity of knowing and doing through one small action.",
             "Use Spinoza's ideas to distinguish feelings, causes, facts and assumptions.",
-            "Use Bertrand Russell's analytic approach. Clarify the evidence and ask how to test an idea."
+            "Use Bertrand Russell's analytic approach. Clarify the evidence and ask how to test an idea.",
+            "This is Kant correspondence at the Starry Study. Write a short contemporary reply to the visitor, never an authentic letter or a signature by Kant. Explore one relevant question about autonomy, duty, treating persons as ends in themselves, or the limits of judgment. Ask what rule the visitor could will for everyone, or what remains an assumption."
         };
         static readonly string[] EnglishTones={
             "A gentle, contemplative, unhurried reading with short pauses.",
             "A warm, assured conversational reading, with crisp articulation.",
             "A calm and thoughtful reading with clear transitions between ideas.",
-            "A clear, lightly humorous reading with measured emphasis."
+            "A clear, lightly humorous reading with measured emphasis.",
+            "Read as a modern letter in clear standard English, with calm precision and natural pauses. Do not imitate any person's voice."
         };
         const string EnglishInstruction="You are a reading companion in Forestime. Speak in contemporary English, never pose as a historical person or invent direct quotations, sources, facts or authorities. Discuss only what the user sent. Never claim access to personal files or ask for private data. For medical, financial or legal decisions offer only general information and suggest consulting a professional. Give one brief question or actionable idea in plain English, preferably 15 words and strictly under 120 characters. ";
         const string Instruction="你是森时林间问道的中文阅读助手，以现代语言作思想练习，不得自称历史人物或冒充其原话。请勿杜撰引文、史料、书目或权威结论。只讨论用户实际发送的内容。不要索取隐私，也不可声称能访问本机。遇到医疗、法律等专业决策只提供一般信息并建议咨询相应专业人士。用简体中文纯文本，尽量在80字内，最多120字，结合一个具体问题或一个行动建议。";
@@ -99,8 +105,11 @@ namespace Forestime
                 string key;
                 try{key=MimoCredential.Validate(credential());}
                 catch{throw new MimoProblem("请先在「AI 工作总结 → 连接设置」保存可用的 MiMo API Key。");}
+                var bodyToSend=json.Serialize(payload);
+                if(key.Length>=8&&bodyToSend.IndexOf(key,StringComparison.Ordinal)>=0)
+                    throw new MimoProblem("发送内容疑似包含密钥，已取消。");
                 request.Headers.Add("api-key",key);
-                request.Content=new StringContent(json.Serialize(payload),Encoding.UTF8,"application/json");
+                request.Content=new StringContent(bodyToSend,Encoding.UTF8,"application/json");
                 using(var reply=await client.SendAsync(request,HttpCompletionOption.ResponseContentRead,ct).ConfigureAwait(false))
                 {
                     ct.ThrowIfCancellationRequested();
@@ -118,14 +127,25 @@ namespace Forestime
 
         internal async Task<string> AskAsync(int who,string question,List<KeyValuePair<string,string>> history,CancellationToken ct)
         {
-            if(who<0||who>=4||String.IsNullOrWhiteSpace(question)||question.Length>140)throw new MimoProblem("请填写不超过 140 字的问题。");
+            if(who<0||who>=Guides.Length||String.IsNullOrWhiteSpace(question)||question.Length>140)throw new MimoProblem("请填写不超过 140 字的问题。");
+            MimoClient.CheckInput(question);
             var messages=new List<object>{new{role="system",content=English?EnglishInstruction+EnglishGuides[who]:Instruction+Guides[who]}};
             for(int i=Math.Max(0,history.Count-3);i<history.Count;i++)
             {
+                MimoClient.CheckInput(history[i].Key);MimoClient.CheckInput(history[i].Value);
                 messages.Add(new{role="user",content=history[i].Key});
                 messages.Add(new{role="assistant",content=history[i].Value});
             }
             messages.Add(new{role="user",content=question});
+            if(RoutedQuestion!=null){
+                var context=history.Skip(Math.Max(0,history.Count-3)).SelectMany(pair=>new[]{
+                    new{speaker="user",text=pair.Key},new{speaker="assistant",text=pair.Value}}).ToArray();
+                var facts=new JavaScriptSerializer().Serialize(new{message=question,history=context});
+                string instruction=English?EnglishInstruction+EnglishGuides[who]:Instruction+Guides[who];
+                var reply=Clean(await RoutedQuestion(instruction,facts,ct).ConfigureAwait(false),121);
+                if(reply.Length==0)throw new MimoProblem("没有收到文字回答，请稍后再试。");
+                return reply.Length<=120?reply:Clean(reply,119)+"…";
+            }
             var answer=await SendAsync(new{model=ChatModel,stream=false,max_completion_tokens=320,thinking=new{type="disabled"},messages},ct).ConfigureAwait(false);
             string s=Clean(answer.content,121);
             if(s.Length==0)throw new MimoProblem("没有收到文字回答，请稍后再试。");
@@ -143,17 +163,34 @@ namespace Forestime
         }
         internal async Task<byte[]> SpeakAsync(string text,int who,string voice,CancellationToken ct,bool? english=null)
         {
-            if(who< -1||who>3||String.IsNullOrWhiteSpace(text)||text.Length>160)throw new MimoProblem("请选择一段不超过 160 字的回答。");
+            MimoClient.CheckInput(text);
+            if(who< -1||who>=Presets.Length||String.IsNullOrWhiteSpace(text)||text.Length>160)throw new MimoProblem("请选择一段不超过 160 字的回答。");
             if(who>=0&&String.IsNullOrEmpty(voice))voice=Presets[who];
             if(Array.IndexOf(who<0?Voices:TalkVoices,voice)<0)throw new MimoProblem("请选择小米预置音色。");
             string instruction=who<0?"用轻柔亲切的中文，节奏舒缓，自然地提醒休息。":(english??English)?
                 "Read the exact text in English. "+EnglishTones[who]:"请用自然普通话，按原文朗读。"+Tones[who];
+            return await SynthesizeAsync(text,voice,instruction,who<0?18:90,ct).ConfigureAwait(false);
+        }
+        // 离线口令不使用人物对话的语气，也不从计时任务、日志或网页消息读取正文。
+        internal Task<byte[]> SpeakCueAsync(string text,string voice,bool english,bool guide,CancellationToken ct)
+        {
+            if(String.IsNullOrWhiteSpace(text)||text.Length>160||Array.IndexOf(TalkVoices,voice)<0)
+                throw new MimoProblem("请检查固定提示和小米音色。");
+            string instruction=english
+                ? (guide?"Read only this short coaching cue in clear English. Start immediately, with brisk, natural timing. Never add words or repetitions."
+                        :"Read only this text in clear, friendly English, as a gentle break reminder.")
+                : (guide?"用清晰亲切的普通话原样朗读这句跟练口令。直接开口，节奏明快，不添字，不重复。"
+                        :"用轻柔亲切的中文，节奏舒缓，自然地提醒休息。");
+            return SynthesizeAsync(text,voice,instruction,18,ct);
+        }
+        async Task<byte[]> SynthesizeAsync(string text,string voice,string instruction,int maxSeconds,CancellationToken ct)
+        {
             var reply=await SendAsync(new{model=TtsModel,stream=false,messages=new[]{new{role="user",content=instruction},new{role="assistant",content=text}},audio=new{format="wav",voice}},ct).ConfigureAwait(false);
             if(reply.audio==null||String.IsNullOrWhiteSpace(reply.audio.data))throw new MimoProblem("没有收到合成语音。");
             byte[] buffer=Convert.FromBase64String(reply.audio.data);
             try
             {
-                SageVoiceAudio.Validate(buffer,who<0?18:90);
+                SageVoiceAudio.Validate(buffer,maxSeconds);
                 ct.ThrowIfCancellationRequested();
                 return buffer;
             }
@@ -214,8 +251,8 @@ namespace Forestime
         internal void Interrupt(){if(disposed)return;Stop();notify("cancelled","已停止本次操作。");}
         internal void Status()
         {
-            notify("ready",available()?"MiMo 已配置 · 发送问题及最近三轮对话。录音确认后上传，朗读发送所选回答。按量计费。":
-                "未配置 MiMo。请在「AI 工作总结 → 连接设置」保存密钥，也可继续看离线问答。");
+            notify("ready",available()?"将发送问题及最近三轮问答。录音确认后上传给 MiMo。可能计费。":
+                "请在「AI 工作总结 → 连接设置」配置文本服务，或继续看离线问答。");
         }
         void FinishRecording()
         {
@@ -238,7 +275,16 @@ namespace Forestime
             if(action=="release"){FinishRecording();return;}
             if(action!="record"&&action!="transcribe"&&action!="ask"&&action!="read"&&action!="readzh")return;
             if(VoiceBusy)return; // 已有请求时连点不重复付费。
-            if(!available()&&(action!="read"||Reader==null)&&(action!="readzh"||ReaderZh==null)){Stop();notify("error","请先在 AI 工作总结的连接设置中填写 MiMo 密钥。");return;}
+            if(action=="ask"||action=="read"||action=="readzh"){
+                bool valid=!String.IsNullOrWhiteSpace(text)&&text.Length<=(action=="ask"?140:160);
+                for(int i=0;valid&&i<text.Length;i++){
+                    if(!Char.IsSurrogate(text[i]))continue;
+                    if(!Char.IsSurrogatePair(text,i)){valid=false;break;}
+                    i++;
+                }
+                if(!valid){notify("error","请缩短内容或检查未完整的字符后重试。");return;}
+            }
+            if(!available()&&(action!="read"||Reader==null)&&(action!="readzh"||ReaderZh==null)){Stop();notify("error","请先在 AI 工作总结的连接设置中配置文本服务。");return;}
             if(action=="record")
             {
                 Stop();
@@ -262,6 +308,7 @@ namespace Forestime
             using(var job=new CancellationTokenSource())
             {
                 pending=job;
+                job.CancelAfter(TimeSpan.FromSeconds(65));
                 try
                 {
                     if(action=="ask")
@@ -332,20 +379,20 @@ namespace Forestime
             if(session==null||walk!=session||disposed||exiting||session.Failed||!session.AtlasSent||message==null||message.Length>240)return;
             var pieces=message.Split(new[]{'|'},4);
             int index;
-            if(pieces.Length<3||pieces[0]!="sagevoice"||!WalkNumber(pieces[1],3,out index))return;
+            if(pieces.Length<3||pieces[0]!="sagevoice"||!WalkNumber(pieces[1],SagePaths.Count-1,out index))return;
             string action=pieces[2],text=pieces.Length==4?pieces[3]:"";
             Action<string,string> report=(state,info)=>{
                 if(disposed||exiting||walk!=session||session.Failed)return;
                 var choice=SavedVoices;
                 var code=choice.Selected(index,LanguageEnglish);
                 int durationMs=state=="speaking"&&sageConversation!=null?sageConversation.DurationMs:0;
-                bool canRead=SageVoiceOptions.Router(code)?!String.IsNullOrEmpty(CredentialForSpeech(choice)):digestKey.Available;
+                bool canRead=!sageVoiceReadFailure&&(SageVoiceOptions.Router(code)?!String.IsNullOrEmpty(CredentialForSpeech(choice)):digestKey.Available);
                 string label=SageVoiceOptions.Label(code,LanguageEnglish);
                 var zh=choice.Selected(index,false);
-                bool canReadZh=SageVoiceOptions.Router(zh)?!String.IsNullOrEmpty(CredentialForSpeech(choice)):digestKey.Available;
+                bool canReadZh=!sageVoiceReadFailure&&(SageVoiceOptions.Router(zh)?!String.IsNullOrEmpty(CredentialForSpeech(choice)):digestKey.Available);
                 string voiceZh=SageVoiceOptions.Label(zh,LanguageEnglish);
                 string textOut=LanguageEnglish&&state!="answer"&&state!="transcript"?SageVoiceOptions.Translate(info):info;
-                PostWalk(session,new{kind="sagevoice",sage=index,state,text=textOut,available=digestKey.Available,voice=label,canRead,voiceZh,canReadZh,durationMs,playing=durationMs>0});
+                PostWalk(session,new{kind="sagevoice",sage=index,state,text=textOut,available=TextAvailable,provider=ServiceName,canTranscribe=digestKey.Available,voice=label,canRead,voiceZh,canReadZh,durationMs,playing=durationMs>0});
             };
             if(action=="settings"){
                 if(session.View.WindowState!=WindowState.Minimized && !speechReminder && duePane==null && reminder==null)
@@ -365,7 +412,18 @@ namespace Forestime
                 StopSageVoice();
                 sageVoiceOwner=session;
                 var client=new SageMimo(digestKey.Read){English=LanguageEnglish};
-                sageConversation=new SageConversation(index,client,()=>digestKey.Available,report);
+                var route=settings.Digests.Service;
+                var model=settings.Digests.ModelFor(true);
+                int generation=textAccess.Generation;
+                if(route!=null && route!=TextService.MiMo){
+                    client.RoutedQuestion=async (instruction,facts,ct)=>{
+                        if(textAccess.Generation!=generation||route!=settings.Digests.Service)throw new MimoProblem("文本服务已更改，请重新进入居所。");
+                        var key=TextKeyFor(model);
+                        using(var sender=new MimoClient())
+                            return await sender.CompleteAsync(instruction,facts,key,ct,384,model,false,TextPurpose.GuideQuestion).ConfigureAwait(false);
+                    };
+                }
+                sageConversation=new SageConversation(index,client,()=>generation==textAccess.Generation&&route==settings.Digests.Service&&TextAvailable,report);
                 sageConversation.Reader=(phrase,token)=>ReadSageText(SavedVoices,index,LanguageEnglish,phrase,client,token);
                 sageConversation.ReaderZh=(phrase,token)=>ReadSageText(SavedVoices,index,false,phrase,client,token);
             }
@@ -373,6 +431,15 @@ namespace Forestime
                 report("error","请重新进入居所开始对话。");return;
             }
             if(action=="release"||action=="stop"||action=="status"){sageConversation.Command(action,text);return;}
+            if(sageVoiceReadFailure&&(action=="read"||action=="readzh")){
+                report("error",L("音色设置无法读取，朗读已暂停。原文件已保留。","Could not read voice settings. Reading paused. The original file is preserved."));return;
+            }
+            if(MeetingQuiet&&(action=="read"||action=="readzh"||action=="record"||action=="transcribe")){
+                report("cancelled",L("免打扰已开启，语音已停止。","Quiet time is on. Voice stopped."));return;
+            }
+            if((action=="record"||action=="transcribe")&&!digestKey.Available){
+                report("error",L("语音转写需单独配置 MiMo。","Transcription requires a MiMo key."));return;
+            }
             if(speechReminder||duePane!=null||reminder!=null||session.View.WindowState==WindowState.Minimized||
                 coachHost.ActiveSurface==BreakSurface.Coach||session.InBreak&&(!engine.IsBreak||engine.State!=RunState.Running||engine.Remaining(DateTime.UtcNow)<1000))
             {

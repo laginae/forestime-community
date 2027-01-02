@@ -4,6 +4,7 @@ import {Batch,TAU,tint} from './geometry.js';
 import {random,mix} from './atlas.js';
 import {sageSculpture} from './sagefigureart.js';
 import {addPaper,addLetter} from './sageinscriptions.js';
+import {starryStudy} from './starstudy.js';
 
 const PI=Math.PI;
 function mapPlane(scene,x,y,z,w,h,width,height,draw){
@@ -197,6 +198,7 @@ function zoneProp(space,index,b,l){
 }
 
 export function chamber(space,index,night,eco){
+  if(index===4)return starryStudy(space,night,eco);
   const {scene}=space,east=index<=1,monk=index===0,scholar=index===1,r=random(354+index);
   const b=new Batch(513),l=new Batch(336),glows=space.glows=[];
   const wood=['#773a23','#714537','#563322','#52342a'][index],gold='#be965a',

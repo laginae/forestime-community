@@ -23,6 +23,7 @@ namespace Forestime
         public string name, form, coat, light, accent, ornament;
         public static SpiritStyle Parse(string text)
         {
+            WorldDataCheck.CheckSpirit(text);
             var obj = new JavaScriptSerializer { MaxJsonLength = 4096, RecursionLimit = 5 }.DeserializeObject(text) as Dictionary<string, object>;
             if (obj == null || obj.Count != 8 || !(obj["version"] is int) || (int)obj["version"] != 1 || (string)obj["format"] != "forestime-spirit")
                 throw new InvalidDataException();
@@ -145,6 +146,118 @@ namespace Forestime
             if(tick>0)d.DrawLine(Line(style.light,1.7),new Point(22,90),new Point(22+tick,90));
         }
     }
+    // 宿主在预览、安装和每次重新启用时独立复核。网页消息不能指定文件名或资源地址。
+    internal static class WorldDataCheck
+    {
+        static bool Label(object value,int max)
+        {
+            var s=value as string;
+            return !String.IsNullOrWhiteSpace(s)&&s.Length<=max &&
+                !Regex.IsMatch(s,@"[<>\x00-\x1F\x7F\u202a-\u202e\u2066-\u2069]|[a-z][a-z0-9+.\-]*\s*:|[\\/]{2}|\.\.[\\/]",RegexOptions.IgnoreCase);
+        }
+        static double Number(object value,double limit)
+        {
+            if(!(value is int || value is long || value is decimal || value is double))throw new InvalidDataException();
+            double v=Convert.ToDouble(value,CultureInfo.InvariantCulture);
+            if(Double.IsInfinity(v)||Double.IsNaN(v)||Math.Abs(v)>limit)throw new InvalidDataException();
+            return v;
+        }
+        // 严格读取单层对象与数字、文本、数组，先挡下重复键和宽松反序列化器接受的非 JSON 写法。
+        // 数组深度限定为“构件列表 → 一项构件”。禁止嵌套对象，含类型提示的对象无法进入反序列化器。
+        static readonly Regex Token = new Regex(@"\G[ \n\r\t]*(?<t>""(?:[^""\\\x00-\x1f]|\\(?:[""\\/bfnrt]|u[0-9a-fA-F]{4}))*""|-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?|[][{}:,])[ \n\r\t]*",RegexOptions.CultureInvariant,TimeSpan.FromMilliseconds(250));
+        sealed class Syntax
+        {
+            readonly string text;
+            int pos;
+            string token;
+            void Read()
+            {
+                if(pos>=text.Length){token=null;return;}
+                var m=Token.Match(text,pos);
+                if(!m.Success)throw new InvalidDataException();
+                pos+=m.Length;token=m.Groups["t"].Value;
+            }
+            bool Eat(string s){if(token!=s)return false;Read();return true;}
+            void Need(string s){if(!Eat(s))throw new InvalidDataException();}
+            void Value(int level)
+            {
+                if(Eat("[")){
+                    if(level>=2)throw new InvalidDataException();
+                    int count=0;
+                    do{if(++count>(level==0?64:5))throw new InvalidDataException();Value(level+1);}while(Eat(","));
+                    Need("]");return;
+                }
+                if(token==null||"{}[]:,".Contains(token))throw new InvalidDataException();
+                Read();
+            }
+            public Syntax(string raw,bool spirit=false)
+            {
+                text=raw;Read();Need("{");
+                var fields=new HashSet<string>(StringComparer.Ordinal);
+                var serializer=new JavaScriptSerializer{MaxJsonLength=32768,RecursionLimit=3};
+                string[] allowed=spirit?new[]{"format","version","name","form","coat","light","accent","ornament"}:new[]{"format","version","name","caption","theme","seed","objects","author","material"};
+                do{
+                    if(token==null||token[0]!='"')throw new InvalidDataException();
+                    string field=serializer.Deserialize<string>(token);
+                    if(!allowed.Contains(field)||!fields.Add(field))throw new InvalidDataException();
+                    Read();Need(":");Value(0);
+                }while(Eat(","));
+                Need("}");if(token!=null)throw new InvalidDataException();
+            }
+        }
+        static readonly Dictionary<string,int> Cost = new Dictionary<string,int>{
+            {"shrine",16},{"moon",10},{"beacon",8},{"blossom",7},{"bamboo",5},{"lotus",5},
+            {"arch",3},{"pine",2},{"lantern",2},{"crystal",2},{"stone",1}};
+        internal static string Validate(string raw)
+        {
+            if(String.IsNullOrWhiteSpace(raw)||LocalFiles.Utf8.GetByteCount(raw)>32768)throw new InvalidDataException();
+            new Syntax(raw);
+            var data=new JavaScriptSerializer{RecursionLimit=5,MaxJsonLength=32768}.DeserializeObject(raw) as Dictionary<string,object>;
+            bool v2=data!=null&&Object.Equals(data["version"],2);
+            string[] fields={"format","version","name","caption","theme","seed","objects"};
+            if(data==null||data.Count!=(v2?9:7)||!fields.All(data.ContainsKey)||
+               !Object.Equals(data["format"],"forestime-world")||(!v2&&!Object.Equals(data["version"],1))||
+               !Label(data["name"],20)||!Label(data["caption"],60)||
+               !new[]{"tide","dawn","mist"}.Contains(data["theme"] as string))throw new InvalidDataException();
+            if(v2&&(!Regex.IsMatch(data["author"] as string??"",@"\A[\p{L}\p{Nd}· _-]{1,24}\z")||
+                String.IsNullOrWhiteSpace((string)data["author"])||
+                !new[]{"jade","lacquer","porcelain"}.Contains(data["material"] as string)))throw new InvalidDataException();
+            double seed=Number(data["seed"],10000000);
+            var objects=data["objects"] as object[];
+            if(seed!=Math.Truncate(seed)||objects==null||objects.Length<1||objects.Length>64)throw new InvalidDataException();
+            int marks=0,large=0,points=0;
+            foreach(var o in objects){
+                var part=o as object[];
+                if(part==null||part.Length<4||part.Length>5)throw new InvalidDataException();
+                var type=part[0] as string;
+                if(type==null||!Cost.ContainsKey(type)||(!v2&&(type=="moon"||type=="bamboo"||type=="lotus")))throw new InvalidDataException();
+                double x=Number(part[1],26),z=Number(part[2],26);
+                if(Number(part[3],1.65)<.45||x*x+z*z>676||x*x+(z-18)*(z-18)<16)throw new InvalidDataException();
+                if(part.Length==5){if(!Label(part[4],18))throw new InvalidDataException();marks++;}
+                points+=Cost[type];
+                if(Cost[type]>=7)large++;
+            }
+            if(marks==0||marks>8||large>12||v2&&points>160)throw new InvalidDataException();
+            return (string)data["name"];
+        }
+        internal static void CheckSpirit(string raw){
+            if(String.IsNullOrWhiteSpace(raw)||LocalFiles.Utf8.GetByteCount(raw)>4096)throw new InvalidDataException();
+            new Syntax(raw,true);
+        }
+        internal static string FileFor(string profile,string key,string suffix,bool spirit=false)
+        {
+            if(!Regex.IsMatch(key??"",@"\A[a-f0-9]{64}\z") || (suffix!=".json"&&suffix!=".off"))throw new InvalidDataException();
+            string dir=Path.GetFullPath(profile);
+            if(Directory.Exists(dir)&&(File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException();
+            foreach(var item in new[]{"extensions",spirit?"spirits":"worlds"}){
+                dir=Path.Combine(dir,item);
+                if(Directory.Exists(dir)&&(File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException();
+            }
+            var file=Path.Combine(dir,key+suffix);
+            if(File.Exists(file)&&(File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException();
+            return file;
+        }
+    }
     public sealed partial class DesktopController
     {
         readonly Dictionary<string,SpiritStyle> spiritStyles = new Dictionary<string,SpiritStyle>(StringComparer.Ordinal);
@@ -168,7 +281,9 @@ namespace Forestime
         {
             string dir=AddonFolder(group);
             try{
-                if(Directory.Exists(dir)&&(File.GetAttributes(dir)&FileAttributes.ReparsePoint)==0)
+                if(Directory.Exists(dir)&&(File.GetAttributes(dir)&FileAttributes.ReparsePoint)==0&&
+                    (File.GetAttributes(store.DirectoryPath)&FileAttributes.ReparsePoint)==0&&
+                    (File.GetAttributes(FilePath.GetDirectoryName(dir))&FileAttributes.ReparsePoint)==0)
                     return Directory.EnumerateFiles(dir,"*.json").Where(f=>Regex.IsMatch(FilePath.GetFileName(f),@"\A[a-f0-9]{64}\.json\z")).Take(12).ToArray();
             }catch{}
             return new string[0];
@@ -216,23 +331,35 @@ namespace Forestime
         }
         void ImportSpirit()
         {
-            var dlg=new Microsoft.Win32.OpenFileDialog{Filter="森时桌宠外观|*.json",Title="选择一个桌宠外观"};
+            var dlg=new Microsoft.Win32.OpenFileDialog{Filter=L("森时桌宠外观|*.json","Forestime desk spirit|*.json"),Title=L("选择一个桌宠外观","Choose a desk spirit")};
             if(dlg.ShowDialog()!=true)return;
             try{
                 string text=AddonRead(dlg.FileName,4096),key=LocalFiles.Hash(text);
                 var style=SpiritStyle.Parse(text);
                 if(!spiritStyles.ContainsKey(key)&&AddonList("spirits").Count()>=12)throw new InvalidDataException();
-                if(MessageBox.Show("安装「"+style.name+"」并切换到桌宠？","森时 · 桌宠",MessageBoxButton.OKCancel)!=MessageBoxResult.OK)return;
-                LocalFiles.Atomic(FilePath.Combine(AddonFolder("spirits"),key+".json"),LocalFiles.Utf8.GetBytes(text));
+                if(ToolPane.Ask(window,L("桌宠外观","Desk spirit"),
+                    L("安装「"+style.name+"」并切换到桌宠？","Install \""+style.name+"\" and switch to desk spirit?"),
+                    new[]{L("安装并切换","Install"),L("取消","Cancel")},0)!=0)return;
+                LocalFiles.Atomic(WorldDataCheck.FileFor(store.DirectoryPath,key,".json",true),LocalFiles.Utf8.GetBytes(text));
                 ReloadSpirits();ShowSpirit(true,key);
-            }catch{MessageBox.Show("未能安装。请检查外观格式和文件大小（最多 4 KB）。最多安装 12 款。","森时 · 桌宠");}
+            }catch{
+                ToolPane.Ask(window,L("桌宠外观","Desk spirit"),
+                    L("未能安装。请检查外观格式和文件大小（最多 4 KB）。最多安装 12 款。","Could not install. Check JSON format and size (up to 4 KB). At most 12 spirits."),
+                    new[]{L("知道了","OK")},0);
+            }
         }
         void RemoveSpirit()
         {
             string key=SpiritKey;
-            if(key.Length!=64||MessageBox.Show("移除当前外观并恢复小叶精灵？","森时",MessageBoxButton.OKCancel)!=MessageBoxResult.OK)return;
-            try{File.Delete(FilePath.Combine(AddonFolder("spirits"),key+".json"));ReloadSpirits();ShowSpirit(settings.MiniSpirit,"leaf");}
-            catch{MessageBox.Show("外观移除失败，请稍后重试。","森时");}
+            if(key.Length!=64||ToolPane.Ask(window,L("移除外观","Remove spirit"),
+                L("移除当前外观并恢复小叶精灵？","Remove this spirit and restore Leaf Spirit?"),
+                new[]{L("移除","Remove"),L("取消","Cancel")},0)!=0)return;
+            try{File.Delete(WorldDataCheck.FileFor(store.DirectoryPath,key,".json",true));ReloadSpirits();ShowSpirit(settings.MiniSpirit,"leaf");}
+            catch{
+                ToolPane.Ask(window,L("移除外观","Remove spirit"),
+                    L("外观移除失败，请稍后重试。","Could not remove the spirit. Try again later."),
+                    new[]{L("知道了","OK")},0);
+            }
         }
         void WireSpirit()
         {
@@ -278,45 +405,106 @@ namespace Forestime
 
         // WebView 只接收所选文件内容。安装时必须匹配刚预览过的文件摘要。
         string pendingWorld;
+        // 仅保留这个窗口上一次通过校验、由本人移除的本机异境。
+        static string KeepRemovedWorld(string raw,string key)
+        {
+            if(raw==null||LocalFiles.Hash(raw)!=key)return null;
+            WorldDataCheck.Validate(raw);return raw;
+        }
         WalkSession pendingOwner;
+        void ClearWorldPreview(WalkSession session)
+        {
+            if(pendingOwner!=session)return;
+            pendingOwner=null;pendingWorld=null;
+            if(session!=null)session.View.Closed-=CancelWorldPreview;
+        }
+        void CancelWorldPreview(object sender,EventArgs unused)
+        {
+            if(pendingOwner!=null&&pendingOwner.View==sender)ClearWorldPreview(pendingOwner);
+        }
         void WorldMessage(WalkSession session,string message)
         {
             try
             {
+                if(session==null||session!=walk)return;
+                if(message=="world|cancel"){ClearWorldPreview(session);return;}
                 if(message=="world|import")
                 {
-                    pendingWorld=null;pendingOwner=null;
-                    var picker=new Microsoft.Win32.OpenFileDialog{Filter="森时异境|*.json",Title="预览一个异境"};
+                    ClearWorldPreview(pendingOwner);
+                    var picker=new Microsoft.Win32.OpenFileDialog{Filter="Forestime · JSON|*.json",Title=LanguageEnglish?"Preview a world":"预览一个异境"};
                     if(picker.ShowDialog(session.View)!=true || session!=walk)return;
+                    if(!String.Equals(FilePath.GetExtension(picker.FileName),".json",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
                     string input=AddonRead(picker.FileName,32768);
+                    WorldDataCheck.Validate(input);
                     pendingWorld=input;pendingOwner=session;
+                    session.View.Closed+=CancelWorldPreview;
                     PostWalk(session,new {kind="world",preview=input,key=LocalFiles.Hash(input)});
                     return;
                 }
                 if(message.StartsWith("world|install|",StringComparison.Ordinal)){
                     string key=message.Substring(14);
                     if(session!=pendingOwner||pendingWorld==null||key!=LocalFiles.Hash(pendingWorld))throw new InvalidDataException();
-                    string file=FilePath.Combine(AddonFolder("worlds"),key+".json");
-                    if(!File.Exists(file)&&AddonList("worlds").Count()>=12)throw new InvalidDataException();
+                    WorldDataCheck.Validate(pendingWorld);
+                    string file=WorldDataCheck.FileFor(store.DirectoryPath,key,".json");
+                    if(File.Exists(file)||AddonList("worlds").Count()>=12)throw new InvalidDataException();
                     LocalFiles.Atomic(file,LocalFiles.Utf8.GetBytes(pendingWorld));
-                    pendingWorld=null;pendingOwner=null;
+                    if(session.LastRemovedWorld!=null&&LocalFiles.Hash(session.LastRemovedWorld)==key)session.LastRemovedWorld=null;
+                    ClearWorldPreview(session);
+                }else if(message.StartsWith("world|disable|",StringComparison.Ordinal)||message.StartsWith("world|enable|",StringComparison.Ordinal)){
+                    var parts=message.Split('|');
+                    if(parts.Length!=3)throw new InvalidDataException();
+                    var file=WorldDataCheck.FileFor(store.DirectoryPath,parts[2],".json");
+                    var marker=WorldDataCheck.FileFor(store.DirectoryPath,parts[2],".off");
+                    if(!AddonList("worlds").Contains(file))throw new InvalidDataException();
+                    if(parts[1]=="disable")LocalFiles.Atomic(marker,new byte[]{1});
+                    else{
+                        string text=AddonRead(file,32768);
+                        if(LocalFiles.Hash(text)!=parts[2])throw new InvalidDataException();
+                        WorldDataCheck.Validate(text);
+                        if(File.Exists(marker))File.Delete(marker);
+                    }
+                }else if(message.StartsWith("world|undo|",StringComparison.Ordinal)){
+                    string key=message.Substring(11);
+                    var raw=KeepRemovedWorld(session.LastRemovedWorld,key);
+                    if(raw==null||AddonList("worlds").Count()>=12)throw new InvalidDataException();
+                    var target=WorldDataCheck.FileFor(store.DirectoryPath,key,".json");
+                    var marker=WorldDataCheck.FileFor(store.DirectoryPath,key,".off");
+                    if(File.Exists(target))throw new InvalidDataException();
+                    if(session.LastRemovedOff)LocalFiles.Atomic(marker,new byte[]{1});
+                    LocalFiles.Atomic(target,LocalFiles.Utf8.GetBytes(raw));
+                    session.LastRemovedWorld=null;
                 }else if(message.StartsWith("world|remove|",StringComparison.Ordinal)){
                     string key=message.Substring(13);
                     if(!Regex.IsMatch(key,@"\A[a-f0-9]{64}\z"))throw new InvalidDataException();
-                    string file=FilePath.Combine(AddonFolder("worlds"),key+".json");
+                    string file=WorldDataCheck.FileFor(store.DirectoryPath,key,".json");
+                    string marker=WorldDataCheck.FileFor(store.DirectoryPath,key,".off");
                     if(!AddonList("worlds").Contains(file))throw new InvalidDataException();
+                    string old=null;
+                    try{old=KeepRemovedWorld(AddonRead(file,32768),key);}
+                    catch(InvalidDataException){}catch(IOException){}catch(ArgumentException){}
+                    bool off=File.Exists(marker);
                     File.Delete(file);
+                    session.LastRemovedWorld=old;session.LastRemovedOff=off;
+                    if(File.Exists(marker))File.Delete(marker);
                 }else if(message!="world|list")return;
                 var items=new List<object>();
                 foreach(string path in AddonList("worlds")){
+                    string key=FilePath.GetFileNameWithoutExtension(path);
                     try{
-                        string raw=AddonRead(path,32768),key=LocalFiles.Hash(raw);
-                        if(key==FilePath.GetFileNameWithoutExtension(path))items.Add(new{key=key,raw=raw});
-                    }catch{}
+                        var raw=AddonRead(WorldDataCheck.FileFor(store.DirectoryPath,key,".json"),32768);
+                        if(key!=LocalFiles.Hash(raw))throw new InvalidDataException();
+                        var name=WorldDataCheck.Validate(raw);
+                        bool disabled=File.Exists(WorldDataCheck.FileFor(store.DirectoryPath,key,".off"));
+                        items.Add(new{key,name,disabled,bytes=LocalFiles.Utf8.GetByteCount(raw),raw=disabled?null:raw});
+                    }catch{items.Add(new{key,disabled=true,invalid=true});}
                 }
-                PostWalk(session,new{kind="world",items=items});
+                string token=session.LastRemovedWorld==null?"":LocalFiles.Hash(session.LastRemovedWorld);
+                PostWalk(session,new{kind="world",items=items,undo=token});
             }
-            catch{PostWalk(session,new{kind="world",error="无法读取或保存异境。请检查文件、目录权限与容量（最多 12 个，每个 32 KB）。"});}
+            catch{
+                if(message=="world|import"||message.StartsWith("world|install|",StringComparison.Ordinal))ClearWorldPreview(session);
+                PostWalk(session,new{kind="world",error="无法读取或保存异境。检查 JSON 格式、文件完整性和安装容量。每份最多 32 KiB，v2 最多 160 点。"});
+            }
         }
     }
 }

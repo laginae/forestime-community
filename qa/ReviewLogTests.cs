@@ -167,22 +167,33 @@ static class ReviewLogTests
         File.WriteAllText(orphan, "old"); File.WriteAllText(shortOrphan, "current"); File.WriteAllText(keep, "keep");
         string stateTemp = Path.Combine(profile, "state.json.tmp"); File.WriteAllText(stateTemp, "incomplete");
         string backupTemp = Path.Combine(profile, StateStore.ReminderBackupTemp); File.WriteAllText(backupTemp, "old recovery copy");
+        string credential=Path.Combine(profile,"deepseek-key.dpapi");
+        string generated=credential+"."+Guid.NewGuid().ToString("N")+".tmp";
+        string lookalike=credential+".readme.tmp";
+        string unrelatedTemp=Path.Combine(profile,"unrelated."+Guid.NewGuid().ToString("N")+".tmp");
+        foreach(var testPath in new[]{credential,generated,lookalike,unrelatedTemp})File.WriteAllText(testPath,"fixture");
         string cleaned = log.ClearTemporaryFiles();
-        Check(cleaned.Contains("4 个") && !File.Exists(orphan) && !File.Exists(shortOrphan) && !File.Exists(stateTemp) && !File.Exists(backupTemp), "cache cleanup recognizes current and legacy owned temp files");
+        Check(!File.Exists(generated) && File.Exists(credential) && File.Exists(lookalike) && File.Exists(unrelatedTemp),
+            "only exact credential temporary names are removed");
+        Check(cleaned.Contains("5 个") && !File.Exists(orphan) && !File.Exists(shortOrphan) && !File.Exists(stateTemp) && !File.Exists(backupTemp), "cache cleanup recognizes current and legacy owned temp files");
         Check(File.Exists(keep) && File.Exists(auto) && File.Exists(allPath) && store.Load().Work.Trees.Count == 1, "cleanup preserves history and exports");
         string status;
         WorkRecords priorRecords = state.Work;
+        state.ReturnStep = "revise graph"; state.ReturnStepOwner = "synthetic";
         Check(store.Save(state), "prepare regular state backup before reset");
         string backupBefore = File.ReadAllText(Path.Combine(profile, "state.json.bak"));
         using (FileStream blockState = new FileStream(stateTemp, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
         {
             Check(!log.ResetHistory(store, state, stats, clock.Now, out status), "failed state commit aborts reset");
+            Check(state.ReturnStep=="revise graph" && state.ReturnStepOwner=="synthetic","restore the private return step after failure");
             Check(File.ReadAllText(auto) == csv && Object.ReferenceEquals(state.Work, priorRecords) && stats.TreeCount == 1 && state.History.Count == 1, "failed reset restores auto log and in-memory history");
             Check(File.ReadAllText(Path.Combine(profile, "state.json.bak")) == backupBefore, "failed reset also restores the normal state backup");
         }
         engine.StartStopwatch(clock.Now); state.Timer = engine.Snapshot();
         Check(store.Save(state), "make pre-reset snapshot");
         Check(log.ResetHistory(store, state, stats, clock.Now, out status), "explicit history reset commits");
+        var afterClear=store.Load();
+        Check(afterClear.ReturnStep==null && afterClear.ReturnStepOwner==null && state.ReturnStep==null,"erase the private return step in the same commit");
         Eq(stats.TreeCount, 0, "forest reset"); Eq(stats.TotalTicks, 0, "work reset"); Eq(stats.TotalRestTicks, 0, "rest reset");
         Check(stats.TreeProgressTicks == 0 && stats.FirstDay == null && state.History.Count == 0, "forest progress and recent reminders reset");
         Check(stats.Category == 2 && stats.SpeciesFor(2) == 3 && store.Load().MiniWidgetNatural && state.Timer.State == (int)RunState.Running, "reset keeps timer and preferences");

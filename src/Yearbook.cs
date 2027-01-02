@@ -30,13 +30,15 @@ namespace Forestime
         [DataMember] public string[] views = new string[3];
         const string Filename = "yearbook-local.dat";
         const int MaxLength = 512 * 1024;
-        public static void Clear(string dir) { File.Delete(Path.Combine(dir, Filename)); }
+        public static void Clear(string dir) { LocalFiles.ForgetSecret(Path.Combine(dir, Filename)); }
         public static YearShelf Read(string dir)
         {
             string path = Path.Combine(dir, Filename);
-            if (!File.Exists(path)) return new YearShelf();
-            if (new FileInfo(path).Length > MaxLength) throw new InvalidDataException();
-            var data = ProtectedData.Unprotect(File.ReadAllBytes(path), null, DataProtectionScope.CurrentUser);
+            byte[] encrypted;
+            try { encrypted=LocalFiles.ReadPrivate(path,MaxLength); }
+            catch(FileNotFoundException) { return new YearShelf(); }
+            catch(DirectoryNotFoundException) { return new YearShelf(); }
+            var data = ProtectedData.Unprotect(encrypted, null, DataProtectionScope.CurrentUser);
             try
             {
                 var copy = LocalFiles.Parse<YearShelf>(LocalFiles.Utf8.GetString(data));
@@ -56,7 +58,7 @@ namespace Forestime
             {
                 var enc = ProtectedData.Protect(data, null, DataProtectionScope.CurrentUser);
                 if (enc.Length > MaxLength) throw new IOException();
-                LocalFiles.Atomic(Path.Combine(dir, Filename), enc);
+                LocalFiles.WritePrivate(Path.Combine(dir, Filename), enc);
             }
             finally { Array.Clear(data, 0, data.Length); }
         }
@@ -79,21 +81,38 @@ namespace Forestime
         {
             var l=letters.Find(a=>a.id==id);
             if(action=="write"){
-                if(String.IsNullOrWhiteSpace(text)||text.Length>144||text.Any(c=>Char.IsControl(c)&&c!='\n'&&c!='\r'))
-                    throw new ArgumentException("短笺请写 1 至 144 个字。");
+                string customDue=null;
+                string body=text??"";
+                if(body.Length>=11 && body[4]=='-' && body[7]=='-' && body[10]=='|'){
+                    string candidate=body.Substring(0,10);
+                    if(!LocalFiles.IsDay(candidate))throw new ArgumentException(DisplayLanguage.Enabled?"Please check the delivery date.":"请核对送达日期。");
+                    DateTime parsed=YearWeek.ParseDay(candidate);
+                    if(parsed.Date<=today.Date||parsed.Date>today.Date.AddYears(2))
+                        throw new ArgumentException(DisplayLanguage.Enabled?"Choose a delivery date from tomorrow up to 2 years ahead.":"送达日期须在明天至两年以内。");
+                    customDue=candidate;
+                    body=body.Substring(11);
+                }
+                if(String.IsNullOrWhiteSpace(body)||body.Length>144||body.Any(c=>Char.IsControl(c)&&c!='\n'&&c!='\r'))
+                    throw new ArgumentException(DisplayLanguage.Enabled?"Please write 1 to 144 characters.":"短笺请写 1 至 144 个字。");
                 if(id=="new"){
-                    if(letters.Count>=256)throw new ArgumentException("已存 256 封，请先删除不再需要的短笺。");
-                    l=new Letter{id=Guid.NewGuid().ToString("N"),due=LocalFiles.Day(today.AddDays(1))};
+                    if(letters.Count>=256)throw new ArgumentException(DisplayLanguage.Enabled?"Up to 256 letters stored. Remove old ones first.":"已存 256 封，请先删除不再需要的短笺。");
+                    l=new Letter{id=Guid.NewGuid().ToString("N"),due=customDue??LocalFiles.Day(today.AddDays(1))};
                     letters.Insert(0,l);
                 }
-                else if(l==null)throw new ArgumentException("来信已经移除。");
-                l.text=text.Trim();
-                return id=="new"?"已折好。明天主动打开纸飞机即可阅读。":"已保存修改。";
+                else{
+                    if(l==null)throw new ArgumentException(DisplayLanguage.Enabled?"This letter was removed.":"来信已经移除。");
+                    if(customDue!=null)l.due=customDue;
+                }
+                l.text=body.Trim();
+                if(id=="new") return DisplayLanguage.Enabled
+                    ? "Folded. Open your paper plane on " + l.due + " to read it."
+                    : (customDue==null ? "已折好。明天主动打开纸飞机即可阅读。" : "已折好。将在 " + l.due + " 送达纸飞机信箱。");
+                return DisplayLanguage.Enabled ? "Changes saved." : "已保存修改。";
             }
-            if(l==null)throw new ArgumentException("来信已经移除。");
-            if(action=="remove-letter"){letters.Remove(l);return "已删除这封信。";}
+            if(l==null)throw new ArgumentException(DisplayLanguage.Enabled?"This letter was removed.":"来信已经移除。");
+            if(action=="remove-letter"){letters.Remove(l);return DisplayLanguage.Enabled?"Letter deleted.":"已删除这封信。";}
             l.archived=action=="archive";
-            return l.archived?"已归档。":"已移回信箱。";
+            return l.archived?(DisplayLanguage.Enabled?"Archived.":"已归档。"):(DisplayLanguage.Enabled?"Moved back to inbox.":"已移回信箱。");
         }
     }
 
@@ -164,24 +183,31 @@ namespace Forestime
             return week;
         }
         internal string Title(){return start+"  —  "+end;}
-        internal static string Duration(long t){return (t/60000)+" 分 "+((t/1000)%60)+" 秒";}
-        internal string Summary(){
-            return Duration(ms)+"　·　"+trees+" 棵树　·　"+(partial?"共同培育信息不全":"共同培育 "+shared+" 棵");
+        internal static string Duration(long t){return Duration(t,DisplayLanguage.Enabled);}
+        internal static string Duration(long t,bool english){
+            return english ? ((t/60000)+"m "+((t/1000)%60)+"s") : ((t/60000)+" 分 "+((t/1000)%60)+" 秒");
         }
-        internal string Markdown(string mark)
+        internal string Summary(){return Summary(DisplayLanguage.Enabled);}
+        internal string Summary(bool english){
+            if(english) return Duration(ms,true)+"  ·  "+trees+(trees==1?" tree":" trees")+"  ·  "+(partial?"Co-cultivation incomplete":"Co-cultivated "+shared);
+            return Duration(ms,false)+"　·　"+trees+" 棵树　·　"+(partial?"共同培育信息不全":"共同培育 "+shared+" 棵");
+        }
+        internal string Markdown(string mark){return Markdown(mark,DisplayLanguage.Enabled);}
+        internal string Markdown(string mark,bool english)
         {
             var sb=new StringBuilder();
-            sb.AppendLine("# 森时 · 一周成林").AppendLine().AppendLine(Title()).AppendLine().AppendLine(Summary());
+            sb.AppendLine(english?"# Forestime · Week in the Woods":"# 森时 · 一周成林").AppendLine().AppendLine(Title()).AppendLine().AppendLine(Summary(english));
             if(!String.IsNullOrEmpty(mark)){
                 // 明确勾选后才包含木签。转义标点，避免导出嵌入式图片或链接。
-                sb.AppendLine().AppendLine("> 木签　"+System.Text.RegularExpressions.Regex.Replace(mark,@"[\\\x60*_\[\]{}()<>#+!|&~]",@"\$0"));
+                sb.AppendLine().AppendLine((english?"> Milestone  ":"> 木签　")+System.Text.RegularExpressions.Regex.Replace(mark,@"[\\\x60*_\[\]{}()<>#+!|&~]",@"\$0"));
             }
-            sb.AppendLine().AppendLine("| 日期 | 工作投入 | 参与树数 |").AppendLine("|---|---:|---:|");
-            foreach(var d in days)sb.AppendLine("| "+d.date+" | "+Duration(d.ms)+" | "+d.count+" |");
-            sb.AppendLine().AppendLine("基于当前记录重新汇总。工时归入实际工作日，树木归入种植日。");
+            sb.AppendLine().AppendLine(english?"| Date | Focus Time | Trees |":"| 日期 | 工作投入 | 参与树数 |").AppendLine("|---|---:|---:|");
+            foreach(var d in days)sb.AppendLine("| "+d.date+" | "+Duration(d.ms,english)+" | "+d.count+" |");
+            sb.AppendLine().AppendLine(english?"Recomputed from current local records. Focus belongs to the day worked; trees belong to the day planted.":"基于当前记录重新汇总。工时归入实际工作日，树木归入种植日。");
             return sb.ToString();
         }
-        internal byte[] Picture(string mark)
+        internal byte[] Picture(string mark){return Picture(mark,DisplayLanguage.Enabled);}
+        internal byte[] Picture(string mark,bool english)
         {
             using(var bmp=new G.Bitmap(1200,760))
             using(var g=G.Graphics.FromImage(bmp))
@@ -196,11 +222,11 @@ namespace Forestime
                 g.SmoothingMode=G.Drawing2D.SmoothingMode.AntiAlias;
                 g.TextRenderingHint=G.Text.TextRenderingHint.AntiAliasGridFit;
                 g.Clear(G.Color.FromArgb(249,247,236));
-                g.DrawString("森 时    /    F O R E S T I M E",label,pine,72,52);
+                g.DrawString(english?"F O R E S T I M E   ·   Y E A R B O O K":"森 时    /    F O R E S T I M E",label,pine,72,52);
                 g.DrawString(Title(),caption,pine,754,48);
                 g.DrawLine(copper,78,108,1122,108);
-                g.DrawString("一周成林",title,pine,70,136);
-                g.DrawString(Summary(),caption,pine,77,226);
+                g.DrawString(english?"Week in the Woods":"一周成林",title,pine,70,136);
+                g.DrawString(Summary(english),caption,pine,77,226);
                 long maximum=Math.Max(1L,days.Max(d=>d.ms));
                 for(int i=0;i<7;i++){
                     int x=84+151*i;
@@ -211,12 +237,14 @@ namespace Forestime
                         int h=Math.Max(3,(int)(166*d.ms/maximum));
                         g.FillRectangle(sage,x,496-h,119,h);
                     }
-                    g.DrawString((d.ms/60000)+" 分",label,pine,x,290);
+                    g.DrawString(english?((d.ms/60000)+"m"):((d.ms/60000)+" 分"),label,pine,x,290);
                     g.DrawString(d.date.Substring(5),caption,pine,x,513);
-                    g.DrawString(d.count+" 棵",label,pine,x,558);
+                    g.DrawString(english?(d.count+(d.count==1?" tree":" trees")):(d.count+" 棵"),label,pine,x,558);
                 }
                 g.DrawLine(copper,78,618,1122,618);
-                g.DrawString(String.IsNullOrEmpty(mark)?"按当前记录重新汇总  ·  工作归入投入日，树木归入种植日":"木签　"+mark,
+                g.DrawString(String.IsNullOrEmpty(mark)
+                    ?(english?"Recomputed from local records · Focus by day worked, trees by day planted":"按当前记录重新汇总  ·  工作归入投入日，树木归入种植日")
+                    :((english?"Milestone  ":"木签　")+mark),
                     caption,pine,new G.RectangleF(76,646,1054,102));
                 bmp.Save(output,G.Imaging.ImageFormat.Png);
                 return output.ToArray();
@@ -226,6 +254,179 @@ namespace Forestime
 
     public sealed partial class DesktopController
     {
+        ToolPane paperPlanePane;
+        DateTime paperPlaneCheckedDay;
+        Action refreshOpenLetters;
+
+        void InitPaperPlaneNotice()
+        {
+            var btn = C<System.Windows.Controls.Button>("PaperPlaneNotice");
+            if (btn != null) btn.Click += delegate { OpenPaperPlaneInbox(); };
+        }
+
+        internal int CountReadyPaperPlanes(DateTime today)
+        {
+            try
+            {
+                string day = LocalFiles.Day(today);
+                var shelf = YearShelf.Read(store.DirectoryPath);
+                return shelf.letters.Count(l => !l.archived && String.CompareOrdinal(l.due, day) <= 0);
+            }
+            catch { return 0; }
+        }
+
+        void RefreshPaperPlaneNotice()
+        {
+            var btn = C<System.Windows.Controls.Button>("PaperPlaneNotice");
+            if (btn == null) return;
+            var today = DateTime.Today;
+            if (paperPlaneCheckedDay != today && refreshOpenLetters != null) refreshOpenLetters();
+            paperPlaneCheckedDay = today;
+            int ready = CountReadyPaperPlanes(today);
+            if (ready > 0)
+            {
+                btn.Content = L("✈ 来信 " + ready, "✈ Letters (" + ready + ")");
+                btn.Visibility = System.Windows.Visibility.Visible;
+            }
+            else btn.Visibility = System.Windows.Visibility.Collapsed;
+        }
+
+        void OpenPaperPlaneInbox()
+        {
+            if (paperPlanePane != null) { ShowTool(paperPlanePane, false); return; }
+            var pane = paperPlanePane = new ToolPane(window, L("纸飞机来信", "Paper plane letters"), 520, 608);
+            var listHost = new System.Windows.Controls.StackPanel();
+            var composer = new System.Windows.Controls.StackPanel { Margin = new System.Windows.Thickness(0, 8, 0, 0) };
+            pane.Body.Children.Add(ToolPane.Label(L("写给未来的短笺只在本机加密保存，不上传、不进入 AI 总结。", "Notes to your future self stay encrypted on this PC only."), false));
+            pane.Body.Children.Add(listHost);
+            pane.Body.Children.Add(composer);
+
+            var dueOptions = new[]
+            {
+                L("明天", "Tomorrow"),
+                L("7 天后", "In 7 days"),
+                L("本月底", "End of month"),
+                L("今年底", "End of year"),
+                L("指定日期", "Choose date")
+            };
+            var delivery=ToolPane.Row(composer);
+            var caption=ToolPane.Label(L("送达日期","Delivery date"),true);
+            caption.VerticalAlignment=System.Windows.VerticalAlignment.Center;
+            caption.Margin=new System.Windows.Thickness(0,0,12,0);
+            delivery.Children.Add(caption);
+            var duePicker = ToolPane.Choices(delivery, L("写一封新纸飞机 · 送达日期", "New letter · Delivery date"), dueOptions, 0);
+            duePicker.Name="PaperDelivery";
+            var dateRow=new System.Windows.Controls.StackPanel { Visibility=System.Windows.Visibility.Collapsed };
+            composer.Children.Add(dateRow);
+            var exact=pane.Field(dateRow,L("送达日（年-月-日）","Delivery date (YYYY-MM-DD)"),LocalFiles.Day(DateTime.Today.AddDays(1)),false);
+            exact.MaxLength=10;
+            exact.Name="PaperDay";
+            duePicker.SelectionChanged+=delegate{dateRow.Visibility=duePicker.SelectedIndex==4 ?
+                System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;};
+            var input = pane.Field(composer, L("想对那天的自己说什么（1–144 字）", "Message for your future self (1–144 chars)"), "", true);
+            input.Name="PaperText";
+            input.MaxLength = 144;
+
+            Action paint = null;
+            paint = delegate
+            {
+                listHost.Children.Clear();
+                string today = LocalFiles.Day(DateTime.Today);
+                YearShelf shelf;
+                try { shelf = YearShelf.Read(store.DirectoryPath); }
+                catch { pane.Status.Text = L("暂无法读取本机信箱。", "Cannot read local mailbox."); return; }
+                var arrived = shelf.letters.Where(l => !l.archived && String.CompareOrdinal(l.due, today) <= 0).ToList();
+                var flying = shelf.letters.Where(l => !l.archived && String.CompareOrdinal(l.due, today) > 0).ToList();
+                if (arrived.Count == 0)
+                {
+                    listHost.Children.Add(ToolPane.Label(L("今天没有待拆封的来信。", "No arrived letters right now."), false));
+                }
+                else
+                {
+                    listHost.Children.Add(ToolPane.Label(L("已送达的来信", "Arrived letters"), true));
+                    foreach (var letter in arrived)
+                    {
+                        var item = letter;
+                        var card = new System.Windows.Controls.Border
+                        {
+                            Background = UiTheme.Get("Field"),
+                            CornerRadius = new System.Windows.CornerRadius(10),
+                            Padding = new System.Windows.Thickness(12, 9, 12, 9),
+                            Margin = new System.Windows.Thickness(0, 4, 0, 4)
+                        };
+                        var inner = new System.Windows.Controls.StackPanel();
+                        inner.Children.Add(ToolPane.Label(L("送达日 ", "Arrived ") + item.due, false));
+                        var msg = ToolPane.Label(item.text, true);
+                        msg.FontWeight = System.Windows.FontWeights.Normal;
+                        inner.Children.Add(msg);
+                        var row = ToolPane.Row(inner);
+                        pane.Button(row, L("归档", "Archive"), delegate
+                        {
+                            try
+                            {
+                                var cur = YearShelf.Read(store.DirectoryPath);
+                                pane.Status.Text = cur.LetterAction("archive", item.id, "", DateTime.Today);
+                                cur.Write(store.DirectoryPath);
+                                RefreshPaperPlaneNotice();
+                                paint();
+                            }
+                            catch (Exception ex) { pane.Status.Text = ex.Message; }
+                        }, false);
+                        card.Child = inner;
+                        listHost.Children.Add(card);
+                    }
+                }
+                if (flying.Count > 0)
+                    listHost.Children.Add(ToolPane.Label(L("飞行中的纸飞机：", "In flight: ") + flying.Count + L(" 封（最早送达 ", " (earliest ") + flying.Min(x => x.due) + L("）", ")"), false));
+            };
+
+            Func<DateTime> chosenDate = delegate
+            {
+                DateTime t = DateTime.Today;
+                switch (duePicker.SelectedIndex)
+                {
+                    case 1: return t.AddDays(7);
+                    case 2:
+                        DateTime endMonth = new DateTime(t.Year, t.Month, DateTime.DaysInMonth(t.Year, t.Month));
+                        return endMonth > t ? endMonth : new DateTime(t.AddMonths(1).Year, t.AddMonths(1).Month, DateTime.DaysInMonth(t.AddMonths(1).Year, t.AddMonths(1).Month));
+                    case 3:
+                        DateTime endYear = new DateTime(t.Year, 12, 31);
+                        return endYear > t ? endYear : new DateTime(t.Year + 1, 12, 31);
+                    case 4:
+                        DateTime custom;
+                        if(!DateTime.TryParseExact(exact.Text.Trim(),"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out custom))
+                            throw new ArgumentException(L("请使用年-月-日格式填写日期。","Enter a date as YYYY-MM-DD."));
+                        return custom;
+                    default: return t.AddDays(1);
+                }
+            };
+
+            pane.Button(pane.Actions, L("折好寄出", "Fold & send"), delegate
+            {
+                try
+                {
+                    if(String.IsNullOrWhiteSpace(input.Text)){
+                        pane.Status.Text=L("写下一句话再寄出。","Write a message before sending.");
+                        return;
+                    }
+                    var cur = YearShelf.Read(store.DirectoryPath);
+                    string payload = LocalFiles.Day(chosenDate()) + "|" + input.Text;
+                    pane.Status.Text = cur.LetterAction("write", "new", payload, DateTime.Today);
+                    cur.Write(store.DirectoryPath);
+                    input.Clear();
+                    RefreshPaperPlaneNotice();
+                    paint();
+                }
+                catch (Exception ex) { pane.Status.Text = ex.Message; }
+            }, true).Name="PaperSend";
+            pane.Button(pane.Actions, L("完成", "Done"), pane.View.Close, false);
+            refreshOpenLetters=paint;
+            pane.View.Closed += delegate { paperPlanePane = null; refreshOpenLetters = null; };
+            paint();
+            EnableDialogEscapeClose(pane);
+            ShowTool(pane, false);
+        }
+
         ProjectMilestone YearMark(string id, string project, string start, string end)
         {
             if (String.IsNullOrEmpty(id)) return null;
@@ -267,6 +468,7 @@ namespace Forestime
                 if(op!="letters"){
                     notice=shelf.LetterAction(op,id,arg,today);
                     shelf.Write(dir);
+                    RefreshPaperPlaneNotice();
                 }
                 return new {letters=shelf.letters.Select(l=>new {l.id,l.due,l.archived,ready=String.CompareOrdinal(l.due,day)<=0}).ToArray()};
             }

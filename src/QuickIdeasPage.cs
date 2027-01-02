@@ -80,6 +80,7 @@ namespace Forestime
                 if (control.Name == "EditIdea") { EditSavedIdea(item); return; }
                 if (control.Name == "PlanIdea") { PrepareIdea(item); return; }
                 if (control.Name == "RemindIdea") { PrepareIdeaReminder(item); return; }
+                if (control.Name == "ScheduleIdea") { Assistant(null,null,item.Text); return; }
                 var box = control as CheckBox;
                 if (box == null) return;
                 var previous = item.Handled;

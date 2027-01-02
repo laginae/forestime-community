@@ -52,10 +52,18 @@ static partial class JournalOffscreenTests
                 answers[2].Text == sample.Entries[yesterday].Priority && fields[0].Visibility == Visibility.Collapsed, "saved text has a readable three-section view");
             Render(main,Path.Combine(output,"diary-library.png"));
             main.Width = main.MinWidth; main.Height = main.MinHeight; Layout(main);
-            var nav = E<RadioButton>(main,"DiaryNav"); var miniButton = E<Button>(main,"MiniButton");
             var common = (FrameworkElement)main.Content;
-            Check(nav.TranslatePoint(new Point(nav.ActualWidth,0),common).X < miniButton.TranslatePoint(new Point(0,0),common).X,
-                "the fifth tab fits beside window controls at minimum size");
+            Func<FrameworkElement,Rect> area = element => new Rect(element.TranslatePoint(new Point(),common),element.RenderSize);
+            var controls = area(E<StackPanel>(main,"AppControls"));
+            var bounds = new Rect(new Point(),common.RenderSize);
+            Check(bounds.Contains(controls)&&controls.Width>0&&controls.Height>0,"all window controls remain in the compact header");
+            var previousTabs = new List<Rect>();
+            foreach(string page in new[]{"TimerNav","PlannerNav","ForestNav","CalendarNav","NotesNav","DiaryNav"}){
+                var nav=area(E<RadioButton>(main,page));
+                Check(nav.Width>=32&&nav.Height>=24&&bounds.Contains(nav)&&!nav.IntersectsWith(controls)
+                    &&previousTabs.All(prev=>prev.Right<=nav.Left+0.5||prev.Bottom<=nav.Top+0.5),"tab wholly visible, non-overlapping and reachable at minimum size: "+page);
+                previousTabs.Add(nav);
+            }
             Render(main,Path.Combine(output,"diary-library-small.png"));
             days.SelectedValue = prior;
             Check(answers[1].Text == "未填写" && (string)days.SelectedValue == prior, "empty answers in old records have an explicit reading state");

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
+import { cloudChain, wetlandLift } from './outeranchors.js';
 import * as T from './three.module.min.js';
 import {Batch,TAU,rgb,tint,tone,buildTree,makeSign,disposeGroup} from './geometry.js';
-import {track,terrain,clamp,smooth,mix,random} from './atlas.js';
+import {northLandmark,sanctuaryZ,track,terrain,clamp,smooth,mix,random} from './atlas.js';
 
 export const extraSanctuaryDefs=[
   {id:'meadow',name:'风车花海原野',mood:'治愈',hint:'主路东侧远坡，随风车指引前行',
@@ -11,7 +12,7 @@ export const extraSanctuaryDefs=[
     altVisits:[{x:37.5,z:-28.5,yaw:0,pitch:.18},{x:29.5,z:-34.5,yaw:1.15,pitch:.16}],
     seat:{x:35.2,z:-32.8,yaw:.48,pitch:.12},
     framing:{camDist:5.2,camHeight:.32,camLateral:-.85,lookAtOffset:[.65,1.45,3.0],pitchOffset:.08,releaseDist:4.8}},
-  {id:'mirror',name:'绯樱水镜花廊',mood:'美丽',hint:'木屋西南静谷，沿步石穿过林缘',
+  {id:'mirror',name:'绯樱水镜花廊',mood:'美丽',hint:'北段林径西侧静谷，沿步石穿过林缘',
     desc:'澄澈如天空之镜的圆形水池倒映霞色与星河，青玉步石通往水心月门花廊，四株垂枝花树轻拂水面。',
     x:-38.5,z:-29.8,r:10.4,deckR:7.4,deckLift:.08,tile:0,
     visit:{x:-29.4,z:-29.8,yaw:-1.57,pitch:.02},
@@ -38,27 +39,27 @@ export const extraSanctuaryDefs=[
     visit:{x:-30.5,z:-124.2,yaw:-2.56,pitch:.24},
     altVisits:[{x:-33.5,z:-98.0,yaw:-.31,pitch:.27},{x:-29.5,z:-102.5,yaw:-.75,pitch:.25}],
     seat:{x:-32.8,z:-107.2,yaw:-.86,pitch:.24},
-    framing:{camDist:23.0,camHeight:2.35,camLateral:.85,lookAtOffset:[.4,8.6,6.0],pitchOffset:.22,releaseDist:8.5,targetTotalDist:39.0}},
+    framing:{camDist:13,camHeight:6.4,camLateral:.85,lookAtOffset:[.4,5.8,6.0],pitchOffset:.20,releaseDist:8.5,targetTotalDist:35.0}},
   {id:'skybridge',name:'星穹云殿与虹桥',mood:'壮观',hint:'自云端浮岛沿星光虹桥展翼爬升至 39m',
     desc:'高悬三十九米云巅的白石星穹殿堂，星光虹桥遥连云端浮岛；摇响星辰风铃可唤来流星雨或云海霓虹。',
     x:24.0,y:38.5,z:-66.0,r:10.6,deckR:8.6,sky:2,tile:-1,
     visit:{x:19.6,y:38.5,z:-61.2,yaw:.58,pitch:.06},
     seat:{x:18.15,y:38.5,z:-64.1,yaw:-1.88,pitch:-.24},
     framing:{camDist:4.5,camHeight:.28,camLateral:.82,lookAtOffset:[-.55,1.05,2.6],pitchOffset:.05,releaseDist:4.0}}
-];
+].map(northLandmark);
 
 export const updraftDefs=[
   {id:'up_entry',name:'谷口翠风气旋',x:25.0,z:-7.8,tile:0,targetAlt:29.5},
   {id:'up_meadow',name:'花海上升风柱',x:24.5,z:-29.5,tile:0,targetAlt:31.5},
   {id:'up_cliff',name:'云崖凌空风柱',x:23.5,z:-84.0,tile:2,targetAlt:41.5}
-];
+].map(northLandmark);
 
 export const waystoneDefs=[
   {id:'ws_entry',name:'入口风铃石碑',x:-4.6,z:-5.8,tile:0},
   {id:'ws_cabin',name:'林径中转石碑',x:-6.8,z:-27.2,tile:0},
   {id:'ws_bamboo',name:'竹径风铃石碑',x:7.6,z:-52.0,tile:1},
   {id:'ws_north',name:'北谷云崖石碑',x:14.5,z:-89.0,tile:2}
-];
+].map(northLandmark);
 
 export const REGION_LANDMARK_DEFS=Object.freeze([
   Object.freeze({
@@ -145,10 +146,7 @@ export const REGION_LANDMARK_DEFS=Object.freeze([
     id:'cloudchain',region:'clouds',name:'云海浮岛链与天瀑',mood:'壮观',
     hint:'展翼起飞向西北穿云而行，穿过金色风环降落于 33.5m 青石浮岛链',
     desc:'高悬三十三米云海的青石浮岛链与悬空小石岛相连，两道凌空穿云风环与飞流天空瀑布点缀晴空，凭栏可一览十大区域山海全貌。',
-    x:-66.0,y:33.5,z:-72.0,sky:1,r:10.5,deckR:8.2,discoverR:9.2,hintR:14.5,heightTol:6.5,tile:-1,
-    visit:{x:-62.2,y:33.5,z:-69.2,yaw:-.78,pitch:.04},
-    altVisits:[{x:-63.5,y:33.5,z:-67.8,yaw:-.52,pitch:.04}],
-    seat:{x:-66.0,y:33.5,z:-66.5,yaw:2.65,pitch:-.26},
+    ...cloudChain,sky:1,r:10.5,deckR:8.2,discoverR:9.2,hintR:14.5,heightTol:6.5,tile:-1,
     framing:{camDist:4.8,camHeight:.32,camLateral:.72,lookAtOffset:[-.45,1.05,2.8],pitchOffset:.04,releaseDist:4.4}
   })
 ]);
@@ -157,7 +155,7 @@ export const regionLandmarkDefs=REGION_LANDMARK_DEFS;
 export const OPEN_WORLD_UPDRAFTS=Object.freeze([
   Object.freeze({id:'up_hotspring',name:'雪峰暖流风柱',x:44.0,z:-146.0,radius:9.0,baseY:8,topY:50.0,lift:7.4,targetAlt:44.0}),
   Object.freeze({id:'up_coast',name:'海湾信风气旋',x:120.0,z:42.0,radius:9.5,baseY:0,topY:44.0,lift:7.0,targetAlt:38.0}),
-  Object.freeze({id:'up_wetland',name:'荷塘夏夜风柱',x:-22.5,z:47.5,radius:8.5,baseY:0,topY:38.0,lift:6.4,targetAlt:34.0}),
+  Object.freeze({id:'up_wetland',name:'荷塘夏夜风柱',...wetlandLift,targetAlt:34.0}),
   Object.freeze({id:'up_ruins',name:'古塔峡谷风柱',x:-82.0,z:-146.0,radius:9.0,baseY:6,topY:50.0,lift:7.4,targetAlt:44.0})
 ]);
 
@@ -168,15 +166,14 @@ export const VISTA_POINTS=Object.freeze([
   Object.freeze({id:'vista_coast',region:'coast',name:'海角灯塔栈桥',x:138.0,z:47.5,lookAt:[0,8,-34]})
 ]);
 
-// 天门绝壁云梯栈道（x=18.0..30.0, z=-92±2.2）连续高度函数，几何与脚步共用同一曲线
+// 只有两道扶手之间能踏上云梯。楼梯口、梯板和石台共用同一条高程曲线。
+const stairZ=sanctuaryZ(-92),stairX=17.7,stairEnd=30,stairWidth=1.36;
+function stairY(x,bottom,top){
+  return mix(bottom,top,smooth(stairX,stairEnd,x));
+}
 export function cliffRampHeight(x,z,total){
-  if(x<17.2||x>30.4||Math.abs(z+92.0)>2.35)return null;
-  const startY=terrain(17.8,-92.0,total);
-  const topY=terrain(37.0,-92.0,total)+7.2;
-  const u=clamp((x-18.0)/11.8,0,1);
-  const rampY=mix(startY,topY,smooth(0,1,u));
-  const edge=1-smooth(1.75,2.35,Math.abs(z+92.0));
-  return mix(terrain(x,z,total),rampY,edge);
+  if(x<stairX||x>stairEnd+.5||Math.abs(z-stairZ)>stairWidth)return null;
+  return stairY(x,terrain(stairX,stairZ,total),terrain(37,stairZ,total)+7.3);
 }
 
 function glowSprite(halo,color,opacity,scale,x,y,z,parent){
@@ -422,9 +419,9 @@ function buildMeadow(park,parent,def,halo,floorFn){
   park.hit({type:'seat-place',place:'meadow',title:'在花海长椅沐浴微风'},cx-2.3,baseY+.72,cz+5.2,1.25);
 
   const pathB=new Batch(714);
-  steppingTrail(park,floorFn,pathB,track(38.0)+2.1,-38.0,cx-8.4,cz,715);
+  steppingTrail(park,floorFn,pathB,track(-sanctuaryZ(-38.0,'meadow'))+2.1,sanctuaryZ(-38.0,'meadow'),cx-8.4,cz,715);
   const pm=pathB.mesh(parent,park.mat,false,true);if(pm)pm.userData.noOcclude=true;
-  branchPost(park,parent,track(37.2)+2.55,-37.2,['风车花海 →'],{type:'visit-place',place:'meadow',title:'前往风车花海原野'});
+  branchPost(park,parent,track(-sanctuaryZ(-37.2,'meadow'))+2.55,sanctuaryZ(-37.2,'meadow'),['风车花海 →'],{type:'visit-place',place:'meadow',title:'前往风车花海原野'});
 }
 
 // 8. 绯樱水镜花廊（美丽 · 天空之镜）
@@ -675,12 +672,28 @@ function buildMirror(park,parent,def,halo,floorFn){
   park.hit({type:'seat-place',place:'mirror',title:'在水镜花廊静坐赏倒影'},cx,baseY+.65,cz+1.0,1.15);
 
   const pathB=new Batch(723);
-  steppingTrail(park,floorFn,pathB,track(29.8)-2.2,-29.8,cx+7.6,cz,724);
+  steppingTrail(park,floorFn,pathB,track(-sanctuaryZ(-29.8))-2.2,sanctuaryZ(-29.8),cx+7.6,cz,724);
   const pm=pathB.mesh(parent,park.mat,false,true);if(pm)pm.userData.noOcclude=true;
-  branchPost(park,parent,track(29.2)-2.45,-29.2,['← 绯樱水镜'],{type:'visit-place',place:'mirror',title:'前往绯樱水镜花廊'});
+  branchPost(park,parent,track(-sanctuaryZ(-29.2))-2.45,sanctuaryZ(-29.2),['← 绯樱水镜'],{type:'visit-place',place:'mirror',title:'前往绯樱水镜花廊'});
 }
 
 // 9. 星萤水晶秘窟（梦幻 · 幽邃奇境）
+export function crystalDust(park){
+  return new T.ShaderMaterial({
+      transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:{clock:park.time},
+      vertexShader:`attribute float aSeed;uniform float clock;varying float vA;varying float vM;void main(){
+        vec3 p=position;p.y=mod(p.y+clock*.32,6.2);p.x+=sin(clock*.7+aSeed)*.28;
+        vec4 mv=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;
+        vA=(.5+.42*sin(clock*2.2+aSeed*3.))*(1.-smoothstep(18.,52.,-mv.z));vM=fract(aSeed);
+        gl_PointSize=clamp(48./max(1.,-mv.z),2.,14.);}`,
+      fragmentShader:`varying float vA;varying float vM;void main(){
+        float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;
+        vec3 c=mix(vec3(.42,.98,.94),vec3(.82,.62,1.),vM);
+        gl_FragColor=vec4(c,pow(1.-d,1.8)*vA);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>}`
+    });
+}
 function buildGrotto(park,parent,def,halo,floorFn){
   const cx=def.x,cz=def.z,baseY=terrain(cx,cz,park.total)+def.deckLift;
   const g=new T.Group();g.position.set(cx,baseY,cz);parent.add(g);
@@ -828,32 +841,19 @@ function buildGrotto(park,parent,def,halo,floorFn){
     }
     sGeo.setAttribute('position',new T.Float32BufferAttribute(sp,3));
     sGeo.setAttribute('aSeed',new T.Float32BufferAttribute(ss,1));
-    const spores=new T.Points(sGeo,new T.ShaderMaterial({
-      transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:{clock:park.time},
-      vertexShader:`attribute float aSeed;uniform float clock;varying float vA;varying float vM;void main(){
-        vec3 p=position;p.y=mod(p.y+clock*.32,6.2);p.x+=sin(clock*.7+aSeed)*.28;
-        vec4 mv=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;
-        vA=(.5+.42*sin(clock*2.2+aSeed*3.))*(1.-smoothstep(18.,52.,-mv.z));vM=fract(aSeed);
-        gl_PointSize=clamp(48./max(1.,-mv.z),2.,14.);}`,
-      fragmentShader:`varying float vA;varying float vM;void main(){
-        float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;
-        vec3 c=mix(vec3(.42,.98,.94),vec3(.82,.62,1.),vM);
-        gl_FragColor=vec4(c,pow(1.-d,1.8)*vA);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>}`
-    }));
+    const spores=new T.Points(sGeo,crystalDust(park));
     spores.userData.ownMaterial=true;spores.userData.noOcclude=true;spores.frustumCulled=false;g.add(spores);
   }
 
   const grottoState={waveTime,cx,baseY,cz};
-  park.sanctuaries.grottoState=grottoState;
+  (park.building?.pendingStates||park.sanctuaries).grottoState=grottoState;
   park.hit({type:'crystal',state:grottoState,title:'轻触共鸣母晶 · 奏响水晶竖琴'},cx,baseY+1.8,cz,1.45);
   park.hit({type:'seat-place',place:'grotto',title:'在水晶秘窟静坐观光'},cx+2.2,baseY+.65,cz+1.8,1.15);
 
   const pathB=new Batch(734);
-  steppingTrail(park,floorFn,pathB,track(84.0)-2.2,-84.0,cx+10.8,cz,735);
+  steppingTrail(park,floorFn,pathB,track(-sanctuaryZ(-84.0))-2.2,sanctuaryZ(-84.0),cx+10.8,cz,735);
   const pm=pathB.mesh(parent,park.mat,false,true);if(pm)pm.userData.noOcclude=true;
-  branchPost(park,parent,track(83.2)-2.55,-83.2,['← 水晶秘窟'],{type:'visit-place',place:'grotto',title:'前往星萤水晶秘窟'});
+  branchPost(park,parent,track(-sanctuaryZ(-83.2))-2.55,sanctuaryZ(-83.2),['← 水晶秘窟'],{type:'visit-place',place:'grotto',title:'前往星萤水晶秘窟'});
 }
 
 // 10. 天门绝壁 · 听云古钟（壮观 · 苍穹云海）
@@ -951,26 +951,28 @@ function buildCliff(park,parent,def,halo,floorFn){
     b.box(4.78,4.92,fz,.04,.64,.42,flagCols[i],[0,0,.18],.14);
   }
 
-  // 绝壁云梯栈道（连接主谷 x=18..30 到山顶 +7.2m，与 cliffRampHeight 严格对齐）
+  // 两侧梁承托每块踏板。增加踏步，按相邻高差补齐踢面，避免上坡时望见板间的天空。
   const rampB=new Batch(744);
-  const startY=terrain(17.8,-92.0,park.total);
-  const steps=24;
+  const startY=terrain(stairX,cz,park.total),topY=baseY+.10;
+  const steps=72,run=(stairEnd-stairX)/steps;
+  let prevY=startY;
   for(let i=0;i<=steps;i++){
-    const u=i/steps,wx=mix(18.0,29.8,u);
-    const wy=mix(startY,baseY,smooth(0,1,u));
-    const groundY=terrain(wx,-92.0,park.total);
-    rampB.box(wx,wy-.08,-92.0,.62,.18,3.5,i%2?'#99643c':'#865432');
-    if(i%4===0){
-      const colH=Math.max(.6,wy-groundY+1.2);
-      for(const sz of [-1.58,1.58]){
-        rampB.box(wx,wy-colH*.5,-92.0+sz,.18,colH,.18,'#5b3c28');
-        rampB.box(wx,wy+.55,-92.0+sz,.13,1.1,.13,'#6b452c');
+    const wx=stairX+i*run,wy=stairY(wx,startY,topY);
+    const depth=.105+wy-prevY;
+    rampB.box(wx,wy-depth*.5,cz,run+.008,depth,3.5,i%2?'#99643c':'#865432');
+    for(const sz of [-1.58,1.58]){
+      if(i%12===0){
+        const colH=Math.max(.6,wy-terrain(wx,cz+sz,park.total)+.65);
+        rampB.box(wx,wy-colH*.5,cz+sz,.18,colH,.18,'#5b3c28');
+        rampB.box(wx,wy+.55,cz+sz,.13,1.1,.13,'#6b452c');
+      }
+      if(i%3===0&&i>0){
+        const px=wx-3*run,py=stairY(px,startY,topY);
+        rampB.beam([px,py+.98,cz+sz],[wx,wy+.98,cz+sz],.09,.10,'#b57b4a');
+        rampB.beam([px,py-.19,cz+sz],[wx,wy-.19,cz+sz],.18,.21,'#674431');
       }
     }
-    if(i>0){
-      const prevX=mix(18.0,29.8,(i-1)/steps),prevY=mix(startY,baseY,smooth(0,1,(i-1)/steps));
-      for(const sz of [-1.58,1.58])rampB.beam([prevX,prevY+.98,-92.0+sz],[wx,wy+.98,-92.0+sz],.09,.10,'#b57b4a');
-    }
+    prevY=wy;
   }
   rampB.mesh(parent,park.mat,false,true);
 
@@ -1018,9 +1020,33 @@ function buildCliff(park,parent,def,halo,floorFn){
 
   park.hit({type:'bell',state:bellState,title:'撞响天门古钟 · 余音荡云海'},cx+bx,baseY+2.0,cz+bz+1.1,1.6);
   park.hit({type:'seat-place',place:'cliff',title:'在绝壁观云台俯瞰云海'},cx+5.2,baseY+.9,cz,1.45);
-  branchPost(park,parent,track(92.0)+2.55,-92.0,['天门绝壁 ↗'],{type:'visit-place',place:'cliff',title:'前往天门绝壁 · 听云古钟'});
+  branchPost(park,parent,track(-sanctuaryZ(-92.0))+2.55,sanctuaryZ(-92.0),['天门绝壁 ↗'],{type:'visit-place',place:'cliff',title:'前往天门绝壁 · 听云古钟'});
 }
 
+// 预备和直接进入时使用相同的光叶几何与动画参数。
+function worldLeaves(park,pGeo){
+  const winter=park.season===4;
+  const boostU={value:0};
+  const leaves=new T.Points(pGeo,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    uniforms:{clock:park.time,boost:boostU,col:{value:rgb(winter?'#c8f4ff':'#ffe78a')}},
+    vertexShader:`attribute float aSeed;uniform float clock,boost;varying float vA;void main(){
+      float spd=.85+boost*2.2;
+      float y=mod(position.y+clock*spd,23.);
+      float r=length(position.xz)*(1.+.15*sin(y*.35));
+      float a=aSeed+clock*(.22+boost*.4)+y*.12;
+      vec3 p=vec3(cos(a)*r,y,sin(a)*r);
+      vec4 mv=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;
+      vA=(.48+.42*boost)*sin(y/23.*3.14159)*(1.-smoothstep(32.,115.,-mv.z));
+      gl_PointSize=clamp((52.+boost*24.)/max(1.,-mv.z),2.,16.);}`,
+    fragmentShader:`uniform vec3 col;varying float vA;void main(){
+      float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;
+      gl_FragColor=vec4(col,pow(1.-d,1.6)*vA);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>}`
+  }));
+  return leaves;
+}
 // 11. 千年世界树圣殿（壮观 · 史诗神木，28米参天巨冠）
 function buildWorldTree(park,parent,def,halo,floorFn){
   const cx=def.x,cz=def.z,baseY=terrain(cx,cz,park.total)+def.deckLift;
@@ -1212,29 +1238,12 @@ function buildWorldTree(park,parent,def,halo,floorFn){
   }
   pGeo.setAttribute('position',new T.BufferAttribute(pos,3));
   pGeo.setAttribute('aSeed',new T.BufferAttribute(ang,1));
-  const boostU={value:0};
-  const leaves=new T.Points(pGeo,new T.ShaderMaterial({
-    transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-    uniforms:{clock:park.time,boost:boostU,col:{value:rgb(winter?'#c8f4ff':'#ffe78a')}},
-    vertexShader:`attribute float aSeed;uniform float clock,boost;varying float vA;void main(){
-      float spd=.85+boost*2.2;
-      float y=mod(position.y+clock*spd,23.);
-      float r=length(position.xz)*(1.+.15*sin(y*.35));
-      float a=aSeed+clock*(.22+boost*.4)+y*.12;
-      vec3 p=vec3(cos(a)*r,y,sin(a)*r);
-      vec4 mv=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;
-      vA=(.48+.42*boost)*sin(y/23.*3.14159)*(1.-smoothstep(32.,115.,-mv.z));
-      gl_PointSize=clamp((52.+boost*24.)/max(1.,-mv.z),2.,16.);}`,
-    fragmentShader:`uniform vec3 col;varying float vA;void main(){
-      float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;
-      gl_FragColor=vec4(col,pow(1.-d,1.6)*vA);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>}`
-  }));
+  const leaves=worldLeaves(park,pGeo);
+  const boostU=leaves.material.uniforms.boost;
   leaves.userData.ownMaterial=true;leaves.userData.noOcclude=true;leaves.frustumCulled=false;g.add(leaves);
 
   const treeState={pulseUntil:-1,cx,baseY,cz};
-  park.sanctuaries.worldTreeState=treeState;
+  (park.building?.pendingStates||park.sanctuaries).worldTreeState=treeState;
   park.animate((t)=>{
     const active=t<treeState.pulseUntil?clamp((treeState.pulseUntil-t)/10,0,1):0;
     boostU.value=active;
@@ -1247,9 +1256,9 @@ function buildWorldTree(park,parent,def,halo,floorFn){
   park.hit({type:'seat-place',place:'worldtree',title:'在千年树荫圣石静坐'},cx+5.2,baseY+.8,cz+4.8,1.35);
 
   const pathB=new Batch(753);
-  steppingTrail(park,floorFn,pathB,track(112.0)-2.2,-112.0,cx+9.2,cz,754);
+  steppingTrail(park,floorFn,pathB,track(-sanctuaryZ(-112.0))-2.2,sanctuaryZ(-112.0),cx+9.2,cz,754);
   const pm=pathB.mesh(parent,park.mat,false,true);if(pm)pm.userData.noOcclude=true;
-  branchPost(park,parent,track(106.5)-2.55,-106.5,['← 千年世界树'],{type:'visit-place',place:'worldtree',title:'前往千年世界树圣殿'});
+  branchPost(park,parent,track(-sanctuaryZ(-106.5))-2.55,sanctuaryZ(-106.5),['← 千年世界树'],{type:'visit-place',place:'worldtree',title:'前往千年世界树圣殿'});
 }
 
 // 12. 星穹云殿与云端虹桥（高空第二层 y=38.5m，与云端浮岛以星光虹桥遥连）
@@ -1349,7 +1358,7 @@ export function buildSkyBridge(park,parent,def,halo){
   const cm=cb.mesh(cloudRing,cMat,false,false);if(cm){cm.userData.ownMaterial=true;cm.userData.noOcclude=true;}
 
   // 连接云端浮岛边缘至星穹云殿边缘的发光星光虹桥（避开两岛中心树与祭坛）
-  const raw0=new T.Vector3(-4.5-cx,27.5-cy,-42.0-cz),raw1=new T.Vector3(0,0,0);
+  const raw0=new T.Vector3(-4.5-cx,27.5-cy,sanctuaryZ(-42)-cz),raw1=new T.Vector3(0,0,0);
   const rawDir=raw1.clone().sub(raw0).normalize();
   const p0=raw0.clone().addScaledVector(rawDir,7.6);p0.y=27.5-cy+.15;
   const p1=raw1.clone().addScaledVector(rawDir,-8.2);p1.y=.15;
@@ -1381,7 +1390,7 @@ export function buildSkyBridge(park,parent,def,halo){
       vec3 c1=vec3(1.,.78,.88),c2=vec3(.65,.92,1.),c3=vec3(1.,.94,.66);
       vec3 col=band<.5?mix(c1,c2,band*2.):mix(c2,c3,(band-.5)*2.);
       float flow=.68+.32*sin(vUv.x*26.-clock*2.2);
-      gl_FragColor=vec4(col,edge*endFade*flow*.52);
+      gl_FragColor=vec4(col,edge*endFade*flow*.32);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>}`
   });

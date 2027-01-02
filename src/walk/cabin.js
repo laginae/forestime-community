@@ -10,6 +10,35 @@ const skylight=3.74, ridge=6.65;
 const keyhole=.93;
 
 // 分段拼装实墙，门窗都是真正的开口，室内外共用同一组立柱和窗框。
+export function windowVista(h){
+  const innerTop=h.night?'#7aa8d8':h.light===3?'#ffad6b':h.light===1?'#ffe0a8':h.snow?'#d8eefc':'#c8ebf0';
+  const innerBot=h.night?'#35537a':h.light===3?'#ffd2a2':h.light===1?'#fff0cc':h.snow?'#eef8ff':'#f7f3df';
+  const innerAlpha=h.night?.15:h.light===3?.14:h.light===1?.13:h.snow?.12:.095;
+  return new T.ShaderMaterial({
+    transparent:true,depthWrite:false,side:T.FrontSide,
+    uniforms:{
+      topCol:{value:new T.Color(innerTop)},
+      botCol:{value:new T.Color(innerBot)},
+      alpha:{value:innerAlpha},
+      frost:{value:h.snow?1:0}
+    },
+    vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying vec2 vUv;uniform vec3 topCol,botCol;uniform float alpha,frost;
+      void main(){
+        vec2 edge=abs(vUv-.5)*2.;
+        float rim=smoothstep(.42,1.,max(edge.x,edge.y));
+        float topGlow=smoothstep(.45,1.,vUv.y)*.65;
+        float cornerFrost=frost*smoothstep(.76,1.35,length(edge))*.24;
+        vec3 col=mix(botCol,topCol,smoothstep(.15,.92,vUv.y));
+        col=mix(col,vec3(.92,.97,1.),cornerFrost*2.2);
+        float a=alpha*(.22+.78*max(rim,topGlow))+cornerFrost;
+        gl_FragColor=vec4(col,a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  });
+}
+
 function wall(h,x,z,yaw,length,openings){
   const base=group(h.root,x,0,z,yaw);
   const b=new Joinery(243+x*124+z*7),inside=new Joinery(365);
@@ -96,32 +125,7 @@ function wall(h,x,z,yaw,length,openings){
         glow.userData.noOcclude=true;
       }
     }
-    const innerTop=h.night?'#7aa8d8':h.light===3?'#ffad6b':h.light===1?'#ffe0a8':h.snow?'#d8eefc':'#c8ebf0';
-    const innerBot=h.night?'#35537a':h.light===3?'#ffd2a2':h.light===1?'#fff0cc':h.snow?'#eef8ff':'#f7f3df';
-    const innerAlpha=h.night?.15:h.light===3?.14:h.light===1?.13:h.snow?.12:.095;
-    const vistaMat=new T.ShaderMaterial({
-      transparent:true,depthWrite:false,side:T.FrontSide,
-      uniforms:{
-        topCol:{value:new T.Color(innerTop)},
-        botCol:{value:new T.Color(innerBot)},
-        alpha:{value:innerAlpha},
-        frost:{value:h.snow?1:0}
-      },
-      vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader:`varying vec2 vUv;uniform vec3 topCol,botCol;uniform float alpha,frost;
-        void main(){
-          vec2 edge=abs(vUv-.5)*2.;
-          float rim=smoothstep(.42,1.,max(edge.x,edge.y));
-          float topGlow=smoothstep(.45,1.,vUv.y)*.65;
-          float cornerFrost=frost*smoothstep(.76,1.35,length(edge))*.24;
-          vec3 col=mix(botCol,topCol,smoothstep(.15,.92,vUv.y));
-          col=mix(col,vec3(.92,.97,1.),cornerFrost*2.2);
-          float a=alpha*(.22+.78*max(rim,topGlow))+cornerFrost;
-          gl_FragColor=vec4(col,a);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }`
-    });
+    const vistaMat=windowVista(h);
     for(let gi=0;gi<glazing.length;gi++){
       const [cx,y,w,t]=glazing[gi];
       const innerPane=new T.Mesh(new T.PlaneGeometry(w,t),vistaMat);
@@ -474,7 +478,8 @@ export function buildLodge(park,parent,id){
   const frame=park.building;
   frame.updateAerial=(eye,high)=>{
     const d2=(eye.x-h.x)**2+(eye.z-h.z)**2+(eye.y-h.y)**2;
-    const useShell=high&&eye.y>h.y+11&&d2>(h.airShell?.visible?26*26:32*32);
+    const distant=!park.indoor&&park.quality<=1&&d2>(h.airShell?.visible?26*26:31*31);
+    const useShell=distant||high&&eye.y>h.y+11&&d2>(h.airShell?.visible?26*26:32*32);
     if(useShell&&!h.airShell)h.airShell=buildAerialShell(h,parent,park);
     if(h.airShell)h.airShell.visible=useShell;
     root.visible=!useShell;

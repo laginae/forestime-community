@@ -201,7 +201,7 @@ static partial class JournalOffscreenTests
             E<PasswordBox>(digest,"ApiKey").Password="fixture-mimo-only"; Click(E<Button>(digest,"StoreKey"));
             Click(E<Button>(digest,"GenerateDigest")); PumpDigest(() => reply.Count == 1);
             Check(reply.Body.Contains("优先完成图三"), "authorized generation sends the same diary text as preview");
-            reply.Reply(200,"{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"content\":\"本期反思样例\"}}]}");
+            reply.Advice("核对本期反思");
             PumpDigest(() => E<Button>(digest,"GenerateDigest").IsEnabled);
             Check(store.Load().Digests.Reports[day].UsesDiary && !File.ReadAllText(Path.Combine(store.DirectoryPath,"state.json")).Contains("fixture-mimo-only"),
                 "actual generated report retains diary provenance; directly entered key is absent from state");
@@ -311,6 +311,9 @@ static partial class JournalOffscreenTests
                 AttachServer(b, storeB, server);
                 string idA = Field<string>(a, "deviceId"), idB = Field<string>(b, "deviceId");
                 Check(idA != idB, "isolated device identities");
+                var scheduled=new ScheduledPlan {Title="WebDAV planned item",ProjectId=Guid.NewGuid().ToString("N")};
+                scheduled.Schedule(DateTime.Today,DateTime.Today.AddDays(1));
+                stateA.Planner.Put(scheduled);stateA.SyncPlanner=true;
                 Field<DiaryBook>(a, "diary").Entries["2026-11-16"] = new DiaryEntry
                 {
                     Best = "PRIVATE-DIARY-FIXTURE"
@@ -332,6 +335,8 @@ static partial class JournalOffscreenTests
                 var work = Field<WorkStatistics>(a, "work");
                 Check(work.TotalTicks == TimeSpan.FromHours(1).Ticks && work.TreeCount == 2 && work.TreeProgressTicks == TimeSpan.FromMinutes(10).Ticks && Field<WorkStatistics>(b, "work").TotalTicks == work.TotalTicks, "two controllers union raw time and forest via real WebDAV adapter");
                 Check(!server.Payloads.Contains("PRIVATE-") && !server.Payloads.Contains(MockNutstore.Secret) && server.HostOK, "cloud transmission has neither private text nor credentials");
+                Check(!server.Payloads.Contains(scheduled.ProjectId)&&stateB.Planner.Items.Count==0,"planner respects local project privacy and opt-out");
+                stateB.SyncPlanner=true;
                 Check(stateA.Cloud.Replica.Rows["note/" + task].Count == 2 && stateB.Cloud.Replica.Rows["note/" + task].Count == 2, "both conflicting versions recoverable on both devices");
                 Check(Directory.GetDirectories(Path.Combine(storeA.DirectoryPath, "sync-backups")).Length == 1, "first merge backup created");
                 Click(E<Button>(ma, "OpenCloud"));
@@ -346,6 +351,7 @@ static partial class JournalOffscreenTests
                 Sync(a);
                 Sync(b);
                 Check(stateB.Cloud.Replica.Rows["note/" + task].Count == 1 && work.TotalTicks == TimeSpan.FromHours(1).Ticks, "explicit conflict resolution converges without double-counting");
+                Check(stateB.Planner.Find(scheduled.Id)!=null&&stateB.Planner.Find(scheduled.Id).Title==scheduled.Title&&stateB.Planner.Find(scheduled.Id).ProjectId==null,"opted-in device reads planner via simulated DAV");
                 Render(cloud, Path.Combine(output, "nutstore.png"));
                 cloud.Close();
                 Click(E<Button>(mb, "OpenReminderList"));

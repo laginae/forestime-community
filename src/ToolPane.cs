@@ -11,6 +11,36 @@ namespace Forestime
     // 使用主窗口的配色与控件样式。正文可滚动，底部操作与保存状态保持可见。
     internal sealed class ToolPane
     {
+        internal static void CloseLinked(Window parent,Action<Exception> failure)
+        {
+            WindowLifetime.Close(parent,failure);
+        }
+
+        internal static int Ask(Window main, string title, string message, string[] choices, int primaryIndex = 0)
+        {
+            var pane = new ToolPane(main, title, 430, 260);
+            pane.View.ResizeMode = ResizeMode.NoResize;
+            pane.View.WindowStartupLocation = (main != null && main.IsVisible) ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen;
+            if (main != null && main.IsVisible) pane.View.Owner = main;
+            var text = Label(message ?? "", false);
+            text.FontSize = 14;
+            text.LineHeight = 23;
+            text.Foreground = Paint("#355541");
+            pane.Body.Children.Add(text);
+            int picked = -1;
+            for (int i = 0; i < choices.Length; i++)
+            {
+                int idx = i;
+                pane.Button(pane.Actions, choices[i], delegate { picked = idx; pane.View.Close(); }, i == primaryIndex);
+            }
+            pane.View.PreviewKeyDown += delegate(object s, System.Windows.Input.KeyEventArgs e)
+            {
+                if (e.Key == System.Windows.Input.Key.Escape) { e.Handled = true; pane.View.Close(); }
+            };
+            if (DisplayLanguage.Enabled) DisplayLanguage.Apply(pane.View);
+            pane.View.ShowDialog();
+            return picked;
+        }
         internal readonly Window View;
         internal readonly StackPanel Body, Actions;
         internal readonly TextBlock Status;
@@ -18,7 +48,7 @@ namespace Forestime
         {
             View = new Window
             {
-                Title = "森时 · " + title,
+                Title = (DisplayLanguage.Enabled ? "Forestime · " : "森时 · ") + title,
                 Width = width,
                 Height = height,
                 MinWidth = Math.Min(width, 420),
@@ -29,9 +59,10 @@ namespace Forestime
                 Background = Paint("#F4F5EE"),
                 Icon = main.Icon,
                 WindowStartupLocation = WindowStartupLocation.CenterScreen,
-                Language = XmlLanguage.GetLanguage("zh-CN")
+                Language = XmlLanguage.GetLanguage(DisplayLanguage.Enabled ? "en-US" : "zh-CN")
             };
             View.Resources.MergedDictionaries.Add(main.Resources);
+            WindowLifetime.Attach(main,View);
             View.SourceInitialized += delegate { UiTheme.PolishWindow(View); };
             var area = SystemParameters.WorkArea;
             View.Height = Math.Min(height, Math.Max(330, area.Height - 32));

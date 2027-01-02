@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: MPL-2.0
 // 森时 Forestime · 零依赖跨平台离线本地服务器 (Node.js)
+import crypto from 'node:crypto';
+import { performance } from 'node:perf_hooks';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { exec } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { randomUUID } from 'node:crypto';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP_DIR = __dirname;
 const ROOT_DIR = path.dirname(APP_DIR);
+import { randomUUID } from 'node:crypto';
 const DATA_DIR = process.env.FORESTIME_COMMUNITY_DATA_DIR
   ? path.resolve(process.env.FORESTIME_COMMUNITY_DATA_DIR)
   : path.join(ROOT_DIR, 'community-web-data');
@@ -18,7 +20,7 @@ const DATA_DIR = process.env.FORESTIME_COMMUNITY_DATA_DIR
 // 独立档案只在空目录初始化。已有数据必须由用户主动选择迁移，不猜测来源。
 const marker = '.forestime-community-web';
 const profileId = initializeProfile();
-const pageSession = randomUUID();
+
 function initializeProfile() {
   const reject = () => { throw new Error('请为社区网页版选择独立的空目录，或使用带社区网页版标记的目录。'); };
   const protectedNames = new Set(['forestime', 'forestimecommunity', 'community-data']);
@@ -58,21 +60,12 @@ function cleanData(x,depth=0) {
   if(!x||typeof x!=='object')return x;
   if(depth>64)throw new Error('层级过深');
   for(const k of Object.keys(x)){
-    if(/^(?:__proto__|constructor|prototype|(?:mimo|openrouter)?api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|secret|cloudpassword|privatekey|coachpreviewunreviewed|personaluse|previewunreviewed)$/i.test(k))
+    if(/^(?:__proto__|constructor|prototype|(?:mimo|openrouter|deepseek)?api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|secret|cloudpassword|privatekey|coachpreviewunreviewed|personaluse|trainingenabled|routerpermissions|deepseekgrants|previewunreviewed)$/i.test(k))
       delete x[k];
     else cleanData(x[k],depth+1);
   }
   return x;
 }
-function transferState(raw) {
-  if(!raw||raw.Version!==1||!raw.Work||!Array.isArray(raw.Work.Trees))throw new Error('非森时档案');
-  const s=sanitizeState(raw);
-  s.Timer=null;
-  s.PendingBreakOffer=s.PendingReminder=false;
-  delete s.TreePin;delete s.TreeRoundSession;delete s.TreeRoundMs;
-  return s;
-}
-
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -141,46 +134,47 @@ function buildZip(entries) {
   return Buffer.concat([...localParts, cdBuf, eocd]);
 }
 function readZip(buf) {
-  let eocdPos = -1;
-  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65558); i--) {
-    if (buf.readUInt32LE(i) === 0x06054b50) { eocdPos = i; break; }
+  let end = -1;
+  for(let i=buf.length-22;i>=Math.max(0,buf.length-65557);i--){
+    if(buf.readUInt32LE(i)===0x06054b50 && i+22+buf.readUInt16LE(i+20)===buf.length){end=i;break;}
   }
-  if (eocdPos < 0) throw new Error('无效的 ZIP 压缩包结构');
-  const count = buf.readUInt16LE(eocdPos + 10);
-  if(count>4||count===0)throw new Error('文件数量不符');
-  const limits = new Map([['state.json',32],['three-lines.json',16],['home-state.json',8],['manifest.json',1]]);
-  let pos = buf.readUInt32LE(eocdPos + 16);
-  const files = new Map();
-  for (let i = 0; i < count; i++) {
-    if (pos + 46 > buf.length || buf.readUInt32LE(pos) !== 0x02014b50) throw new Error('ZIP 中央目录损坏');
-    const method = buf.readUInt16LE(pos + 10);
-    const compSize = buf.readUInt32LE(pos + 20);
-    const uncompSize = buf.readUInt32LE(pos + 24);
-    const nameLen = buf.readUInt16LE(pos + 28);
-    const extraLen = buf.readUInt16LE(pos + 30);
-    const commentLen = buf.readUInt16LE(pos + 32);
-    const localOff = buf.readUInt32LE(pos + 42);
-    const name = buf.subarray(pos + 46, pos + 46 + nameLen).toString('utf8').toLowerCase();
-    const checksum=buf.readUInt32LE(pos+16);
-    if(!limits.has(name)||files.has(name)||uncompSize>limits.get(name)*1024*1024||
-       buf.readUInt16LE(pos+8)&1||buf.readUInt32LE(localOff)!==0x04034b50)throw new Error('迁移包结构不符');
-    pos += 46 + nameLen + extraLen + commentLen;
-    if (uncompSize > 32 * 1024 * 1024) throw new Error('压缩包条目过大');
-    const lNameLen = buf.readUInt16LE(localOff + 26);
-    const lExtraLen = buf.readUInt16LE(localOff + 28);
-    const dataStart = localOff + 30 + lNameLen + lExtraLen;
-    if(buf.subarray(localOff+30,localOff+30+lNameLen).toString('utf8').toLowerCase()!==name ||
-       dataStart+compSize>buf.readUInt32LE(eocdPos+16) || !uncompSize)throw new Error('条目不符');
-    const rawComp = buf.subarray(dataStart, dataStart + compSize);
-    let data;
-    if (method === 0) data = rawComp;
-    else if (method === 8) data = zlib.inflateRawSync(rawComp,{maxOutputLength:uncompSize});
-    else throw new Error('压缩格式不符');
-    if(data.length!==uncompSize||crc32(data)!==checksum)throw new Error('条目未通过校验');
-    files.set(name,data);
+  check(end>=0 && buf.readUInt32LE(end+4)===0);
+  const count=buf.readUInt16LE(end+10), start=buf.readUInt32LE(end+16);
+  check(count>0 && count<=64 && count===buf.readUInt16LE(end+8) &&
+    start+buf.readUInt32LE(end+12)===end && end-start<=65536);
+  const files=new Map(), ranges=[];
+  let pos=start, parent=null, remaining=57*MiB;
+  for(let i=0;i<count;i++){
+    check(pos+46<=end && buf.readUInt32LE(pos)===0x02014b50);
+    const flags=buf.readUInt16LE(pos+8), method=buf.readUInt16LE(pos+10), crc=buf.readUInt32LE(pos+16);
+    const packed=buf.readUInt32LE(pos+20), size=buf.readUInt32LE(pos+24);
+    const len=buf.readUInt16LE(pos+28), extra=buf.readUInt16LE(pos+30), note=buf.readUInt16LE(pos+32);
+    const off=buf.readUInt32LE(pos+42);
+    check((flags&1)===0 && (method===0||method===8) && buf.readUInt16LE(pos+34)===0 &&
+      pos+46+len+extra+note<=end && off+30<=start && buf.readUInt32LE(off)===0x04034b50);
+    const bytes=buf.subarray(pos+46,pos+46+len);
+    const label=decode(bytes).replace(/\\/g,'/');
+    pos+=46+len+extra+note;
+    const pieces=label.replace(/\/+$/,'').split('/'), base=pieces[pieces.length-1].toLowerCase();
+    check(pieces.length<=3 && !pieces.some(x=>!x||x==='.'||x==='..'||/[\0:]/.test(x)));
+    const begin=off+30+buf.readUInt16LE(off+26)+buf.readUInt16LE(off+28), finish=begin+packed;
+    check(finish<=start && buf.readUInt16LE(off+8)===method && buf.readUInt16LE(off+6)===flags &&
+      buf.readUInt16LE(off+26)===len && bytes.equals(buf.subarray(off+30,off+30+len)));
+    check(!ranges.some(([a,b])=>off<b && finish>a));
+    ranges.push([off,finish]);
+    if(label.endsWith('/')||pieces[0]==='__MACOSX'||!Object.prototype.hasOwnProperty.call(limits,base))continue;
+    const folder=pieces.length===1?'':pieces[0];
+    check(pieces.length<=2 && !files.has(base) && (parent===null||folder===parent));
+    parent=folder;
+    const cap=Math.min(remaining,limits[base]);
+    check(size>0 && size<=cap);
+    const comp=buf.subarray(begin,finish);
+    const data=method===0?comp:zlib.inflateRawSync(comp,{maxOutputLength:size});
+    check(size===data.length && crc32(data)===crc);
+    remaining-=data.length;
+    files.set(base,data);
   }
-  const m = JSON.parse(files.get('manifest.json').toString('utf8').replace(/^\uFEFF/,''));
-  if(m?.App!=='Forestime'||m.Format!==1)throw new Error('清单版本不符');
+  check(pos===end && files.has('state.json'));
   return files;
 }
 
@@ -733,6 +727,7 @@ function sanitizeState(raw) {
   s.Digests.Automatic=s.Digests.Weekly=s.Digests.Monthly=s.ShareDiary=s.DiaryForAi=false;
   s.Reminders={...defaultState().Reminders,Rules:Array.isArray(s.Reminders?.Rules)?s.Reminders.Rules:[]};
   for(const r of s.Reminders.Rules)if(r?.Value&&typeof r.Value==='object')r.Value.Enabled=false;
+  s.SyncPlanner=false;s.Digests.NumbersOnly=true;
   return cleanData(s);
 }
 function sanitizeDiary(raw) {
@@ -746,7 +741,7 @@ function sanitizeDiary(raw) {
     }
   }
   if (Array.isArray(raw.Prompts)) out.Prompts = raw.Prompts;
-  return cleanData(out);
+  return out;
 }
 function summarize(state, diary, homeState = null) {
   const trees = state.Work?.Trees?.length || 0;
@@ -773,254 +768,364 @@ function summarize(state, diary, homeState = null) {
   return { trees, tasks, diaryDays, places, keepsakes, waypoints, projects, projectAssignments, includesProjects, milestones, natureNotes, readingReviews, readingCustomCards, leisureFieldGuide, includesHome, homeReadOnly };
 }
 
-function readJsonFile(file, fallback) {
-  if (!fs.existsSync(file)) return fallback();
-  return JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,''));
+const MiB=1024*1024;
+const parts={'state.json':32*MiB,'three-lines.json':16*MiB,'home-state.json':8*MiB};
+const limits={...parts,'manifest.json':65536};
+const fields={'state.json':'state','three-lines.json':'diary','home-state.json':'homeState'};
+const policy="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; base-uri 'none'; object-src 'none'; form-action 'none'; frame-ancestors 'self'";
+const token=crypto.randomBytes(32).toString('hex');
+const pending=path.join(DATA_DIR,'.web-pending.json');
+const publicPaths=new Set(['index.html','app.js','style.css','walk/index.html','walk/LICENSE','walk/CREDITS.txt']);
+let preview=null;
+const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
+const decode=b=>new TextDecoder('utf-8',{fatal:true}).decode(b);
+const plain=x=>!!x && typeof x==='object' && !Array.isArray(x);
+const pack=x=>Buffer.from(JSON.stringify(x));
+class Rejected extends Error {
+  constructor(message,status=400){super(message);this.status=status;}
 }
-function atomicWrite(file, text) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = file + '.' + Math.random().toString(16).slice(2) + '.tmp';
-  fs.writeFileSync(tmp, text, {encoding:'utf8',flag:'wx',mode:0o600});
-  fs.renameSync(tmp, file);
-}
-function loadHomeRaw() {
-  const file = path.join(DATA_DIR, 'home-state.json');
-  if (!fs.existsSync(file)) return { exists: false, raw: null, text: null };
-  try {
-    const text = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
-    const raw=cleanData(JSON.parse(text));
-    return { exists:true,raw,text:JSON.stringify(raw) };
-  } catch {
-    throw new Error('无法读取林地存档');
+function check(ok){if(!ok)throw new Rejected('文件格式、大小或校验值不符合要求，已取消操作。');}
+function parse(b){const x=JSON.parse(decode(b));check(plain(x));return cleanData(x);}
+function regular(dest,root=DATA_DIR){
+  const steps=path.relative(root,dest).split(path.sep);
+  check(steps.length && steps.every(x=>x && x!=='.' && x!=='..' && !x.includes(':')));
+  let file=root;
+  for(const [i,step] of steps.entries()){
+    file=path.join(file,step);
+    const stat=fs.lstatSync(file,{throwIfNoEntry:false});
+    if(!stat)return null;
+    check(!stat.isSymbolicLink());
+    if(i+1===steps.length){
+      check(stat.isFile() && fs.realpathSync(file)===file);
+      return stat;
+    }
+    check(stat.isDirectory());
   }
 }
-function loadAll() {
-  const state = sanitizeState(readJsonFile(path.join(DATA_DIR, 'state.json'), defaultState));
-  const diary = sanitizeDiary(readJsonFile(path.join(DATA_DIR, 'three-lines.json'), defaultDiary));
-  const h = loadHomeRaw();
-  const homeReadOnly = h.exists && isHomeReadOnly(h.raw);
-  const homeState = h.exists ? (homeReadOnly ? h.raw : sanitizeHomeState(h.raw)) : defaultHomeState();
-  return { state, diary, homeState, hasHomeState: h.exists, homeReadOnly, homeRawText: h.text };
+function read(file,cap){
+  const info=regular(file);
+  if(!info)return null;
+  check(info.size<=cap);
+  const data=fs.readFileSync(file);
+  check(info.size===data.length && data.length<=cap);
+  return data;
 }
-function readBody(req, maxBytes = 64 * 1024 * 1024) {
-  return new Promise((resolve, reject) => {
-    const chunks = [];
-    let total = 0;
-    req.on('data', chunk => {
-      total += chunk.length;
-      if (total > maxBytes) { reject(new Error('文件体积超出上限（最大 64 MB）')); req.destroy(); return; }
-      chunks.push(chunk);
-    });
-    req.on('end', () => resolve(Buffer.concat(chunks)));
-    req.on('error', reject);
+function atomic(file,bytes) {
+  regular(file);
+  fs.mkdirSync(path.dirname(file),{recursive:true,mode:0o700});
+  regular(file);
+  const tmp=path.join(path.dirname(file),'.write-'+crypto.randomBytes(12).toString('hex'));
+  const fd=fs.openSync(tmp,'wx',0o600);
+  try{
+    try{fs.writeFileSync(fd,bytes);fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
+    fs.renameSync(tmp,file);
+  }finally{if(fs.existsSync(tmp))fs.unlinkSync(tmp);}
+}
+function syncDir(){
+  if(process.platform==='win32')return;
+  const fd=fs.openSync(DATA_DIR,'r');
+  try{fs.fsyncSync(fd);}catch(e){if(!['EINVAL','ENOTSUP'].includes(e.code))throw e;}finally{fs.closeSync(fd);}
+}
+function recover(){
+  const meta=read(pending,4096);
+  if(!meta)return;
+  const old=parse(meta), saved=new Map();
+  check(Object.keys(old).length);
+  for(const [name,expected] of Object.entries(old)){
+    check(Object.keys(parts).includes(name));
+    const bytes=expected===null?null:read(path.join(DATA_DIR,'.web-before-'+name),parts[name]);
+    check(expected===null || (bytes && hash(bytes)===expected));
+    const dest=path.join(DATA_DIR,name);
+    regular(dest);
+    saved.set(dest,bytes);
+  }
+  for(const [file,bytes] of saved){
+    if(bytes)atomic(file,bytes);else if(regular(file))fs.unlinkSync(file);
+  }
+  syncDir();fs.unlinkSync(pending);syncDir();
+}
+function validate(name,obj){
+  check(plain(obj));
+  if(name==='state.json'){
+    check(plain(obj.Work) && (obj.Version===undefined || obj.Version===1));
+    for(const key of ['Days','Trees','RestDays'])check(!(key in obj.Work)||Array.isArray(obj.Work[key]));
+    for(const key of ['Notebook','Ideas'])check(!(key in obj)||(plain(obj[key])&&(!('Entries' in obj[key])||Array.isArray(obj[key].Entries))));
+  }else if(name==='three-lines.json'){
+    check(Array.isArray(obj.Entries)||plain(obj.Entries));
+    check(sanitizeDiary(obj).Entries.length===Object.keys(obj.Entries).length);
+  }else check(['homeLayout','projectMilestones','companionPrefs','readingState','leisurePrefs','schemaVersion'].some(k=>k in obj));
+  return obj;
+}
+function snapshot(){
+  checkProfile();
+  recover();
+  const raw={};
+  for(const [name,max] of Object.entries(parts)){
+    const buf=raw[name]=read(path.join(DATA_DIR,name),max);
+    if(buf)validate(name,parse(buf));
+  }
+  return raw;
+}
+function revision(raw){return hash(Object.keys(parts).map(k=>raw[k]?hash(raw[k]):'-').join('|'));}
+function loadAll(raw) {
+  const state=sanitizeState(raw['state.json']?parse(raw['state.json']):defaultState());
+  const diary=sanitizeDiary(raw['three-lines.json']?parse(raw['three-lines.json']):defaultDiary());
+  const home=raw['home-state.json']?parse(raw['home-state.json']):null;
+  const homeReadOnly=!!home && isHomeReadOnly(home);
+  return {state,diary,homeState:homeReadOnly?home:sanitizeHomeState(home),hasHomeState:!!home,homeReadOnly};
+}
+function prepare(payload){
+  check(Object.keys(payload).length && Object.keys(payload).every(key=>Object.values(fields).includes(key)));
+  const fresh={};
+  for(const [name,attr] of Object.entries(fields)){
+    if(!(attr in payload))continue;
+    const value=validate(name,payload[attr]);
+    const bytes=pack(name==='state.json'?sanitizeState(value):name==='three-lines.json'?sanitizeDiary(value):sanitizeHomeState(value));
+    check(bytes.length<=parts[name]);
+    fresh[name]=bytes;
+  }
+  return fresh;
+}
+// 所有读写在 Node 事件循环的一次同步调用中完成。归档物与 Python 版共享相同恢复格式。
+function commit(old,fresh,importing){
+  checkProfile();
+  if(importing){
+    const stamp=new Date().toISOString().replace(/[-:T.Z]/g,'')+'-'+crypto.randomBytes(5).toString('hex');
+    for(const [n,b] of Object.entries(old))if(b)atomic(path.join(DATA_DIR,'import-backups',stamp,n),b);
+  }else if(fresh['home-state.json']){
+    const h=old['home-state.json'];
+    if((h&&isHomeReadOnly(parse(h)))||isHomeReadOnly(parse(fresh['home-state.json'])))
+      throw new Rejected('林地存档来自更新版本，已启用只读保护。',409);
+    const copy=path.join(DATA_DIR,'upgrade-backups','before-1.37','home-state.json');
+    if(h&&!regular(copy))atomic(copy,h);
+  }
+  const before={};
+  for(const n of Object.keys(fresh)){
+    if(old[n])atomic(path.join(DATA_DIR,'.web-before-'+n),old[n]);
+    before[n]=old[n]?hash(old[n]):null;
+  }
+  atomic(pending,pack(before));syncDir();
+  try{
+    for(const [n,b] of Object.entries(fresh))atomic(path.join(DATA_DIR,n),b);
+    syncDir();
+  }catch(err){recover();throw err;}
+  fs.unlinkSync(pending);syncDir();
+  return revision({...old,...fresh});
+}
+function stripDevice(s){
+  for(const k of ['TreePin','TreeRoundSession','TreeRoundMs','StickyWindow','IdeaEditorWindow','MiniNoteWindow'])delete s[k];
+  Object.assign(s,{Cloud:defaultState().Cloud,ShareDiary:false,SyncPlanner:false,DiaryForAi:false,Timer:null,
+    MiniWidgetPositioned:false,MiniWidgetVisible:false,MiniWidgetTop:0,MiniWidgetLeft:0});
+  Object.assign(s.Digests,{Automatic:false,Weekly:false,Monthly:false});
+  if(plain(s.ProjectBook?.Flags))Object.assign(s.ProjectBook.Flags,{CoachPreviewUnreviewed:false,IncludeProjectsInAiReport:false});
+  for(const note of s.Notebook.Entries)delete note.PlanLinkOmitted;
+}
+function previewImport(buf,raw) {
+  const payload={};
+  let verified=false;
+  if(buf[0]===80 && buf[1]===75){
+    const files=readZip(buf);
+    if(files.has('manifest.json')){
+      const meta=parse(files.get('manifest.json'));
+      check(meta.App==='Forestime' && meta.Format===1);
+      const keys=['StateDigest','DiaryDigest','HomeDigest'];
+      if(keys.some(k=>k in meta)){
+        Object.keys(parts).forEach((name,i)=>{
+          const entry=files.get(name);
+          check(entry?hash(decode(entry))===meta[keys[i]]:meta[keys[i]]==null);
+        });
+        verified=true;
+      }
+    }
+    for(const [name,key] of Object.entries(fields))if(files.has(name))payload[key]=parse(files.get(name));
+  }else{
+    const obj=parse(buf);
+    const name='Work' in obj?'state.json':'Entries' in obj?'three-lines.json':'home-state.json';
+    check(buf.length<=parts[name]);
+    payload[fields[name]]=obj;
+  }
+  if(payload.state){
+    payload.state=sanitizeState(validate('state.json',payload.state));
+    stripDevice(payload.state);
+  }
+  const fresh=prepare(payload);
+  const {state,diary,homeState}=loadAll({...raw,...fresh});
+  const hasHomeState=!!payload.homeState;
+  const info=summarize(state,diary,hasHomeState?homeState:null);
+  return {fresh,info:{...info,hasDiary:!!payload.diary,hasHomeState,verified}};
+}
+function exportZip(raw,url) {
+  const {state,diary,homeState,hasHomeState,homeReadOnly}=loadAll(raw);
+  const clean = sanitizeState(state);
+  delete clean.TreePin; delete clean.TreeRoundSession; delete clean.TreeRoundMs;
+  const incParam = url.searchParams.get('includeProjects');
+  const incHomeParam = url.searchParams.get('includeHome');
+  const includeHome = incHomeParam === '1' || incHomeParam === 'true';
+  if (incParam !== '1' && incParam !== 'true') {
+    delete clean.ProjectBook;
+    delete clean.DraftProjectChoice;
+    if (clean.NextWork && typeof clean.NextWork === 'object') delete clean.NextWork.ProjectChoice;
+    for(const entry of clean.Planner?.Items||[])if(plain(entry?.Value))delete entry.Value.ProjectId;
+    clean.Digests.Reports = clean.Digests.Reports.filter(row => !row?.Value?.UsesProjects && !row?.UsesProjects);
+  }
+  for (const k of HOME_LOCAL_ONLY_KEYS) delete clean[k];
+  stripDevice(clean);
+  const exportedHome = includeHome && hasHomeState ? homeState : null;
+  const sum = summarize(clean, diary, exportedHome);
+  const manifest = {
+    App: 'Forestime', Format: 1, ExportedUtc: new Date().toISOString(),
+    Trees: sum.trees, Tasks: sum.tasks, DiaryDays: sum.diaryDays,
+    Places: sum.places, Keepsakes: sum.keepsakes, Waypoints: sum.waypoints,
+    Projects: sum.projects, ProjectAssignments: sum.projectAssignments,
+    IncludesProjects: sum.includesProjects,
+    Milestones: sum.milestones,
+    NatureNotes: sum.natureNotes,
+    ReadingReviews: sum.readingReviews,
+    LeisureFieldGuide: sum.leisureFieldGuide,
+    IncludesHome: sum.includesHome, IncludesLocalExtensions: sum.includesHome
+  };
+  const zipEntries=[{name:'state.json',data:pack(clean)},{name:'three-lines.json',data:pack(diary)}];
+  if(includeHome && hasHomeState){
+    zipEntries.push({name:'home-state.json',data:homeReadOnly?Buffer.from(decode(raw['home-state.json'])):pack(homeState)});
+  }
+  zipEntries.forEach(({name,data},i)=>{
+    check(data.length<=parts[name]);
+    manifest[['StateDigest','DiaryDigest','HomeDigest'][i]]=hash(data);
   });
+  return buildZip([{name:'manifest.json',data:pack(manifest)},...zipEntries]);
+}
+function allow(req,route){
+  const host='127.0.0.1:'+server.address().port;
+  const h=req.headers, origin=h.origin, site=h['sec-fetch-site'];
+  const api=route.startsWith('/api/community/');
+  const session=Buffer.from(h['x-forestime-community']||'');
+  const headers=req.rawHeaders.filter((_,i)=>i%2===0).map(x=>x.toLowerCase());
+  if(h.host!==host || !req.url.startsWith('/') || req.url.startsWith('//') || h['transfer-encoding'] ||
+     ((origin!==undefined||req.method==='POST') && origin!=='http://'+host) ||
+     ![undefined,'same-origin','none'].includes(site) ||
+     ['host','origin','sec-fetch-site','x-forestime-community','content-type'].some(k=>headers.indexOf(k)!==headers.lastIndexOf(k)) ||
+     (api && (site==='none'||session.length!==token.length||!crypto.timingSafeEqual(session,Buffer.from(token)))))
+    throw new Rejected('本机会话无效，请从启动窗口重新打开。',403);
+  if(req.method==='POST'){
+    const mime=route==='/api/community/import-preview'?'application/octet-stream':'application/json';
+    if((h['content-type']||'').split(';')[0].trim().toLowerCase()!==mime)
+      throw new Rejected('不支持的文件类型。',415);
+    const cap=['/api/community/save','/api/community/import-preview'].includes(route)?64*MiB:4096;
+    const len=h['content-length'];
+    check(/^[0-9]{1,8}$/.test(len) && Number(len)>0 && Number(len)<=cap);
+    return Number(len);
+  }
+  return 0;
+}
+async function readBody(req,limit){
+  const chunks=[];
+  let length=0;
+  for await(const b of req){
+    length+=b.length;check(length<=limit);chunks.push(b);
+  }
+  check(length===limit);
+  return Buffer.concat(chunks);
+}
+function local(req,res,url,buf){
+  const route=url.pathname, post=req.method==='POST', get=req.method==='GET';
+  if(post && route==='/api/community/shutdown'){
+    server.close();
+    server.closeIdleConnections?.();
+    return sendJson(res,200,{ok:true});
+  }
+  const raw=snapshot(), rev=revision(raw);
+  if(get && route==='/api/community/data'){
+    res.setHeader('X-Forestime-Revision',rev);
+    return sendJson(res,200,{ok:true,...loadAll(raw)});
+  }
+  if(req.headers['x-forestime-revision']!==rev)
+    throw new Rejected('数据已更新，请保留尚未保存的内容，重新载入后再试。',409);
+  if(get && route==='/api/community/export-zip'){
+    const zip=exportZip(raw,url);
+    const stamp=new Date().toISOString().replace(/[-:T]/g,'').slice(0,14);
+    res.writeHead(200,{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="Forestime-backup-'+stamp+'.zip"','Content-Length':zip.length});
+    return res.end(zip);
+  }
+  if(post && route==='/api/community/import-preview'){
+    preview=null;
+    const {fresh,info}=previewImport(buf,raw);
+    const receipt=crypto.randomBytes(24).toString('hex');
+    preview={fresh,rev,receipt,expires:performance.now()+600000};
+    return sendJson(res,200,{ok:true,...info,receipt});
+  }
+  if(post && (route==='/api/community/save'||route==='/api/community/import-apply')){
+    const value=parse(buf), importing=route==='/api/community/import-apply';
+    if(importing && (!preview || preview.rev!==rev || preview.receipt!==value.receipt || performance.now()>preview.expires))
+      throw new Rejected('备份预览已过期，请重新选择。',409);
+    const stamp=commit(raw,importing?preview.fresh:prepare(value),importing);
+    if(importing||stamp!==rev)preview=null;
+    res.setHeader('X-Forestime-Revision',stamp);
+    return sendJson(res,200,{ok:true});
+  }
+  throw new Rejected('找不到资源。',404);
 }
 
-function sendJson(res, status, obj) {
-  const body = Buffer.from(JSON.stringify(obj), 'utf8');
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Length': body.length });
+function sendJson(res,status,obj){
+  const body=pack(obj);
+  res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Content-Length':body.length});
   res.end(body);
 }
-
-const server = http.createServer(async (req, res) => {
-  try {
-    const host='127.0.0.1:'+server.address().port, origin='http://'+host;
-    const url = new URL(req.url,origin);
-    const requested=decodeURIComponent(url.pathname);
-    res.setHeader('Referrer-Policy','no-referrer');
-    res.setHeader('X-Content-Type-Options','nosniff');
-    res.setHeader('Cross-Origin-Resource-Policy','same-origin');
-    res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'none'");
-    const api=requested.startsWith('/api/');
-    if(req.headers.host!==host||url.origin!==origin||req.headers.origin&&req.headers.origin!==origin||
-       api&&(!requested.startsWith('/api/community/')||req.headers['x-forestime-community']!==pageSession))
-      return sendJson(res,403,{ok:false,error:'请从社区版启动页重新进入。'});
-    if(api)checkProfile();
-    const pathname=api?requested.replace('/api/community/','/api/'):requested;
-
-    if (req.method === 'GET' && pathname === '/api/data') {
-      const { state, diary, homeState, hasHomeState, homeReadOnly } = loadAll();
-      return sendJson(res, 200, { ok: true, state, diary, homeState, hasHomeState, homeReadOnly, dataDir: process.env.FORESTIME_COMMUNITY_DATA_DIR?'Community / custom':'./community-web-data' });
+const server=http.createServer(async(req,res)=>{
+  res.setHeader('Cache-Control','no-store');
+  res.setHeader('Content-Security-Policy',policy);
+  res.setHeader('X-Content-Type-Options','nosniff');
+  res.setHeader('X-Frame-Options','SAMEORIGIN');
+  res.setHeader('Referrer-Policy','no-referrer');
+  res.setHeader('Cross-Origin-Resource-Policy','same-origin');
+  try{
+    const url=new URL(req.url,'http://127.0.0.1');
+    const route=url.pathname;
+    const length=allow(req,route);
+    if(route.startsWith('/api/community/')){
+      const body=length?await readBody(req,length):null;
+      return local(req,res,url,body);
     }
-    if (req.method === 'POST' && pathname === '/api/save') {
-      const buf = await readBody(req, 32 * 1024 * 1024);
-      const payload = cleanData(JSON.parse(buf.toString('utf8')));
-      loadAll(); // 不允许用错误页面的空档覆盖无法解码的历史。
-      if (payload.homeState !== undefined && payload.homeState !== null) {
-        const curHome = loadHomeRaw();
-        if ((curHome.exists && isHomeReadOnly(curHome.raw)) || isHomeReadOnly(payload.homeState)) {
-          return sendJson(res, 409, { ok: false, readOnly: true, error: '书房扩展数据来自更新版本，已开启只读保护，拒绝有损写回。' });
-        }
-        const file=path.join(DATA_DIR,'home-state.json');
-        const snapshot=path.join(DATA_DIR,'upgrade-backups','before-1.37','home-state.json');
-        if (fs.existsSync(file)) {
-          if (!curHome.exists) return sendJson(res,409,{ok:false,readOnly:true,error:'原林地存档无法读取，已停止覆盖。'});
-          if (!fs.existsSync(snapshot)) atomicWrite(snapshot,fs.readFileSync(file));
-        }
-        atomicWrite(file, JSON.stringify(sanitizeHomeState(payload.homeState)));
-      }
-      if (payload.state) atomicWrite(path.join(DATA_DIR, 'state.json'), JSON.stringify(sanitizeState(payload.state)));
-      if (payload.diary) atomicWrite(path.join(DATA_DIR, 'three-lines.json'), JSON.stringify(sanitizeDiary(payload.diary)));
-      return sendJson(res, 200, { ok: true });
-    }
-    if (req.method === 'GET' && pathname === '/api/export-zip') {
-      const { state, diary, homeState, hasHomeState, homeReadOnly, homeRawText } = loadAll();
-      const clean = sanitizeState(state);
-      delete clean.TreePin; delete clean.TreeRoundSession; delete clean.TreeRoundMs;
-      const incParam = url.searchParams.get('includeProjects');
-      const incHomeParam = url.searchParams.get('includeHome');
-      const includeHome = incHomeParam === '1' || incHomeParam === 'true';
-      if (incParam !== '1' && incParam !== 'true') {
-        delete clean.ProjectBook;
-        delete clean.DraftProjectChoice;
-        if (clean.NextWork && typeof clean.NextWork === 'object') delete clean.NextWork.ProjectChoice;
-        clean.Digests.Reports = clean.Digests.Reports.filter(row => !row?.Value?.UsesProjects && !row?.UsesProjects);
-      }
-      for (const k of HOME_LOCAL_ONLY_KEYS) delete clean[k];
-      if (clean.Cloud && typeof clean.Cloud === 'object') {
-        clean.Cloud.Enabled = false;
-        clean.Cloud.PendingDiary = null;
-      }
-      if (clean.Timer && clean.Timer.State === 1) {
-        clean.Timer.State = 0;
-        clean.Timer.IsBreak = false;
-        clean.Timer.IsLongBreak = false;
-        clean.Timer.IsBreakDelay = false;
-        clean.Timer.IsReminderDelay = false;
-      }
-      clean.TravelerStyle = null;
-      clean.WalkFlightMode = null;
-      const exportedHome = includeHome && hasHomeState ? homeState : null;
-      const sum = summarize(clean, diary, exportedHome);
-      const manifest = {
-        App: 'Forestime', Format: 1, ExportedUtc: new Date().toISOString(),
-        Trees: sum.trees, Tasks: sum.tasks, DiaryDays: sum.diaryDays,
-        Places: sum.places, Keepsakes: sum.keepsakes, Waypoints: sum.waypoints,
-        Projects: sum.projects, ProjectAssignments: sum.projectAssignments,
-        IncludesProjects: sum.includesProjects,
-        Milestones: sum.milestones,
-        NatureNotes: sum.natureNotes,
-        ReadingReviews: sum.readingReviews,
-        LeisureFieldGuide: sum.leisureFieldGuide,
-        IncludesHome: sum.includesHome
-      };
-      const zipEntries = [
-        { name: 'manifest.json', data: JSON.stringify(manifest) },
-        { name: 'state.json', data: JSON.stringify(clean) },
-        { name: 'three-lines.json', data: JSON.stringify(diary) }
-      ];
-      if (includeHome && hasHomeState) {
-        zipEntries.push({
-          name: 'home-state.json',
-          data: homeReadOnly && homeRawText ? homeRawText : JSON.stringify(homeState)
-        });
-      }
-      const zip = buildZip(zipEntries);
-      const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 15);
-      res.writeHead(200, {
-        'Content-Type': 'application/zip',
-        'Content-Disposition': `attachment; filename="Forestime-backup-${stamp}.zip"`,
-        'Cache-Control': 'no-store',
-        'Content-Length': zip.length
-      });
-      return res.end(zip);
-    }
-    if (req.method === 'POST' && pathname === '/api/import-preview') {
-      const buf = await readBody(req, 64 * 1024 * 1024);
-      const fname = (req.headers['x-file-name'] || '').toString().toLowerCase();
-      let stateObj = null, diaryObj = null, homeObj = null, hasDiary = false, hasHomeState = false;
-      if (fname.endsWith('.zip') || (buf.length >= 4 && buf[0] === 0x50 && buf[1] === 0x4b)) {
-        const files = readZip(buf);
-        const sBuf = files.get('state.json');
-        if (!sBuf) return sendJson(res, 400, { ok: false, error: '压缩包内未找到 state.json' });
-        stateObj = transferState(JSON.parse(sBuf.toString('utf8').replace(/^\uFEFF/, '')));
-        const dBuf = files.get('three-lines.json');
-        if (dBuf) { diaryObj = sanitizeDiary(JSON.parse(dBuf.toString('utf8').replace(/^\uFEFF/, ''))); hasDiary = true; }
-        const hBuf = files.get('home-state.json');
-        if (hBuf) { homeObj = sanitizeHomeState(JSON.parse(hBuf.toString('utf8').replace(/^\uFEFF/, ''))); hasHomeState = true; }
-      } else {
-        const parsed = JSON.parse(buf.toString('utf8').replace(/^\uFEFF/, ''));
-        if (parsed && Array.isArray(parsed.Entries) && !parsed.Work) {
-          // 单独导入 three-lines.json
-          const cur = loadAll();
-          stateObj = cur.state; diaryObj = sanitizeDiary(parsed); hasDiary = true;
-        } else if (parsed && !parsed.Work && !Array.isArray(parsed.Entries) && (parsed.homeLayout || parsed.projectMilestones || parsed.companionPrefs || parsed.readingState || parsed.leisurePrefs || Number(parsed.schemaVersion) >= 1)) {
-          // 单独导入 home-state.json
-          const cur = loadAll();
-          stateObj = cur.state; homeObj = sanitizeHomeState(parsed); hasHomeState = true;
-        } else {
-          stateObj = transferState(parsed);
-        }
-      }
-      stateObj=transferState(stateObj);
-      if(homeObj)cleanData(homeObj);
-      const curAll = loadAll();
-      const sum = summarize(stateObj, diaryObj || curAll.diary, hasHomeState ? homeObj : null);
-      return sendJson(res, 200, {
-        ok: true, ...sum, hasDiary, hasHomeState,
-        state: stateObj, diary: hasDiary ? diaryObj : null, homeState: hasHomeState ? homeObj : null
-      });
-    }
-    if (req.method === 'POST' && pathname === '/api/import-apply') {
-      const buf = await readBody(req, 32 * 1024 * 1024);
-      const payload = cleanData(JSON.parse(buf.toString('utf8')));
-      if(payload.state)payload.state=transferState(payload.state);
-      const stamp = new Date().toISOString().replace(/[-:T.Z]/g, '').slice(0, 17);
-      const bakDir = path.join(DATA_DIR, 'import-backups', stamp);
-      fs.mkdirSync(bakDir, { recursive: true });
-      for (const f of ['state.json', 'three-lines.json', 'home-state.json']) {
-        const src = path.join(DATA_DIR, f);
-        if (fs.existsSync(src)) fs.copyFileSync(src, path.join(bakDir, f));
-      }
-      if (payload.state) {
-        const clean = sanitizeState(payload.state);
-        delete clean.TreePin; delete clean.TreeRoundSession; delete clean.TreeRoundMs;
-        atomicWrite(path.join(DATA_DIR, 'state.json'), JSON.stringify(clean));
-      }
-      if (payload.diary) atomicWrite(path.join(DATA_DIR, 'three-lines.json'), JSON.stringify(sanitizeDiary(payload.diary)));
-      if (payload.homeState !== undefined && payload.homeState !== null) {
-        const homeObj = isHomeReadOnly(payload.homeState) ? payload.homeState : sanitizeHomeState(payload.homeState);
-        atomicWrite(path.join(DATA_DIR, 'home-state.json'), JSON.stringify(homeObj));
-      }
-      return sendJson(res, 200, { ok: true, backupDir: 'import-backups/'+stamp });
-    }
-    if (req.method === 'POST' && pathname === '/api/shutdown') {
-      sendJson(res, 200, { ok: true });
-      setTimeout(() => process.exit(0), 200);
-      return;
-    }
-
-    // 静态文件服务（严格限定在 APP_DIR 内，禁止路径穿越，合法静态资源零 403）
-    const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
-    const full = path.resolve(APP_DIR, rel);
-    const insideApp = full === APP_DIR || full.startsWith(APP_DIR + path.sep);
-    if (!insideApp || !/^(?:index\.html|style\.css|app\.js|walk\/[A-Za-z0-9.-]+\.(?:js|css|html|ogg))$/.test(rel)) {
-      res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
-      return res.end('Forbidden');
-    }
-    if (!fs.existsSync(full) || fs.statSync(full).isDirectory()) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      return res.end('Not Found');
-    }
-    const ext = path.extname(full).toLowerCase();
-    if(!fs.realpathSync(full).startsWith(fs.realpathSync(APP_DIR)+path.sep))return sendJson(res,403,{ok:false});
-    let content = fs.readFileSync(full);
-    if(ext==='.html'){
-      const marker='<meta name="forestime-profile" content="'+profileId+'">';
-      const session=rel==='index.html'?'<meta name="forestime-session" content="'+pageSession+'">':'';
-      content=Buffer.from(content.toString('utf8').replace('<head>','<head>'+marker+session));
-    }
-    res.writeHead(200, {
-      'Content-Type': MIME[ext] || 'application/octet-stream',
-      'Cache-Control': 'no-store',
-      'Content-Length': content.length
-    });
+    const key=route==='/'?'index.html':route.slice(1);
+    if(req.method!=='GET'||(!publicPaths.has(key)&&!/^walk\/[a-zA-Z0-9][a-zA-Z0-9_.-]{0,80}\.(js|css|ogg)$/.test(key)))
+      throw new Rejected('找不到资源。',404);
+    const file=path.join(APP_DIR,key);
+    if(!regular(file,APP_DIR))throw new Rejected('找不到资源。',404);
+    let content=fs.readFileSync(file);
+    if(key==='walk/index.html')content=Buffer.from(content.toString('utf8').replace('COMMUNITY_PROFILE_ID',profileId));
+    if(key==='index.html')content=Buffer.from(content.toString('utf8').replace('FORESTIME_WEB_SESSION',token).replace('COMMUNITY_PROFILE_ID',profileId));
+    res.writeHead(200,{'Content-Type':MIME[path.extname(key)]||'text/plain; charset=utf-8','Content-Length':content.length});
     res.end(content);
-  } catch (err) {
-    sendJson(res, 400, { ok:false,error:'请检查社区档案、迁移文件版本或本机目录权限。' });
+  }catch(e){
+    sendJson(res,e instanceof Rejected?e.status:400,{ok:false,error:e instanceof Rejected?e.message:'未能安全读写，请检查本机数据、备份文件或可用空间。'});
   }
 });
+server.setTimeout(20000);
 
+// 两种启动器共享数据目录时只允许一个写入者。仅回收退出进程遗留的标记。
+function ownFolder(){
+  const file=path.join(DATA_DIR,'.web-owner');
+  const mine=pack({pid:process.pid,nonce:crypto.randomBytes(12).toString('hex')});
+  for(let n=0;n<2;n++){
+    try{
+      fs.writeFileSync(file,mine,{flag:'wx',mode:0o600});
+      process.on('exit',()=>{if(read(file,512)?.equals(mine))fs.unlinkSync(file);});
+      return;
+    }catch(e){
+      if(e.code!=='EEXIST')throw e;
+      const old=read(file,512);
+      if(!old)continue;
+      if(!old.length)break;
+      const {pid}=parse(old);
+      if(!Number.isInteger(pid)||pid<1||pid>=2147483647)break;
+      try{process.kill(pid,0);break;}catch(error){if(error.code!=='ESRCH')break;}
+      if(!read(file,512)?.equals(old))break;
+      fs.unlinkSync(file);
+    }
+  }
+  console.error('此数据目录已由另一个森时服务使用。请先关闭原服务。');
+  process.exit(1);
+}
+ownFolder();
 const portArgIdx = process.argv.indexOf('--port');
 const cliPort = portArgIdx >= 0 && process.argv[portArgIdx + 1] ? Number(process.argv[portArgIdx + 1]) : NaN;
 const requestedPort = Number.isInteger(cliPort) && cliPort >= 0 && cliPort <= 65535 ? cliPort : Number(process.env.FORESTIME_COMMUNITY_PORT || 0);
@@ -1029,9 +1134,9 @@ server.listen(requestedPort, '127.0.0.1', () => {
   const port = server.address().port;
   const appUrl = `http://127.0.0.1:${port}/`;
   console.log('===============================================');
-  console.log('  森时 Forestime Community · 社区版已启动');
+  console.log('  森时 · 社区离线版已启动 / Forestime Community is running');
   console.log('  访问地址: ' + appUrl);
-  console.log('  数据目录: ' + (process.env.FORESTIME_COMMUNITY_DATA_DIR?'Community / custom':'community-web-data/'));
+  console.log('  默认数据目录为 community-web-data，自定义路径以启动配置为准。Default folder unless overridden: community-web-data.');
   console.log('  关闭此窗口即可退出森时（数据已自动保存在本机）');
   console.log('===============================================');
   if (!noOpen) {

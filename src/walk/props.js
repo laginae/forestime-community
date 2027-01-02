@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import * as T from './three.module.min.js';
 import { Batch, TAU, disposeGroup } from './geometry.js';
-import { clamp, mix, terrain } from './atlas.js';
+import {sanctuaryZ, clamp, mix, terrain } from './atlas.js';
 import { haloMap } from './craft.js';
 import { allLandmarkDefs, sanctuaryFloorY } from './sanctuaries.js';
 
@@ -183,7 +183,7 @@ export class TravelerProps {
       if (dist < bestD) { bestD = dist; best = { id: tr.item?.id || 'keepsake', name: '今日季节信物 · ' + (tr.item?.name || '微光'), x: tr.x, y: (tr.y || 1.2) + 1.0, z: tr.z, sky: 0 }; }
     }
     if (best) return best;
-    return { id: 'worldtree', name: '千年世界树圣殿', x: -38, y: terrain(-38, -112, p.total) + 12, z: -112, sky: 0 };
+    return { id: 'worldtree', name: '千年世界树圣殿', x: -38, y: terrain(-38, sanctuaryZ(-112), p.total) + 12, z: sanctuaryZ(-112), sky: 0 };
   }
   activateCompass(explicit = null) {
     const p = this.park;
@@ -269,11 +269,11 @@ export class TravelerProps {
       spread: 0.65, up: 1.1, gravity: 0.08, life: 1.6, size: 36, additive: true
     });
     if (p.elapsed - this.lastResonance > 4.5) {
-      if (Math.hypot(p.x + 37, p.z + 84) < 16) {
+      if (Math.hypot(p.x + 37, p.z - sanctuaryZ(-84)) < 16) {
         this.lastResonance = p.elapsed; p.sanctuaries?.resonateCrystal();
-      } else if (Math.hypot(p.x + 38, p.z + 112) < 22) {
+      } else if (Math.hypot(p.x + 38, p.z - sanctuaryZ(-112)) < 22) {
         this.lastResonance = p.elapsed; p.sanctuaries?.awakenWorldTree();
-      } else if (!quiet && Math.hypot(p.x - 16.5, p.z + 50.5) < 13) {
+      } else if (!quiet && Math.hypot(p.x - 16.5, p.z - sanctuaryZ(-50.5)) < 13) {
         this.lastResonance = p.elapsed; p.events.notice?.('陶笛清音在幽篁竹影间轻轻回荡');
       }
     }

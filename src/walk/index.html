@@ -5,10 +5,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>森时 · 社区版 · 林间漫步</title>
+  <title>森时 · 林间漫步</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="walk.css">
   <link rel="stylesheet" href="sages.css">
+  <link rel="stylesheet" href="future.css">
+  <link rel="stylesheet" href="coachcourses.css">
+  <link rel="stylesheet" href="coach.css">
+  <link rel="stylesheet" href="coachforms.css">
 </head>
 <body>
   <canvas id="scene" tabindex="0" aria-label="三维林地，WASD 行走，拖动转向，E 互动"></canvas>
@@ -52,7 +56,8 @@
           <button data-open="goals" data-tier="secondary" aria-label="成长收藏" title="成长收藏  G"><i data-icon="seed"></i><span>成长</span></button>
           <button id="openCinematic" data-open="cinematic" data-tier="secondary" aria-label="自动运镜" title="7 条自动运镜路线（含山海全景巡游）"><i data-icon="trail"></i><span>运镜</span></button>
           <button id="seasonViews" data-tier="secondary" title="同景四季 · 收藏机位和并排对比"><i data-icon="light"></i><span>同景四季</span></button>
-          <button id="goSages" data-tier="secondary" title="工作树通向四处居所"><i data-icon="open"></i><span>林间问道</span></button>
+          <button id="goSages" data-tier="secondary" title="工作树通向五处居所"><i data-icon="open"></i><span>林间问道</span></button>
+          <button id="goFuture" data-tier="secondary" hidden><i data-icon="seed"></i><span>未来林地</span></button>
           <button id="todayCards" data-tier="secondary" title="休息时可修改今天的工作标签" hidden><i data-icon="seed"></i><span>今日树牌</span></button>
           <button data-open="weather" data-tier="secondary" aria-label="场景设置" title="季节、光照与画质"><i data-icon="light"></i><span>光景</span></button>
           <button data-open="sounds" data-tier="secondary" aria-label="环境音" title="环境音"><i id="soundIcon" data-icon="mute"></i><span>声音</span></button>
@@ -171,20 +176,21 @@
       </div>
       <div class="mapRegionsWrap" id="mapRegionsWrap">
         <button id="mapPortal" title="进入另一片天地或安装社区地图">✧ 穿越异境</button>
-        <button id="mapSages" title="循着工作树，拜访四位思想家">林间问道</button>
+        <button id="mapSages" title="循着工作树，拜访五位思想家">林间问道</button>
+        <button id="mapFuture" hidden>未来林地</button>
         <button id="mapRegPrev" class="mapRegScroll" type="button" aria-label="向左滚动区域" hidden>‹</button>
         <div id="mapRegions" class="mapRegions" role="group" aria-label="十大开放世界区域快捷跳转">
           <button data-region="all" aria-pressed="true">全览</button>
-          <button data-region="valley" aria-pressed="false" style="--rc:#7db874">晨曦山谷</button>
-          <button data-region="sakura" aria-pressed="false" style="--rc:#e7a4bc">樱花湖畔</button>
-          <button data-region="bamboo" aria-pressed="false" style="--rc:#4f9c76">幽深竹海</button>
-          <button data-region="autumn" aria-pressed="false" style="--rc:#ddb25e">金秋高原</button>
-          <button data-region="hotspring" aria-pressed="false" style="--rc:#c8e0ee">雪山温泉</button>
-          <button data-region="coast" aria-pressed="false" style="--rc:#6cb7d4">海滨小镇</button>
-          <button data-region="wetland" aria-pressed="false" style="--rc:#5fa89c">萤火湿地</button>
-          <button data-region="clouds" aria-pressed="false" style="--rc:#a9cef4">云上群岛</button>
-          <button data-region="underground" aria-pressed="false" style="--rc:#6b84b8">地下世界</button>
-          <button data-region="ruins" aria-pressed="false" style="--rc:#9c9684">古老遗迹</button>
+          <button data-region="valley" aria-pressed="false">晨曦山谷</button>
+          <button data-region="sakura" aria-pressed="false">樱花湖畔</button>
+          <button data-region="bamboo" aria-pressed="false">幽深竹海</button>
+          <button data-region="autumn" aria-pressed="false">金秋高原</button>
+          <button data-region="hotspring" aria-pressed="false">雪山温泉</button>
+          <button data-region="coast" aria-pressed="false">海滨小镇</button>
+          <button data-region="wetland" aria-pressed="false">萤火湿地</button>
+          <button data-region="clouds" aria-pressed="false">云上群岛</button>
+          <button data-region="underground" aria-pressed="false">地下世界</button>
+          <button data-region="ruins" aria-pressed="false">古老遗迹</button>
         </div>
         <button id="mapRegNext" class="mapRegScroll" type="button" aria-label="向右滚动区域" hidden>›</button>
       </div>

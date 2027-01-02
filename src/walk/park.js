@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: MPL-2.0
 import * as T from './three.module.min.js';
-import {clamp,mix,layout,track,facing,terrain,riverS,lakeRadius,floorY,tileLength,seasonAt,lightAt,roomAt,dwellings,clearOfWalls,dateText} from './atlas.js';
-import {naturalMaterial,disposeGroup} from './geometry.js';
-import {lightRig,populateTile,terrainTileSteps} from './biome.js';
+import {GardenDiagnostics} from './gardendiag.js';
+import {GardenMotion,FlightMotion,FlightBudget} from './pacing.js';
+import {AirMaterials} from './airmaterials.js';
+import {drawAirCrowns,finishAirCrowns} from './aircrowns.js';
+import {clamp,mix,layout,track,facing,terrain,riverS,lakeRadius,floorY,tileLength,sanctuaryTrailEnd,seasonAt,lightAt,roomAt,dwellings,clearOfWalls,dateText} from './atlas.js';
+import {naturalMaterial,disposeGroup,replaceSeason,finishSeason} from './geometry.js';
+import {lightRig,populateTile,terrainTileSteps,getTreeGeometry} from './biome.js';
 import {addLandmarks} from './places.js';
 import {addLife,pruneWildlifeRegistry,unloadChunk as unloadWildlifeChunk,disposeWildlife} from './wildlife.js';
 import {Flight} from './flight.js';
+import {CoastGarden,islandHeight,islandStand} from './futureisland.js';
 import {WaterView} from './reflection.js';
 import {Delight} from './delight.js';
-import {SanctuaryManager,sanctuaryDefs,sanctuaryFloorY,walkableOverride,isBlockedSanctuaryWater} from './sanctuaries.js';
+import {SanctuaryManager,sanctuaryDefs,sanctuaryFloorY,walkableOverride,isBlockedSanctuaryWater,blockedLedge} from './sanctuaries.js';
 import {TravelerProps} from './props.js';
 import {QualityGovernor,resolveTargetFps,pickPrewarmTile} from './pacing.js';
 import {getQualityProfile,normalizeQualityTier,resolveRenderBudget} from './quality.js';
@@ -17,6 +22,7 @@ import {VegetationLayer} from './vegetation.js';
 import {LivingWaterSystem} from './water.js';
 import {parseFavoriteSpot,projectFavoriteSpot,buildRangeTourPlan,sampleRangeTourPlan,rebindRangeTourPlan} from './location.js';
 import {OPEN_WORLD_BOUNDS,getRegionAt,getRegionWeights,openWorldFloorY,openWorldWalkableOverride,isOpenWorldBlockedWater,ensureOpenWorldChunks,updateOpenWorld,disposeOpenWorldChunks} from './openworld.js';
+import {chunkIndexX,chunkIndexZ,chunkBoundsX,chunkBoundsZ,cancelOpenWorldWork,advanceOpenWorldWork,planOpenWorldWarp,openWorldStats} from './openworld.js';
 import {RegionWorldManager,REGION_LANDMARK_DEFS} from './regions.js';
 import {GroveViewManager} from './groveview.js';
 import {ShanshuiAcademy,ACADEMY_PLACES,sampleAcademySurface,canStandAcademy} from './shanshui.js';
@@ -50,6 +56,11 @@ const newCell=k=>({k,group:new T.Group(),hits:[],blocks:[],loops:[],lamps:[]});
 const ray=new T.Raycaster(),pointer=new T.Vector2();
 const faceHit=new T.Vector3();
 const lanternColor=new T.Color('#ffbe64');
+const scenicBounds=Object.freeze({
+  RegionHotSpring:[56,-158,24],RegionCoastTown:[132,34,28],RegionWetland:[-38,62,33],
+  RegionAncientRuins:[-96,-158,25],RegionSakuraBridge:[-74,-52,20],RegionBambooSpring:[58,-74,19],
+  RegionAutumnRidge:[86,-26,25],RegionDeepCavern:[-64,-92,28]
+});
 
 export class Forest {
   constructor(canvas,callbacks) {
@@ -79,6 +90,22 @@ export class Forest {
     this._prewarmSustainDir=0;this._prewarmSustainDur=0;this._prewarmCooldowns=new Map();this._cellCooldowns=new Map();this._prewarmLastElapsed=undefined;
     this._owRefX=undefined;this._owRefZ=undefined;this._cellsPending=false;
     this._airPrep=null;this._airLabelsLimited=false;
+    this._airTicket=0;this._airMetrics={trees:0,turns:0,discarded:0,manualCancel:0};
+    // Independent regression switches. No code or remote preferences are loaded here.
+    this.streamOptions={legacy:false,horizon:1.5,coast:true,seaClip:true,seaFoam:false,singlePass:true};
+    const airArgs=new URLSearchParams(globalThis.location?.search||'');
+    this.streamOptions.legacySea=airArgs.get('legacySea')==='1';
+    this.streamOptions.legacyWarm=airArgs.get('legacyWarm')==='1';
+    this.streamOptions.legacyAir=airArgs.get('legacyAir')==='1';
+    this.airMotion=new FlightMotion(!this.streamOptions.legacyAir&&airArgs.get('airBoost')!=='0');
+    this.steadyFlight=false;
+    this.airMaterials=new AirMaterials();
+    this.siteFloor=openWorldFloorY;
+    this.flightBudget=new FlightBudget();
+    this._skippedDraws=[];
+    this._skippedCasters=[];
+    this._clippedFloors=[];
+    this._cellGeneration=0;
     this._lastOwCx=NaN;this._lastOwCz=NaN;this._lastOwFly=null;this._lastOwQual=-1;this._lastOwCine=null;this._lastOwLookX=NaN;this._lastOwLookZ=NaN;
     this._pickSources=[null,null,null,null,null,null,null,null,null,null,null,null,null];
     this.replayLocked=false;
@@ -116,6 +143,7 @@ export class Forest {
     this.mat=naturalMaterial(this.time,false,this.atmo);
     this.floorMaterial=naturalMaterial(this.time,true,this.atmo);
     this.outdoors=new T.Group();this.scene.add(this.outdoors);
+    this.garden=new CoastGarden(this);
     this.atmosphere=new AtmosphereSystem(this);
     this.vegetation=new VegetationLayer(this);
     this.water=new LivingWaterSystem(this);
@@ -123,10 +151,13 @@ export class Forest {
     this.shanshui=new ShanshuiAcademy(this);
     this.models=new Map();this.cells=new Map();this.openChunks=new Map();this.indoor=null;this.room=null;
     this.keys=new Set();
+    this.sprintLocked=false;this.runBlend=0;this.groundSpeed=0;
     this.x=0;this.z=0;this.y=1.64;this.yaw=facing(0);this.pitch=.016;
     this.yawVel=0;this.pitchVel=0;this.stepDist=0;
     this.mode='free';this.speed=1.12;this.autoSign=1;this.turn=0;
-    this.governor=new QualityGovernor();this.lastQuality=-1;this.lastDay='';this.elapsed=0;
+    this.governor=new QualityGovernor({windowFrames:20,wakeWarmupFrames:4,modeWarmupFrames:3,recoverWindows:5});
+    this._coverFrustum=new T.Frustum();this._coverProjection=new T.Matrix4();
+    this.lastQuality=-1;this.lastDay='';this.elapsed=0;
     this.weatherChoice=0;this._animTick=0;this._prevLamps=new Set();
     this._createdAtMs=performance.now();this._atlasSetAtMs=null;this._warmStartRecorded=false;
     this._baselineMem=null;this._shadowFrame=0;this._reflectFrame=0;
@@ -142,8 +173,42 @@ export class Forest {
     this.lodZ=Infinity;this.lodX=Infinity;this.lodY=Infinity;this.lodLayer='';
     this.interactive=[];this.obstacles=[];this.crowns=[];this.lamps=[];this.globalLamps=[];
     this._diag={renders:0,rebuilds:0};this.dirty=true;
+    this.gardenMotion=new GardenMotion();
+    this.gardenMeter=null;
   }
   get fpsScale(){return this.governor.scale;}
+  get renderPolicy(){return this.governor.policy;}
+  setRenderPolicy(value){
+    const rebuild=this.dynamicLevel>0;
+    if(!this.governor.setPolicy(value))return;
+    if(this.atlas&&this.quality===0){
+      if(rebuild)this.sceneOptions(this.seasonChoice,this.lightChoice,true);
+      else this.resize();
+      this.markDirty();
+    }
+  }
+  restoreClarity(){
+    if(this.quality===0&&this.renderPolicy==='quality'&&this.governor.restoreClarity()){
+      this.resize();this.markDirty();return true;
+    }
+    return false;
+  }
+  // 抓图时保留拍摄瞬间的姿态，只临时恢复所选画质对应的像素密度与原有细节。
+  preparePhoto(){
+    this.airMotion.reset();
+    this.gardenMotion.reset();
+    if(this.quality===0&&this.governor.restoreClarity()){
+      this.resize();
+      this.lodZ=Infinity;
+      this.detailLevel();
+    }
+    // 不推进游戏时钟。第三人称自动回正、姿态和 FOV 都保留在按键时的那一帧。
+    this.shadows(true);
+    this.trimScenery();
+    if(!this.flight.active&&this.getQualityProfile().waterReflection)this.reflection.update(this);
+    this.renderMain();
+    this.markDirty();
+  }
   set fpsScale(v){
     this.governor.scale=clamp(Number(v)||1,this.governor.minScale,this.governor.maxScale);
     if(this.governor.scale>=1)this.governor.dynamicLevel=0;
@@ -183,6 +248,11 @@ export class Forest {
     };
     return {...this._baselineMem};
   }
+  setGardenDiagnostics(enabled,overlay=false){
+    this.gardenMeter?.dispose();
+    this.gardenMeter=enabled?new GardenDiagnostics(this.renderer,overlay):null;
+    return this.gardenMeter;
+  }
   getPerfReport(){
     const profile=this.getQualityProfile();
     const tel=this.governor.getTelemetry();
@@ -199,6 +269,19 @@ export class Forest {
       dynamicLevel:profile.dynamicLevel,
       degradedStep:profile.degradedStep,
       fpsScale:this.fpsScale,
+      renderPolicy:this.renderPolicy,
+      gardenSamples:this.gardenMeter?.summary()||null,
+      islandBuffers:this.garden.layers?.stats||null,
+      islandPreparation:{...this.garden.prep,waiting:!!this.garden.pending},
+      gardenBoost:this.gardenMotion.on,
+      flightBoost:this.airMotion.on,flightBoostFrames:this.airMotion.boosted,flightFallbacks:this.airMotion.fallbacks,
+      steadyFlight:this.steadyFlight,
+      airMaterials:this.airMaterials.stats(),
+      airWork:{...this._airMetrics},
+      streaming:openWorldStats(this),
+      drawWidth:this.canvas.width,drawHeight:this.canvas.height,
+      shadowSize:profile.shadowMapSize,shadowStride:profile.shadowUpdateStride,
+      reflectionSize:profile.reflectionSize,foliageDensity:profile.foliageDensity,
       drawCalls:info?.render?.calls||0,
       triangles:info?.render?.triangles||0,
       geometries,
@@ -319,12 +402,16 @@ export class Forest {
     const budget=resolveRenderBudget({
       tier,
       dynamicLevel:tier===0?this.governor.dynamicLevel:0,
-      fpsScale:this.fpsScale,
+      fpsScale:tier===0&&this.renderPolicy==='quality'?1:this.fpsScale,
       width:w,height:h,
       devicePixelRatio:typeof devicePixelRatio==='number'?devicePixelRatio:1
     });
-    this.renderer.setPixelRatio(budget.pixelRatio);
-    this.renderer.setSize(w,h,false);
+    const output=tier!==0?budget.pixelRatio:this.renderPolicy==='quality'
+      ? Math.min(budget.pixelRatio,1.25)*this.fpsScale
+      : Math.min(budget.pixelRatio,Math.min(1.25,globalThis.devicePixelRatio||1)*Math.max(.77,this.fpsScale));
+    if(this.renderer.getPixelRatio()!==output)this.renderer.setPixelRatio(output);
+    const size=this.renderer.getSize(new T.Vector2());
+    if(size.x!==w||size.y!==h)this.renderer.setSize(w,h,false);
     this.camera.aspect=w/h;this.camera.updateProjectionMatrix();
     if(this.rig?.key?.shadow)this.rig.key.shadow.radius=budget.shadowSoft?1:0;
     this.shadows(true);
@@ -359,7 +446,35 @@ export class Forest {
     if(!prep)return;
     this._airPrep=null;
     prep.steps.return();
+    this._discardAirSites(prep.cell);
+    prep.cell.waitingCover?.return();
     disposeGroup(prep.cell.group);
+  }
+  _discardAirSites(cell){
+    if(cell?.airSites){
+      for(const site of cell.airSites.values())disposeGroup(site.group);
+      cell.airSites=null;cell.airShaders=null;
+    }
+  }
+  _airCurrent(prep){
+    if(this.streamOptions.legacyAir)return true;
+    return prep===this._airPrep&&prep.ticket===this._airTicket&&
+      this.flight.phase==='flying'&&!this.flight.cinematic?.active&&!this.replayLocked&&
+      prep.sign*this.flight.vz>0&&!this._warpPending;
+  }
+  _warmAirTrees(prep,limit){
+    if(this.streamOptions.legacyAir||!prep?.ready||prep.end||!this._airCurrent(prep))return;
+    const trees=this.map.chunks.get(prep.cell.k)?.trees;
+    if(!trees?.length){prep.end=true;return;}
+    const n=trees.length*2;
+    // 只预热共用树形，沿用正式生成的变体池。碰撞、交互与树牌在地块真正到达后再注册。
+    while(prep.next<n&&performance.now()<limit){
+      const index=prep.next++,tree=trees[index>>1];
+      const growth=this.groveView?.resolveInitialTree(tree);
+      getTreeGeometry(this,tree,growth?.visible?growth.stage:3,!!(index&1),prep.profile.treeVariants||24);
+      this._airMetrics.trees++;
+    }
+    prep.end=prep.next>=n;
   }
   _prepareAirTerrain(centre,radius,maxK,vz,profile){
     // 仅预备行进方向的下一块。单独的 group 不挂到场景，因而不会提前出现碰撞、路牌或重复计树。
@@ -373,10 +488,22 @@ export class Forest {
       this._dropAirPrep();
       if(gap>Math.min(tileLength-3,12+speed*2.2))return;
       const cell=newCell(k);
-      this._airPrep={cell,profile,steps:terrainTileSteps(this,cell,profile,true),ready:false};
+      if(k===5&&this.quality!==1&&!this.soft&&!this.streamOptions.legacyAir&&!this.streamOptions.legacyWarm){
+        cell.airSites=new Map();cell.airShaders=[];
+      }
+      this._airPrep={cell,profile,steps:terrainTileSteps(this,cell,profile,true),ready:false,
+        ticket:this._airTicket,sign:Math.sign(vz),next:0,end:false};
     }
     const prep=this._airPrep;
-    if(prep.ready)return;
+    if(prep.cell.airSites&&!prep.landmarksReady&&!this._wasOverBudget&&!prep.sitesIdle){
+      prep.landmarksReady=!this.sanctuaries.prepareAirSite(prep.cell);
+      if(!prep.landmarksReady)return;
+    }
+    prep.sitesIdle=false;
+    if(prep.ready){
+      if(!this._wasOverBudget&&gap<speed*.9)this._warmAirTrees(prep,performance.now()+.35);
+      return;
+    }
     if(prep.idleProgress&&gap>speed*.62){prep.idleProgress=false;return;}
     // 尽量一帧只做一段。高速或低刷新率下临近边界时再逐渐补齐。
     // 把余下工作分散到越界前的时间里，只有不足 0.3 秒时才加快生成。
@@ -386,23 +513,42 @@ export class Forest {
   // 只在实际渲染之后借用帧间空闲时间；同步后备路径适用于低刷新率和不支持空闲回调的浏览器。
   queueFlightWork(){
     if(this._airIdle!=null||this.flight.phase!=='flying'||this.flight.cinematic?.active||this.replayLocked||
-      typeof requestIdleCallback!=='function'||(!this._airPrep&&!this._cellList.some(c=>c.waitingCover)))return;
-    this._airIdle=requestIdleCallback(deadline=>{
+      this._flightSlack===0||
+      typeof requestIdleCallback!=='function'||(!this._airPrep&&!this.garden?.pending?.steps&&!this._cellList.some(c=>c.waitingCover)&&!this._openWorld?.stream.plan.length))return;
+    const ticket=this._airTicket;
+    const job=this._airIdle=requestIdleCallback(deadline=>{
+      if(job!==this._airIdle||ticket!==this._airTicket){this._airMetrics.discarded++;return;}
       this._airIdle=null;
       if(document.hidden||this.flight.phase!=='flying'||this.flight.cinematic?.active||this.replayLocked)return;
       const start=performance.now(),prep=this._airPrep;
-      if(deadline.timeRemaining()<2.5)return;
-      if(prep&&!prep.ready){
+      if(deadline.timeRemaining()<2.5||this._warpPending||this._flightSlack===0)return;
+      if(prep&&!this._airCurrent(prep)){this._dropAirPrep();return;}
+      if(prep?.cell.airSites&&!prep.landmarksReady&&deadline.timeRemaining()>5){
+        prep.landmarksReady=!this.sanctuaries.prepareAirSite(prep.cell);
+        prep.sitesIdle=true;
+      }else if(prep&&!prep.ready){
         do{prep.ready=prep.steps.next().done;prep.idleProgress=true;}
         while(!prep.ready&&performance.now()-start<1.35&&deadline.timeRemaining()>2.5);
+      }else if(prep&&!prep.end&&!this.streamOptions.legacyAir){
+        this._warmAirTrees(prep,start+1.15);
       }else{
         const c=this._cellList.find(o=>o.waitingCover);
         if(c)this._finishCover(c,1);
+        else if(!this.garden?.advanceIdle?.(deadline))advanceOpenWorldWork(this,Math.min(1.1,deadline.timeRemaining()-1.5),true);
       }
     });
   }
-  cancelFlightWork(){
+  cancelFlightWork(flush=true){
+    finishSeason(this);
+    this._flightSlack=undefined;
     if(this._airIdle!=null){cancelIdleCallback(this._airIdle);this._airIdle=null;}
+    this._airTicket++;
+    this.garden?.cancel();
+    this.airMaterials.reset();
+    this.flightBudget.reset();
+    this.airMotion.reset();
+    this._dropAirPrep();
+    cancelOpenWorldWork(this,flush);
   }
   _finishCover(cell,budget){
     const until=performance.now()+budget;
@@ -427,11 +573,12 @@ export class Forest {
   }
   get onSkyIsland(){return !!this.skyPlace;}
   set onSkyIsland(v){this.skyPlace=v?(typeof v==='string'?v:'skyisland'):null;}
-  worldLength(){return Math.max(132,this.map?.length||94);}
+  worldLength(){return Math.max(sanctuaryTrailEnd,this.map?.length||94);}
   _pruneDetachedWildlife(){
     pruneWildlifeRegistry(this);
   }
   syncCells(force=false){
+    const streamStart=performance.now();
     const cineActive=!!this.flight?.cinematic?.active;
     const isFlying=!!this.flight?.active;
     const refX=cineActive?this.camera.position.x:this.x;
@@ -446,16 +593,16 @@ export class Forest {
     let owRefX=refX,owRefZ=refZ;
     if(!force&&!jumped){
       if(this._owRefX!==undefined&&Math.abs(refX-this._owRefX)<6){
-        const cNewX=Math.floor((refX+20)/40),cPrevX=Math.floor((this._owRefX+20)/40);
+        const cNewX=chunkIndexX(refX),cPrevX=chunkIndexX(this._owRefX);
         if(Math.abs(cNewX-cPrevX)===1){
-          const bX=Math.max(cNewX,cPrevX)*40-20;
+          const bX=chunkBoundsX(Math.max(cNewX,cPrevX))[0];
           if(Math.abs(refX-bX)<2.4)owRefX=this._owRefX;
         }
       }
       if(this._owRefZ!==undefined&&Math.abs(refZ-this._owRefZ)<6){
-        const cNewZ=Math.floor((refZ+20)/40),cPrevZ=Math.floor((this._owRefZ+20)/40);
+        const cNewZ=chunkIndexZ(refZ),cPrevZ=chunkIndexZ(this._owRefZ);
         if(Math.abs(cNewZ-cPrevZ)===1){
-          const bZ=Math.max(cNewZ,cPrevZ)*40-20;
+          const bZ=chunkBoundsZ(Math.max(cNewZ,cPrevZ))[0];
           if(Math.abs(refZ-bZ)<2.4)owRefZ=this._owRefZ;
         }
       }
@@ -463,7 +610,11 @@ export class Forest {
     this._owRefX=owRefX;this._owRefZ=owRefZ;
     const profile=this.getQualityProfile();
     const radius=(isFlying||cineActive)?Math.min(profile.tileRadius,1):profile.tileRadius;
-    const flyAhead=!force&&!jumped&&!cineActive&&!this.replayLocked&&this.flight.phase==='flying';
+    const flyAhead=!force&&!jumped&&!cineActive&&!this.replayLocked&&this.flight.phase==='flying'&&!this._warpPending;
+    if(this._airPrep&&!this._airCurrent(this._airPrep)){
+      this._airMetrics.turns++;
+      this._dropAirPrep();
+    }
     for(const c of this._cellList){
       if(c.airEffects)this._showAirEffects(c,!flyAhead||Math.abs((c.k+.5)*tileLength+refZ)<tileLength/2+30);
       if(c.waitingCover&&!flyAhead){
@@ -473,7 +624,13 @@ export class Forest {
     }
     if(this._airPrep&&(!flyAhead||this._airPrep.profile!==profile))this._dropAirPrep();
     if(this._airLabelsLimited&&(!isFlying||cineActive||this.replayLocked)){
-      for(const c of this._cellList)if(c.airLabels)for(const label of c.airLabels)label.material.visible=true;
+      for(const c of this._cellList)if(c.airLabels){
+        for(const label of c.airLabels){
+          if(label.isMesh)label.material.visible=true;
+          else label.userData.airVisible=true;
+        }
+        c.refreshPlates?.();
+      }
       this._airLabelsLimited=false;
       this.lodZ=Infinity;
     }
@@ -559,6 +716,15 @@ export class Forest {
       }else{
         this._prewarmCooldowns.clear();
         this._cellCooldowns.clear();
+        // 航点跳到林径相邻区时，最多复用一行已有地块。短期折返不必重建整个水镜与街区。
+        if(!this.streamOptions.legacyAir&&this.flight.phase==='flying'&&!cineActive&&!this.replayLocked){
+          for(const k of [centre+radius+1,centre-radius-1]){
+            if(!this.cells.has(k)||keep.has(k)||k< -1||k>maxK)continue;
+            this._cellCooldowns.set(k,simNow+4.8);
+            keep.add(k);
+            break;
+          }
+        }
       }
       let liveCells=this.cells.size;
       for(const [k,cell] of this.cells)if(!keep.has(k)||(cell._cineLite&&(force||(!cineActive&&!isFlying&&Math.abs(k-centre)<=1&&!evicted)))){
@@ -578,7 +744,7 @@ export class Forest {
         if(cineActive&&!force&&builtAny){cellsPending=true;break;}
         const t0=performance.now();
         const useCineLite=cineActive&&!force&&this.camera.position.y>=18;
-        const prepared=this._airPrep?.cell.k===k?this._airPrep:null;
+        const prepared=this._airPrep?.cell.k===k&&this._airCurrent(this._airPrep)?this._airPrep:null;
         if(prepared){
           this._airPrep=null;
           // 极快转身或低帧率来不及预备时，这一帧补齐，绝不展示半个地块。
@@ -594,6 +760,7 @@ export class Forest {
           },k,prepared?.cell);
         }finally{
           this._buildLiteProfile=false;
+          this._discardAirSites(prepared?.cell);
         }
         if(useCineLite)cell._cineLite=true;
         if(prepared&&flyAhead){
@@ -618,31 +785,42 @@ export class Forest {
       this._cellsPending=cellsPending;
     }
     const owState=this._openWorld;
-    const owCx=Math.floor((owRefX+20)/40),owCz=Math.floor((owRefZ+20)/40);
+    const owCx=chunkIndexX(owRefX),owCz=chunkIndexZ(owRefZ);
     const owFlying=isFlying||!!this.skyPlace||cineActive;
-    const owLookX=Array.isArray(lookAtPos)&&Number.isFinite(lookAtPos[0])?Math.floor((lookAtPos[0]+20)/40):NaN;
-    const owLookZ=Array.isArray(lookAtPos)&&Number.isFinite(lookAtPos[2])?Math.floor((lookAtPos[2]+20)/40):NaN;
+    const owLookX=Array.isArray(lookAtPos)&&Number.isFinite(lookAtPos[0])?chunkIndexX(lookAtPos[0]):NaN;
+    const owLookZ=Array.isArray(lookAtPos)&&Number.isFinite(lookAtPos[2])?chunkIndexZ(lookAtPos[2]):NaN;
     const owThemeSame=!!owState&&owState.root?.parent&&
       owState.season===this.season&&owState.light===this.light&&owState.quality===this.quality&&
       (owState.total>=50)===(this.total>=50)&&(owState.total>=365)===(this.total>=365);
     const owLookSame=(Number.isNaN(owLookX)&&Number.isNaN(this._lastOwLookX))||(owLookX===this._lastOwLookX&&owLookZ===this._lastOwLookZ);
-    const needOwSync=(force||!builtAny)&&(force||!owThemeSame||(owState.buildQueue&&owState.buildQueue.length>0)||
+    const nearCore=isFlying&&Math.abs(owRefX)<60&&owRefZ> -200;
+    const needOwSync=(force||!builtAny||jumped||this._warpApplying)&&(force||!owThemeSame||(owState.buildQueue&&owState.buildQueue.length>0)||
+      this._lastOwCore!==nearCore||
       this._lastOwCx!==owCx||this._lastOwCz!==owCz||this._lastOwFly!==owFlying||
       this._lastOwQual!==this.quality||this._lastOwCine!==cineActive||!owLookSame);
     let owChanged=false;
     if(needOwSync){
       const owOpts=this._owSyncOpts;
-      owOpts.force=force;owOpts.cinematic=cineActive;owOpts.flying=isFlying;owOpts.lookAt=lookAtPos;
+      // 起飞前脚下地形已经就绪，远处新进入的边界区块沿用每帧预算。
+      owOpts.force=force&&(this.streamOptions.legacyAir||!owThemeSame||
+        !(this.flight.phase==='launch'||this._warpApplying&&isFlying));
+      owOpts.cinematic=cineActive;owOpts.flying=isFlying;owOpts.lookAt=lookAtPos;
       owChanged=ensureOpenWorldChunks(this,owRefX,owRefZ,owOpts);
+      this._lastOwCore=nearCore;
       this._lastOwCx=owCx;this._lastOwCz=owCz;this._lastOwFly=owFlying;
       this._lastOwQual=this.quality;this._lastOwCine=cineActive;
       this._lastOwLookX=owLookX;this._lastOwLookZ=owLookZ;
     }
     if(evicted||builtAny){
-      this.collect();this.lodZ=Infinity;
+      this._cellGeneration++;this.collect();this.lodZ=Infinity;
     }
     if(evicted||builtAny||owChanged)this.shadows(true);
     if(flyAhead&&!builtAny&&!owChanged&&simDt>0)this._prepareAirTerrain(centre,radius,maxK,vz,profile);
+    if(!this.streamOptions.legacy&&this._openWorld){
+      const spare=(this.quality>=2?1.6:2.0)-(performance.now()-streamStart);
+      const budget=(this._wasOverBudget&&!this._openWorld.stream.lease)||!simDt||builtAny||owChanged?0:Math.min(1,spare);
+      advanceOpenWorldWork(this,budget);
+    }
   }
   detailLevel(){
     const cineActive=!!this.flight?.cinematic?.active;
@@ -673,10 +851,15 @@ export class Forest {
       if(c.airLabels&&this.flight.active&&!cineActive&&!this.replayLocked){
         this._airLabelsLimited=true;
         const extra=this.flight.phase==='landing'?(1-this.flight.air)*105:0;
+        let relabel=false;
         for(const label of c.airLabels){
-          const radius=(label.geometry.parameters.width<1?25:42)+extra+(label.material.visible?1.5:0);
-          label.material.visible=label.position.distanceToSquared(this.camera.position)<radius*radius;
+          const wasVisible=label.isMesh?label.material.visible:label.userData.airVisible;
+          const radius=(!label.isMesh||label.geometry.parameters.width<1?25:42)+extra+(wasVisible?1.5:0);
+          const visible=label.position.distanceToSquared(this.camera.position)<radius*radius;
+          if(label.isMesh)label.material.visible=visible;
+          else if(visible!==wasVisible){label.userData.airVisible=visible;relabel=true;}
         }
+        if(relabel)c.refreshPlates?.();
       }
       const gap=Math.abs((k+.5)*tileLength+refZ)-tileLength/2;
       const gdx=Math.max(0,Math.abs(refX)-56),gdz=Math.max(0,gap);
@@ -742,7 +925,12 @@ export class Forest {
     }
     return this._localCellBlocks;
   }
-  clearWorld(){
+  clearWorld(retainGarden=false){
+    this.memorial?.clear();
+    this.replayMemorial=false;
+    this.airMaterials.clearPasses();
+    if(this._warpPending)this._invalidateWarp();
+    if(!retainGarden)this.garden.clear();
     this._dropAirPrep();
     this._airLabelsLimited=false;
     this.cabinHome?.detachCabin?.();this.study?.detachDesk?.();this.companion?.detachCabin?.();
@@ -775,7 +963,7 @@ export class Forest {
   }
   setAtlas(data,opts={}){
     const first=!this.atlas;
-    this._warpSeq++;clearTimeout(this._warpTimer);this._warpTimer=0;
+    this._invalidateWarp();
     document.getElementById('warpVeil')?.classList.remove('active');
     if(!first&&this.flight?.cinematic?.active)this.stopCinematic('atlas');
     if(this.indoor&&data.total<this.indoor.unlock)this.leave(false);
@@ -787,6 +975,8 @@ export class Forest {
     this.sanctuaries.setup(data);
     this.map=layout(data);
     this.quality=normalizeQualityTier(data.quality);this.soft=!!data.soft;
+    if(first||data.renderPolicy!==undefined)this.governor.setPolicy(data.renderPolicy);
+    if(first||data.steadyFlight!==undefined)this.steadyFlight=data.steadyFlight===true;
     if(this.weekTour){
       if(!this.total||!this.map.days.length){
         this.stopWeekTour(false,false);
@@ -826,8 +1016,12 @@ export class Forest {
     this.seasonChoice=season;this.lightChoice=light;
     const now=new Date(), s=season||seasonAt(now), l=light||lightAt(now);
     if(!force && this.season===s && this.light===l && this.quality===this.lastQuality)return;
+    return replaceSeason(this,()=>this._replaceTheme(s,l));
+  }
+  _replaceTheme(s,l){
+    if(this.quality!==this.lastQuality)this.governor.restoreClarity();
     this._diag.rebuilds++;
-    this.clearWorld();
+    this.clearWorld(this.garden.retainTheme(s,l));
     this.season=s;this.light=l;this.quality=normalizeQualityTier(this.quality);this.lastQuality=this.quality;
     const profile=this.getQualityProfile();
     this.renderer.shadowMap.enabled=profile.shadows;
@@ -846,9 +1040,12 @@ export class Forest {
       }
       this.rig.key.shadow.radius=profile.shadowSoft?1:0;
     }
+    this.airMaterials.prime(this,profile);
     this.resize();this.syncCells(true);
     this.sanctuaries.buildGlobal();
+    this.sanctuaries.prepareNorth();
     this.regions.buildAll();
+    this.airMaterials.primeArrival(this);
     this.shanshui?.setTheme?.({season:this.season,light:this.light,weather:this.weatherChoice,quality:this.quality,soft:this.soft});
     this.watercraft?.setTheme?.();
     this.angling?.setTheme?.();
@@ -875,6 +1072,9 @@ export class Forest {
   syncAirscape(dt=0){
     const cineActive=!!this.flight?.cinematic?.active;
     const need=this.flight.active||!!this.skyPlace||cineActive;
+    if(this._openWorld?.northWings){
+      for(const wing of this._openWorld.northWings)wing.visible=!need;
+    }
     if(need){
       this.flight.ensureSky();
       this.flight.map?.update(dt);
@@ -893,6 +1093,10 @@ export class Forest {
     return list[Math.max(0,low-1)];
   }
   groundHeight(x,z){
+    if(x>146&&this.garden.enabled){
+      const deck=islandHeight(x,z);
+      if(deck!==null)return deck;
+    }
     const tot=this.total|0;
     const gx=this._ghX,gz=this._ghZ,gt=this._ghT,gy=this._ghY;
     for(let i=0;i<64;i++){
@@ -923,6 +1127,9 @@ export class Forest {
   }
   // Jump only to an existing landmark or day. The timer belongs to the native host.
   setAt(s,x=track(s),yaw=facing(s),pitch=.01,sky=false) {
+    this._vistaTurn=null;
+    this.interruptWarp();
+    this.garden.stroll=null;
     this.flight.stopCinematic?.('move');this.flight.cancelEmote?.('move');
     this.flight.end();this.flight.resetOrbit();this.flight.back=0;this.flight.heading=yaw;
     this.seated=null;this.standAt=null;this.outdoorStandAt=null;this.yawVel=0;this.pitchVel=0;
@@ -934,8 +1141,9 @@ export class Forest {
     const clampedS=clamp(s,-b.maxZ,maxS);
     this.x=clamp(x,b.minX,b.maxX);
     this.z=-clampedS;
+    if(this.z<b.minZ&&Math.abs(this.x-track(clampedS))>50)this.z=b.minZ;
     this.yaw=yaw;this.pitch=pitch;
-    this.syncCells();this.shadows();this.keys.clear();
+    this.syncCells();this.shadows();this.keys.clear();this.resetSprint();
     const footY=this.walkHeight(this.x,this.z);
     this.updateRoom(footY);
     this.y=this.walkHeight(this.x,this.z)+this.eye();this.turn=0;
@@ -943,13 +1151,25 @@ export class Forest {
     if(this.rig){this.flight.camera(0,this.time.value);this.syncAirscape(0);}
     this.events.moved?.();
   }
-  cancelWarp(){
-    this.stopWeekTour();
-    this.flight?.stopCinematic?.('warp');
-    this.flight?.cancelEmote?.('warp');
+  _invalidateWarp(){
+    this._warpPending=false;
     this._warpSeq++;
     clearTimeout(this._warpTimer);this._warpTimer=0;
     document.getElementById('warpVeil')?.classList.remove('active');
+  }
+  interruptWarp(){
+    if(this._warpPending&&!this._warpApplying){
+      this._airMetrics.manualCancel++;
+      this._invalidateWarp();
+      this.cancelFlightWork(false);
+    }
+  }
+  cancelWarp(){
+    this._invalidateWarp();
+    this.cancelFlightWork();
+    this.stopWeekTour();
+    this.flight?.stopCinematic?.('warp');
+    this.flight?.cancelEmote?.('warp');
   }
   setReplayCamera(x,z,yaw,pitch,opts={}){
     // 快速连点近处目标或退出时，不能让上一段淡入的异步回调把镜头拉回去。
@@ -957,6 +1177,7 @@ export class Forest {
     const apply=()=>{
       if(!this.replayLocked)return;
       this.replayInspect=true;
+      this.replayMemorial=Number.isFinite(opts.memorialY);
       this.replayTreeId=opts.treeId;
         this.replayOverview=!!opts.overview;
       const b=OPEN_WORLD_BOUNDS;
@@ -969,7 +1190,7 @@ export class Forest {
       this.yawVel=0;this.pitchVel=0;
       this.keys.clear();
       this.syncCells();
-      this.y=this.walkHeight(this.x,this.z)+(opts.overview?22:opts.pot?1.24:3.35);
+      this.y=this.replayMemorial?opts.memorialY:this.walkHeight(this.x,this.z)+(opts.overview?22:opts.pot?1.24:3.35);
       const tree=this.map?.trees.get(opts.treeId);
       if(tree){
         const distance=Math.hypot(tree.x-this.x,tree.z-this.z);
@@ -1155,10 +1376,10 @@ export class Forest {
         fallback=true;
       }
       this.events.notice?.(fallback?'原收藏视角已不可站立，已停靠在附近空地':'已回到喜欢的休息视角');
-    },'');
+    },'',proj.x,proj.z);
     return true;
   }
-  teleportTransition(applyFn,noticeText){
+  teleportTransition(applyFn,noticeText,x,z){
     if(this.leisure?.activeMode)this.leisure.stopActive('teleport');
     this.cancelWarp();
     const seq=this._warpSeq;
@@ -1167,17 +1388,24 @@ export class Forest {
     const veil=document.getElementById('warpVeil');
     const finish=()=>{
       if(seq!==this._warpSeq)return;
-      applyFn();
+      this._warpPending=false;
+      this._warpApplying=true;
+      if(this._openWorld)this._openWorld.stream.lease=null;
+      try{applyFn();}finally{this._warpApplying=false;cancelOpenWorldWork(this);}
       this.delight?.burst(this.x,this.y-.2,this.z,'#a8fce8',28,{spread:1.5,up:1.7,gravity:.2,life:2.0,size:48,additive:true});
       if(noticeText)this.events.notice?.(noticeText);
       this.events.propsChanged?.();
     };
     if(this.soft||!veil){finish();return;}
+    this._warpPending=true;
+    planOpenWorldWarp(this,x,z);
     veil.classList.add('active');
     this._warpTimer=setTimeout(()=>{
-      if(seq!==this._warpSeq){veil.classList.remove('active');return;}
+      if(seq!==this._warpSeq)return;
       finish();
-      this._warpTimer=setTimeout(()=>{if(seq===this._warpSeq)veil.classList.remove('active');},240);
+      if(seq===this._warpSeq)this._warpTimer=setTimeout(()=>{
+        if(seq===this._warpSeq){this._warpTimer=0;veil.classList.remove('active');}
+      },240);
     },220);
   }
   teleportToPlace(id){
@@ -1187,7 +1415,7 @@ export class Forest {
       this.visit(id);
       const newlyDiscovered=!!this.sanctuaries?.registerTeleportArrival(def);
       if(!newlyDiscovered)this.events.notice?.('风铃清鸣 · 已抵达「'+def.name+'」');
-    },'');
+    },'',def.visit?.x??def.x,def.visit?.z??def.z);
   }
   teleportToCoords(x,z,yaw=0,pitch=.02,sky=0){
     this.teleportTransition(()=>{
@@ -1203,9 +1431,10 @@ export class Forest {
           if(safe.fallback)this.events.notice?.('原坐标已不可站立，已安全停靠在附近空地');
         }
       }
-    },'风铃清鸣 · 已回到归途信标风景处');
+    },'风铃清鸣 · 已回到归途信标风景处',x,z);
   }
   teleportToHub(id){
+    if(id==='future'){this.garden.travel('shore');return;}
     const names={home:'林地入口',hut:'林间木屋',bridge:'溪流木桥',lake:'湖畔观景台',library:'个人图书馆'};
     this.teleportTransition(()=>this.visit(id),'风铃清鸣 · 已抵达「'+(names[id]||'林间地标')+'」');
   }
@@ -1215,14 +1444,14 @@ export class Forest {
     this.teleportTransition(()=>{
       this.setMode('free');
       this.setAt(-place.visit.z,place.visit.x,place.visit.yaw,place.visit.pitch,false);
-    },'竹径清风 · 已抵达「'+place.name+'」');
+    },'竹径清风 · 已抵达「'+place.name+'」',place.visit.x,place.visit.z);
     return true;
   }
   teleportToSkyAbove(x,z,alt=24,name='目标上空'){
     const b=OPEN_WORLD_BOUNDS;
     this.teleportTransition(()=>{
       this.flight.launchAt(clamp(x,b.minX,b.maxX),clamp(z,-Math.max(-b.minZ,this.worldLength()+1),b.maxZ),alt,0,-.28);
-    },'展翼凌空 · 已飞抵「'+name+'」上空');
+    },'展翼凌空 · 已飞抵「'+name+'」上空',x,z);
   }
   home(){this.setMode('free');this.setAt(0,0,.125,.035);}
   canWalkAway(x,z){
@@ -1424,6 +1653,8 @@ export class Forest {
     this.events.notice?.('透过黄铜望远镜远眺星山 · 拖动微调视野，按 W 离开');
   }
   setMode(mode,init=false){
+    this._vistaTurn=null;
+    this.garden.stroll=null;
     this.stopWeekTour();
     const wasSit=this.mode==='sit'&&!this.indoor;
     const standBack=wasSit?this.outdoorStandAt:null;
@@ -1437,7 +1668,7 @@ export class Forest {
     if(this.seated)this.stand();
     if(this.indoor&&mode==='sit'&&!init){this.seat('fire');return;}
     if(this.indoor && mode!=='free')this.leave(false);
-    this.mode=mode;this.turn=0;this.keys.clear();
+    this.mode=mode;this.turn=0;this.keys.clear();this.resetSprint();
     if(wasSit&&mode==='free'&&!init){
       this.outdoorStandAt=null;
       if(this.regions)this.regions._activeSoak=false;
@@ -1471,6 +1702,10 @@ export class Forest {
   }
   eye(){return this.seated?(['window','west'].includes(this.seated)?1.507:1.334):this.mode==='sit'?1.23:this.indoor?1.59:1.66;}
   canStand(x,z){
+    if(x>146&&this.garden.enabled&&!this.skyPlace){
+      const ok=islandStand(x,z);
+      if(ok!==null)return ok;
+    }
     if(this.skyPlace){
       const sky=this._findLandmark(this.skyPlace);
       if(!sky)return false;
@@ -1481,7 +1716,7 @@ export class Forest {
       if(this.skyPlace==='skyisland'){const idz=z-(sky.z-1.2);return inRim&&(sdx*sdx+idz*idz)>=1.1664;}
       return inRim;
     }
-    if(!clearOfWalls(x,z,this.total))return false;
+    if(!clearOfWalls(x,z,this.total)||blockedLedge(x,z))return false;
     {
       const b=OPEN_WORLD_BOUNDS;
       const s=-z, dx=Math.abs(x-track(s));
@@ -1495,7 +1730,7 @@ export class Forest {
       if(!canStandAcademy(x,z,0.32))return false;
       const inCore=x>=b.coreMinX&&x<=b.coreMaxX&&z>=b.coreMinZ&&z<=b.coreMaxZ;
       const acStand=sampleAcademySurface(x,z,this.total,this._acSurfOut);
-      const over=inCore?walkableOverride(x,z,this.total):openWorldWalkableOverride(x,z,this.total,this._owWalkOut);
+      const over=(inCore||z < -119&&Math.abs(x)<52 ? walkableOverride(x,z,this.total):null) || (!inCore&&openWorldWalkableOverride(x,z,this.total,this._owWalkOut));
       if(!over?.walkable&&!acStand.hit){
         const inCoreX=x>=b.coreMinX&&x<=b.coreMaxX;
         if(inCoreX&&this.total>=50 && Math.abs(s-riverS(x))<3.55 && dx>1.39)return false;
@@ -1584,7 +1819,40 @@ export class Forest {
     }
     return true;
   }
+  // 远眺只转动视线，脚下位置、飞行高度、镜头焦距都不变。
+  // 用最短弧跨过 ±π，起止角速度和角加速度均为零。再次拖转或行走时立刻交回控制。
+  lookAtVista(yaw,pitch){
+    if(this.mode==='auto'&&!this.flight?.active)this.setMode('free');
+    this.yawVel=this.pitchVel=0;
+    const arc=deltaAngle(this.yaw,yaw),tilt=pitch-this.pitch;
+    this._vistaTurn=null;
+    if(this.soft||this.flight?.active||this.mode!=='free'||this.indoor||this.seated){
+      this.yaw=yaw;this.pitch=pitch;
+    }else{
+      this._vistaTurn={yaw:this.yaw,pitch:this.pitch,arc,tilt,time:0,
+        duration:.60+.83*Math.min(1,Math.hypot(arc,tilt)/Math.PI)};
+    }
+    this.markDirty();
+  }
+  _advanceVista(dt){
+    const v=this._vistaTurn;
+    if(!v)return;
+    if(this.mode!=='free'||this.indoor||this.seated||this.weekTour||this.replayLocked||
+       this.flight?.active||this.flight?.cinematic?.active||this.garden?.stroll||this.companion?.walkState||
+       this.leisure?.activeMode||this.keys?.size){
+      this._vistaTurn=null;
+      return;
+    }
+    const u=this.soft?1:Math.min(1,(v.time+=dt)/v.duration);
+    const f=u*u*u*(10+u*(-15+6*u));
+    this.yaw=v.yaw+v.arc*f;this.pitch=v.pitch+v.tilt*f;
+    if(u===1)this._vistaTurn=null;
+    this.markDirty();
+  }
   turnBy(dx,dy){
+    this._vistaTurn=null;
+    this.interruptWarp();
+    this.garden.stroll=null;
     this.companion?.manualWalk?.();
     if(this.weekTour)this.stopWeekTour(false,true);
     if(this.flight?.cinematic?.active)this.flight.stopCinematic('drag');
@@ -1599,19 +1867,71 @@ export class Forest {
     }
     this.yawVel+=dx;this.pitchVel+=dy;
   }
+  // 加速只在自由移动期间生效。触屏按住使用独立方向，不会抬起键盘上的 W。
+  get sprintRequested(){
+    return this.sprintLocked||this.keys.has('ShiftLeft')||this.keys.has('ShiftRight')||this.keys.has('SprintHold');
+  }
+  get onGardenDeck(){
+    // 栈桥下是海面，向前探测时不能把下一块转弯桥板旁的落差当成悬崖。
+    return this.garden?.enabled&&(this.garden.here||(this.x>=139&&this.x<=147&&Math.abs(this.z-48)<2));
+  }
+  get sprintAvailable(){
+    return this.mode==='free'&&!this.indoor&&!this.seated&&!this.weekTour&&!this.garden?.stroll&&
+      !this.replayLocked&&!this.flight?.cinematic?.active&&!this.flight?.glide&&
+      (!this.flight?.active||this.flight.phase==='flying'&&!this.flight.cruise)&&
+      !this.spyglassMode&&!this.telescopeMode&&!this.leisure?.activeMode&&!this.companion?.walkState;
+  }
+  resetSprint(){
+    this.sprintLocked=false;this.runBlend=0;this.groundSpeed=0;
+    this.keys?.delete('SprintHold');this.keys?.delete('SprintForward');
+    if(this.flight)this.flight.boost=0;
+  }
+  // 正常行走的起步与距离保持不变。只平滑额外速度，松开方向键立刻停步。
+  _strideSpeed(dt,vx,vz){
+    const fast=this.sprintAvailable&&this.sprintRequested;
+    if(!this.sprintAvailable)this.resetSprint();
+    if(this.indoor)return 2.15;
+    if(!fast&&this.runBlend<.001){this.runBlend=0;return 2.85;}
+    const k=fast?5.4:10.2;
+    const blend=this.runBlend;
+    this.runBlend=blend+((fast?1:0)-blend)*(1-Math.exp(-k*dt));
+    const w=(blend+this.runBlend)*.5;
+    let top=6.8;
+    if(this.skyPlace)top=4.15;
+    else if(this.onGardenDeck)top=this.z<30?3.55:4.35;
+    else {
+      const s=-this.z,x=this.x;
+      if((this.total>=50&&Math.abs(s-riverS(x))<4.8&&Math.abs(x-track(s))<2.3)||
+         (this.total>=365&&x>=-21&&x<=-7.25&&Math.abs(s-55)<2.25))top=4.35;
+      const ahead=this.walkHeight(x+vx*.92,this.z+vz*.92);
+      const slope=Math.abs(ahead-this.walkHeight(x,this.z));
+      if(slope>.15)top=mix(top,3.7,clamp((slope-.15)*2.6,0,1));
+    }
+    return 2.85+(top-2.85)*w;
+  }
   key(code,down) {
     if(!down){this.keys.delete(code);return;}
+    this._vistaTurn=null;
+    this.interruptWarp();
+    if(code==='ShiftLeft'||code==='ShiftRight'){
+      this.keys.add(code);return;
+    }
+    this.garden.stroll=null;
     if(code.startsWith('Arrow')||['KeyW','KeyA','KeyS','KeyD'].includes(code))this.companion?.manualWalk?.();
     if(this.weekTour)this.stopWeekTour(false,true);
     if(this.flight?.cinematic?.active)this.flight.stopCinematic('key');
-    if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(code))this.flight?.cancelEmote?.('move');
+    if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','SprintForward'].includes(code))this.flight?.cancelEmote?.('move');
     this.flight.resetOrbit();
-    if(this.mode==='auto' && !code.startsWith('Shift'))this.setMode('free');
+    const shiftLeft=this.keys.has('ShiftLeft'),shiftRight=this.keys.has('ShiftRight');
+    if(this.mode==='auto')this.setMode('free');
     if(this.mode!=='free'&&['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown'].includes(code))this.setMode('free');
+    if(shiftLeft)this.keys.add('ShiftLeft');
+    if(shiftRight)this.keys.add('ShiftRight');
     this.keys.add(code);
   }
   advance(dt) {
     this.elapsed+=dt;
+    if(this._vistaTurn)this._advanceVista(dt);
     const t=this.soft?0:this.elapsed;this.time.value=t;
     if(dt>0&&(Math.abs(this.yawVel)>1e-5||Math.abs(this.pitchVel)>1e-5)){
       const k=this.soft?1:1-Math.exp(-18*dt);
@@ -1668,6 +1988,7 @@ export class Forest {
       // Boat / fish / bike controller exclusively owns locomotion & camera
     }
     else if(this.weekTour)this.advanceWeekTour(dt);
+    else if(this.garden.advance(dt)){ /* Stroll follows the same safe ground as manual movement. */ }
     else if(this.mode==='free'&&this.companion?.advanceWalk?.(dt)){ /* 同行路线接管步行，不改变时钟。 */ }
     else if(this.mode==='auto'){
       const span=this.map.length;
@@ -1698,19 +2019,36 @@ export class Forest {
       if(yawDir!==0)this.yaw+=yawDir*dt*1.36;
       if(pitchDir!==0)this.pitch=clamp(this.pitch+dt*pitchDir,-1.17,1.16);
       if(this.mode==='free'){
-        const f=((keys.has('KeyW')||keys.has('ArrowUp'))?1:0)-((keys.has('KeyS')||keys.has('ArrowDown'))?1:0);
+        const f=((keys.has('KeyW')||keys.has('ArrowUp')||keys.has('SprintForward'))?1:0)-((keys.has('KeyS')||keys.has('ArrowDown'))?1:0);
         const r=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0);
         if(f!==0||r!==0){
           const norm=(f!==0&&r!==0)?1.4142135623730951:1;
-          const speed=dt*(this.indoor?2.15:(keys.has('ShiftLeft')||keys.has('ShiftRight'))?5.35:2.85)/norm;
-          const dx=speed*(Math.sin(this.yaw)*f+Math.cos(this.yaw)*r);
-          const dz=speed*(-Math.cos(this.yaw)*f+Math.sin(this.yaw)*r);
+          const c=Math.cos(this.yaw),sn=Math.sin(this.yaw);
+          const vx=(sn*f+c*r)/norm,vz=(-c*f+sn*r)/norm;
+          const speed=dt*this._strideSpeed(dt,vx,vz);
+          const dx=speed*vx,dz=speed*vz;
           const av=this.flight?.computeGroundAvoidance?.(this.x,this.z,dx,dz);
           const mx=dx+(av?.steerX||0)*dt;
           const mz=dz+(av?.steerZ||0)*dt;
-          if((mx>1e-7||mx<-1e-7)&&this.canStand(this.x+mx,this.z))this.x+=mx;
-          if((mz>1e-7||mz<-1e-7)&&this.canStand(this.x,this.z+mz))this.z+=mz;
-        }
+          // 掉帧时分段采样，贴近桌角、栏杆也逐轴滑行。避免高速一步穿过障碍。
+          const pieces=Math.max(1,Math.ceil(Math.hypot(mx,mz)/.105));
+          const sx=mx/pieces,sz=mz/pieces;
+          let blockedOuter=false;
+          for(let i=0;i<pieces;i++){
+            if(Math.abs(sx)>1e-7){
+              if(this.canStand(this.x+sx,this.z))this.x+=sx;
+              else if(Math.abs(this.x+sx)>=OPEN_WORLD_BOUNDS.maxX-.5)blockedOuter=true;
+            }
+            if(Math.abs(sz)>1e-7){
+              if(this.canStand(this.x,this.z+sz))this.z+=sz;
+              else if(this.z+sz>=OPEN_WORLD_BOUNDS.maxZ-.5||this.z+sz<=OPEN_WORLD_BOUNDS.minZ+.5&&Math.abs(this.x-track(-this.z))>48)blockedOuter=true;
+            }
+          }
+          if(blockedOuter&&this.elapsed-(this._walkEdgeNoticeAt||-99)>6.5){
+            this._walkEdgeNoticeAt=this.elapsed;
+            this.events.notice?.('外林雾深林密 · 沿林径转向折返吧');
+          }
+        }else this.runBlend=0;
       }
     }
     if(!cineBefore)this.syncCells();
@@ -1723,11 +2061,14 @@ export class Forest {
       const mx=this._prevX!==undefined?px-this._prevX:0,mz=this._prevZ!==undefined?pz-this._prevZ:0;
       const moved=this._prevX!==undefined?Math.sqrt(mx*mx+mz*mz):0;
       if(dt>1e-4&&moved<2.0)moveSpeed=moved/dt;
+      this.groundSpeed=moveSpeed;
+      if(this.indoor)this.resetSprint();
       if(!this.soft&&dt>0&&!this.seated&&this.mode!=='sit'){
         if(moved>0&&moved<1.2){
           this.stepDist+=moved;
-          if(this.stepDist>=1.35){
-            this.stepDist=0;
+          const stride=clamp(.58+moveSpeed*.154,.8,1.66);
+          if(this.stepDist>=stride){
+            this.stepDist%=stride;
             const over=(Math.abs(this.x)<=45&&this.z>=-96&&this.z<=-10?walkableOverride(this.x,this.z,this.total):null)||openWorldWalkableOverride(this.x,this.z,this.total,this._owWalkOut);
             const acFoot=sampleAcademySurface(this.x,this.z,this.total,this._acSurfOut);
             const onWood=this.indoor||over?.wood||(acFoot.hit&&(acFoot.surface==='bridge'||acFoot.surface==='pavilion'||acFoot.surface==='academy'))||(this.total>=50&&Math.abs(-this.z-21)<6.2&&Math.abs(this.x-track(-this.z))<1.8)||
@@ -1946,9 +2287,107 @@ export class Forest {
     this._lampLight=this.light;this._lampTotalCount=totalCount;
     this._lampResCount=count;this._lampHasFlicker=hasFlicker;
   }
+  trimScenery(){
+    const eye=this.camera.position,high=!!this.flight.active||this.replayOverview||this.flight.cinematic.active;
+    const profile=this.getQualityProfile();
+    this.camera.updateMatrixWorld();
+    const fr=this._coverFrustum.setFromProjectionMatrix(this._coverProjection.multiplyMatrices(this.camera.projectionMatrix,this.camera.matrixWorldInverse));
+    const reach=this.quality>=2?profile.detailDistance:(this.indoor?15:profile.tier===1?17:29);
+    for(const cell of this._cellList){
+      if(!cell.group.visible||!cell.details?.visible)continue;
+      for(const strip of cell.details.children){
+        const box=strip.geometry.boundingBox;
+        strip.visible=fr.intersectsBox(box)&&box.distanceToPoint(eye)<reach;
+      }
+    }
+    // Fog makes distant structures imperceptible before their many individual
+    // meshes would fail the camera's conservative bounding-sphere test.
+    if(this.regions?.root){
+      const cutoff=this.quality>=2?Infinity:Math.min(high?210:158,2.10/Math.max(.004,this.scene.fog?.density||.015));
+      for(const child of this.regions.root.children){
+        const area=scenicBounds[child.name];if(!area)continue;
+        const dx=area[0]-eye.x,dz=area[1]-eye.z,r=area[2]+cutoff+(child.visible?5:0);
+        child.visible=dx*dx+dz*dz<r*r;
+      }
+    }
+  }
+  _cullMain(items,shadow){
+    if(!items)return;
+    for(const {mesh,box,rows} of items){
+      if(!mesh.visible)continue;
+      if(shadow&&mesh.castShadow){
+        if(shadow===true||shadow.intersectsBox(box))continue;
+        // 可见但不能向当前阴影图投影的远景仍画本体，省掉包围球过大的额外投影。
+        mesh.castShadow=false;
+        this._skippedCasters.push(mesh);
+      }
+      if(this._coverFrustum.intersectsBox(box)){
+        if(!rows||!this.flight.active||mesh.castShadow)continue;
+        const geo=mesh.geometry;
+        if(geo.index||geo.drawRange.start!==0||geo.drawRange.count!==Infinity)continue;
+        let first=0,last=rows.length-1;
+        while(first<=last&&!this._coverFrustum.intersectsBox(rows[first].box))first++;
+        if(first<=last){
+          while(last>first&&!this._coverFrustum.intersectsBox(rows[last].box))last--;
+          if(first||last!==rows.length-1){
+            this._clippedFloors.push(geo);
+            geo.setDrawRange(rows[first].start,rows[last].end-rows[first].start);
+          }
+          continue;
+        }
+      }
+      mesh.visible=false;
+      this._skippedDraws.push(mesh);
+    }
+  }
+  renderMain(){
+    if(this.airMaterials?.primePending)this.airMaterials.resolvePasses(this);
+    let shadow=this.renderer.shadowMap.enabled&&this.renderer.shadowMap.needsUpdate;
+    try{
+      // 飞行时先确认太阳的投影范围。只处理已有保守世界包围盒的静态批次。
+      // 主视锥外、太阳视锥内的物体仍然投影。没有太阳数据时沿用 Three 的球测试。
+      const sun=this.rig?.key;
+      if(shadow&&this.flight.active&&sun?.isDirectionalLight&&sun.castShadow&&sun.shadow?.getFrustum){
+        sun.updateWorldMatrix(true,false);
+        sun.target.updateWorldMatrix(true,false);
+        sun.shadow.updateMatrices(sun);
+        shadow=sun.shadow.getFrustum();
+      }
+      if(this.regions?.coastBounds&&this.streamOptions.coast)this._cullMain(this.regions.coastBounds,shadow);
+      if(!this.streamOptions.legacy){
+        if(this.flight.active)this._cullMain(this.regions?.landmarkBounds,shadow);
+        if(this.flight.active)this._cullMain(this.flight.map?.drawBounds,shadow);
+        this._cullMain(this._openWorld?.hills,shadow);
+        if(this.flight.active)this._openWorld?.canopy?.clip(this._coverFrustum);
+        for(const cell of this._cellList)if(cell.group.visible)this._cullMain(cell.terrainBounds,shadow);
+        for(const chunk of this.openChunks.values())this._cullMain(chunk.drawBounds,shadow);
+      }
+      this._diag.clipped=this._skippedDraws.length;
+      drawAirCrowns(this,shadow);
+      this.renderer.render(this.scene,this.camera);
+    }finally{
+      this._openWorld?.canopy?.restore();
+      for(const geo of this._clippedFloors)geo.setDrawRange(0,Infinity);
+      this._clippedFloors.length=0;
+      finishAirCrowns(this);
+      for(const mesh of this._skippedCasters)mesh.castShadow=true;
+      this._skippedCasters.length=0;
+      for(const mesh of this._skippedDraws)mesh.visible=true;
+      this._skippedDraws.length=0;
+      finishSeason(this);
+    }
+  }
   tick(dt,pacingMeta=null){
     const workStart=performance.now();
+    const prevX=this.x,prevZ=this.z,prevY=this.y;
     this.advance(dt);
+    const protect=this.quality===0&&this.renderPolicy==='quality'&&(
+      !dt||this.soft||this.seated||this.spyglassMode||this.telescopeMode||this.flight.phase==='landing'||
+      !this.flight.cinematic.active&&Math.abs(prevX-this.x)+Math.abs(prevZ-this.z)+Math.abs(prevY-this.y)<dt*.18);
+    if(protect)this.restoreClarity();
+    if(this.flight.active||this.flight.cinematic.active)this.garden.stroll=null;
+    this.garden.update();
+    this.trimScenery();
     // 静态光景和打开面板时保留上一帧；任何视角、FOV、道具、天气、层、模式或显式交互变化均立刻重绘。
     if(this.soft||dt===0){
       const f=this.flight,pr=this.props;
@@ -1972,6 +2411,13 @@ export class Forest {
       this.dirty=false;this.stillRig=this.rig;this.lastStill=stamp;
     }else{this.dirty=false;this.lastStill=null;this.stillRig=null;}
     const profile=this.getQualityProfile();
+    const targetMs=pacingMeta?.targetIntervalMs||1000/36;
+    if(dt>0&&this.flight.active)this.airMaterials.beforeDraw(this,performance.now()-workStart,targetMs);
+    const meter=this.gardenMeter;
+    if(meter){
+      meter.begin(pacingMeta,workStart);
+      meter.sample.updateMs=performance.now()-workStart;
+    }
     if(this.flight.active||!profile.waterReflection){
       this.reflection.clear();
     }else{
@@ -1979,19 +2425,42 @@ export class Forest {
       this._reflectFrame=(this._reflectFrame+1)&1023;
       if(rStride<=1||this._reflectFrame%rStride===0)this.reflection.update(this);
     }
-    this.renderer.render(this.scene,this.camera);
+    const submitting=meter?performance.now():0;
+    if(meter)meter.sample.reflectionMs=submitting-workStart-meter.sample.updateMs;
+    try{this.renderMain();}
+    finally{if(meter){meter.sample.submitMs=performance.now()-submitting;meter.end();}}
     this._diag.renders++;
     if(!this._warmStartRecorded){
       this._warmStartRecorded=true;
       this.governor.markWarmStart(performance.now()-(this._atlasSetAtMs??this._createdAtMs));
       if(!this._baselineMem)this.resetPerfBaseline();
     }
+    // 让并行编译落在已提交绘制后的余量内。用时仍计入本帧，过载自动暂停。
+    if(dt>0){
+      if(!this.garden.changedFrame&&!this.garden.prepare(performance.now()-workStart,targetMs))
+        this.airMaterials.update(this,performance.now()-workStart,targetMs);
+    }
     const workMs=performance.now()-workStart;
+    // 按上次实际主线程开销判断能否继续做可选预备。精美档给绘制提交留更多余量，
+    // 标准固定档按自己的 36 Hz 间隔判断；均衡提速时使用当帧目标。
+    if(this.flight.phase==='flying'&&dt>0)this.flightBudget.sample(workMs,targetMs,pacingMeta);
+    else this.flightBudget.reset();
+    this._flightSlack=this.flight.phase==='flying'&&dt>0?
+      Math.min(this.flightBudget.scale,clamp(((this.quality>=2?.82:.87)-workMs/targetMs)*3,0,1)):undefined;
+    if(this.garden.near)this.gardenMotion.sample(pacingMeta,workMs);
+    if(this.flight.phase==='flying')this.airMotion.sample(pacingMeta,workMs);
+    // 在 30 Hz 远程桌面上，稳定的 31–34 ms 回调间隔不等于 CPU 过载。
+    // 只让实际帧间隔与近期节奏一致、且主线程有明显余量的飞行帧继续预热。
+    // 此处不改变画质、渲染频率、动画时钟或调节器采样。
+    const cadence=pacingMeta?.vSyncIntervalMs||0;
+    const steadySlow=this.flight.phase==='flying'&&dt>0&&!pacingMeta?.hidden&&!pacingMeta?.passive&&
+      cadence>=24&&cadence<=35&&Math.abs(pacingMeta.rawDeltaMs-cadence)<2.2&&workMs<targetMs*.52;
+    this._wasOverBudget=!!pacingMeta&&(workMs>targetMs*.85||(!steadySlow&&pacingMeta.rawDeltaMs>targetMs*1.65));
     if(pacingMeta){
       const gs=this._govSample;
       gs.nowMs=pacingMeta.nowMs;gs.targetIntervalMs=pacingMeta.targetIntervalMs;
       gs.rawDeltaMs=pacingMeta.rawDeltaMs;gs.workMs=workMs;gs.quality=this.quality;
-      gs.passive=pacingMeta.passive;gs.hidden=!!pacingMeta.hidden;gs.soft=this.soft;
+      gs.passive=protect||pacingMeta.passive||!!pacingMeta.gardenBoost||!!pacingMeta.flightBoost;gs.hidden=!!pacingMeta.hidden;gs.soft=this.soft;
       gs.vSyncIntervalMs=pacingMeta.vSyncIntervalMs;gs.modeKey=pacingMeta.modeKey;
       const res=this.governor.recordFrame(gs);
       if(res.changed){this.lodZ=Infinity;this.resize();}
@@ -2003,7 +2472,7 @@ export class Forest {
       const gs=this._govSample;
       gs.nowMs=performance.now();gs.targetIntervalMs=cfg.targetFps>0?1000/cfg.targetFps:Infinity;
       gs.rawDeltaMs=dt*1000;gs.workMs=0;gs.quality=this.quality;
-      gs.passive=cfg.passive;gs.hidden=false;gs.soft=this.soft;
+      gs.passive=protect||cfg.passive;gs.hidden=false;gs.soft=this.soft;
       gs.vSyncIntervalMs=16.6667;gs.modeKey=cfg.modeKey;
       const res=this.governor.recordFrame(gs);
       if(res.changed){this.lodZ=Infinity;this.resize();}
@@ -2023,6 +2492,7 @@ export class Forest {
     return found;
   }
   pick(u=0,v=0,near=true){
+    if(near&&this.x>146){const action=this.garden.action();if(action)return action;}
     const origin=this.camera.position;
     direction.set(u,v,.5).unproject(this.camera).sub(origin).normalize();
     if(this.flight.active){
@@ -2079,6 +2549,8 @@ export class Forest {
     return found;
   }
   dispose(){
+    finishSeason(this);
+    this.setGardenDiagnostics(false);
     this.cancelWarp();
     this.leisure?.dispose?.();
     this.cycling?.dispose?.();

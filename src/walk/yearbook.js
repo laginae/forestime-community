@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // 森时 1.39 · 本地年轮书房。短笺文字只在主动打开时取回，关闭即清除。
 import {weekKey,seasons,lights} from './atlas.js';
+import {projectOldView} from './location.js';
 import {addCalendarDays} from './growth.js';
 
 function node(parent,tag,cls,text){
@@ -51,7 +52,13 @@ export class Yearbook {
     this.slot=null;
     this.p?.keys?.clear();
   }
+  cancelCompare(){
+    if(!this.compareFrame)return;
+    cancelAnimationFrame(this.compareFrame);this.compareFrame=0;this.seq++;
+    if(this.dialog&&this.tab==='views')this.drawViews();
+  }
   cancel(){
+    if(this.compareFrame){cancelAnimationFrame(this.compareFrame);this.compareFrame=0;}
     this.seq++;this.pending=null;clearTimeout(this.timeout);
   }
   intercept(e){
@@ -268,16 +275,34 @@ export class Yearbook {
   }
   edit(letter,read=false){
     this.clear();
-    this.message(read?'给此刻的你':letter?'改写纸飞机':'明天见',letter?'送达日　'+letter.due:'写下一句话，明天回到木屋再拆开。');
+    this.message(read?'给此刻的你':letter?'改写纸飞机':'寄给未来的自己',letter?'送达日　'+letter.due:'写下一句话，选好送达日期，到时在木屋或主窗口拆开。');
+    let dueInput=null;
+    if(!read&&!letter){
+      const fmt=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+      const today=new Date();
+      const plus=days=>{const d=new Date(today.getFullYear(),today.getMonth(),today.getDate()+days);return fmt(d);};
+      const monthEnd=()=>{let d=new Date(today.getFullYear(),today.getMonth()+1,0);if(d<=today)d=new Date(today.getFullYear(),today.getMonth()+2,0);return fmt(d);};
+      const yearEnd=()=>{let d=new Date(today.getFullYear(),11,31);if(d<=today)d=new Date(today.getFullYear()+1,11,31);return fmt(d);};
+      const dateBar=node(this.body,'div','ybTools');
+      dueInput=node(dateBar,'input','ybDate');
+      const limit=new Date(today);
+      limit.setDate(1);limit.setFullYear(today.getFullYear()+2);
+      limit.setDate(Math.min(today.getDate(),new Date(limit.getFullYear(),limit.getMonth()+1,0).getDate()));
+      dueInput.type='date';dueInput.required=true;dueInput.min=plus(1);dueInput.max=fmt(limit);dueInput.value=plus(1);dueInput.setAttribute('aria-label','送达日期');
+      for(const [lbl,val] of [['明天',plus(1)],['7 天后',plus(7)],['本月底',monthEnd()],['年底',yearEnd()]]){
+        button(dateBar,lbl,()=>{dueInput.value=val;});
+      }
+    }
     const text=node(this.body,'textarea','ybPaper');
-    text.setAttribute('aria-label','短笺内容');text.placeholder='明天，别忘了……';text.maxLength=144;text.rows=5;text.readOnly=read;text.value=letter?.text||'';
+    text.setAttribute('aria-label','短笺内容');text.placeholder='给那天的自己留一句话……';text.maxLength=144;text.rows=5;text.readOnly=read;text.value=letter?.text||'';
     const row=node(this.body,'div','ybTools');
     if(read)button(row,'改写',()=>this.edit(letter));
     else{
       const save=button(row,letter?'确认修改':'确认寄出',()=>{
-        if(!text.value.trim())return;
-        this.request('write',letter?.id||'new',text.value,data=>{
-          this.letters(data.letters);this.say(letter?'已保存修改。':'已折好。明天主动打开纸飞机即可阅读。');
+        if(!text.value.trim() || (dueInput&&!dueInput.reportValidity()))return;
+        const payload=dueInput&&dueInput.value?`${dueInput.value}|${text.value}`:text.value;
+        this.request('write',letter?.id||'new',payload,data=>{
+          this.letters(data.letters);this.say(letter?'已保存修改。':'已折好。届时主动打开纸飞机即可阅读。');
         });
       },'ybMain');
       text.oninput=()=>{save.disabled=!text.value.trim();this.say(text.value.length+' / 144　·　确认后才保存。');};
@@ -337,7 +362,8 @@ export class Yearbook {
     }else{this.tempViews[this.slot]=raw;this.drawViews();}
   }
   visit(raw){
-    const p=this.p,[x,z,yaw,pitch,place,seat,s,l,w]=raw.split(',').map((v,i)=>i===4||i===5?v:Number(v));
+    const p=this.p,[oldX,oldZ,yaw,pitch,place,seat,s,l,w]=raw.split(',').map((v,i)=>i===4||i===5?v:Number(v));
+    const {x,z}=projectOldView(place,oldX,oldZ);
     if(![x,z,yaw,pitch,s,l,w].every(Number.isFinite))return;
     p.setMode('free');
     const indoor=place==='hut'||place==='library',sky=indoor?false:place||false;
@@ -390,47 +416,57 @@ export class Yearbook {
     const p=this.p;
     if(this.app?.inBreak&&this.app.restLeft<=10000){this.say('休息即将结束，稍后再看。');return;}
     if(!p.renderer||p.flight.active)return;
-    const old=[p.seasonChoice,p.lightChoice,p.weatherChoice],cam=p.camera.clone(),soft=p.soft;
+    this.cancel();
+    const cam=p.camera.clone(),views=this.profiles.map(v=>v.slice());
     const body=this.body,dlg=this.dialog,stamp=++this.seq;
     this.clear();this.message('模拟光景','正在从同一个位置取景…');
-    // 不跨帧留下临时配置。使用同一台相机，避免房间自动机位偏移。
-    requestAnimationFrame(()=>{
+    button(body,'取消取景',()=>this.cancelCompare());
+    const images=[],eye=cam.position;
+    const apply=(s,l,w)=>{
+      p.sceneOptions(s,l);p.setWeather(w);
+      p.rig?.daylight?.reset();
+      p.atmosphere?.update(p.time.value,0,{x:eye.x,y:eye.y,z:eye.z,soft:p.soft,indoor:!!p.indoor});
+      p.rig?.update(eye.x,eye.y,eye.z,p.time.value);
+      p.regions?.scenery?.update();
+    };
+    // 每张图独立借用一次 renderer。即使中途取消，真实天气、相机和季节也已恢复。
+    const take=()=>{
+      this.compareFrame=0;
       if(this.dialog!==dlg||this.seq!==stamp)return;
-      const images=[],eye=cam.position;
-      const apply=(s,l,w,force)=>{
-        p.sceneOptions(s,l,force);p.setWeather(w);
-        p.rig?.daylight?.reset();
-        p.atmosphere?.update(p.time.value,0,{x:eye.x,y:eye.y,z:eye.z,soft:p.soft,indoor:!!p.indoor});
-        p.rig?.update(eye.x,eye.y,eye.z,p.time.value);
-        p.regions?.scenery?.update();
-      };
+      if(document.hidden||this.app?.inBreak&&this.app.restLeft<=10000||p.flight.active){
+        this.drawViews();this.say('已取消取景，原光景不变。');return;
+      }
+      const original=[p.seasonChoice,p.lightChoice,p.weatherChoice],soft=p.soft;
       try{
         p.soft=true;
-        for(const [s,l,w] of this.profiles){
-          apply(s,l,w,false);
-          p.renderer.render(p.scene,cam);
-          const canvas=node(null,'canvas');
-          canvas.width=Math.min(p.canvas.width,1280);canvas.height=Math.max(1,Math.round(p.canvas.height*canvas.width/p.canvas.width));
-          canvas.getContext('2d').drawImage(p.canvas,0,0,canvas.width,canvas.height);
-          images.push(canvas);
-        }
-      }catch{this.say('取景暂时不可用，请返回林地再试。');}
+        apply(...views[images.length]);
+        p.renderer.render(p.scene,cam);
+        const canvas=node(null,'canvas');
+        canvas.width=Math.min(p.canvas.width,1280);canvas.height=Math.max(1,Math.round(p.canvas.height*canvas.width/p.canvas.width));
+        canvas.getContext('2d').drawImage(p.canvas,0,0,canvas.width,canvas.height);
+        images.push(canvas);
+      }catch{this.drawViews();this.say('取景暂时不可用，请返回林地再试。');return;}
       finally{
         p.soft=soft;
-        apply(old[0],old[1],old[2],true);p.markDirty();
+        try{apply(...original);}finally{p.markDirty();}
       }
       if(this.dialog!==dlg||this.seq!==stamp)return;
+      if(images.length<views.length){
+        this.say('已完成第一张，正在准备另一处光景…');
+        this.compareFrame=requestAnimationFrame(take);return;
+      }
       this.clear();node(body,'h2','','模拟光景');
       if(images.length===2){
         const pair=node(body,'div','ybPair ybImages');
         for(let i=0;i<2;i++){
-          const [s,l,w]=this.profiles[i],fig=node(pair,'figure');fig.append(images[i]);
+          const [s,l,w]=views[i],fig=node(pair,'figure');fig.append(images[i]);
           node(fig,'figcaption','',seasons[s]+'　·　'+lights[l]+'　·　'+weather[w]);
         }
       }else node(body,'p','ybHint','取景暂时不可用。');
       button(body,'换一组光景',()=>this.drawViews(),'ybMain');
-      this.say('以当前记录重现。关闭后恢复原光景，图片不落盘。');
-    });
+      this.say('以当前记录重现。原光景已恢复，图片不落盘。');
+    };
+    this.compareFrame=requestAnimationFrame(take);
   }
 }
 

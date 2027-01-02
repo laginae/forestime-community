@@ -311,6 +311,7 @@ namespace Forestime
         internal void RefreshAllProjectViews(bool privacyRevoked = false, string revokeReason = null)
         {
             NotifyProjectBookChanged(privacyRevoked, revokeReason);
+            if (PlannerVisible) DrawPlans();
             UpdateProjectSelectorUI();
             UpdateFocusCaption(engine.Task);
             if (NotesVisible && !showingIdeas)
@@ -1469,6 +1470,7 @@ namespace Forestime
                     bool optInProj = includeProjects.IsChecked == true;
                     bool optInHome = includeHome.IsChecked == true;
                     var preview = DataTransfer.ExportPackage(picker.FileName, settings, diary, diaryBroken, DiaryPath, optInProj, store.DirectoryPath, optInHome);
+                    RememberSafeExport();
                     pane.View.Close();
                     if (journal != null)
                         journal.ReportReview("已导出迁移包（" + preview.SummaryText() + (optInProj ? " · 含项目资料" : " · 不含项目资料") + (preview.IncludesLocalExtensions ? " · 含林地存档" : optInHome ? " · 暂无林地存档" : "") + "）" + Environment.NewLine + picker.FileName, false);
@@ -1486,17 +1488,12 @@ namespace Forestime
         internal void ImportFullBackupWithProjectPreview()
         {
             if (journal != null) journal.CancelResetPrompt();
-            if (engine.IsActive)
-            {
-                if (journal != null) journal.ReportReview("当前有正在运行的计时，请先暂停或结束计时后再导入数据。", true);
-                return;
-            }
             try
             {
                 var picker = new Microsoft.Win32.OpenFileDialog
                 {
-                    Title = "选择森时迁移包（.zip）或 state.json",
-                    Filter = "森时迁移包或状态文件 (*.zip;state.json)|*.zip;state.json|所有 JSON 文件 (*.json)|*.json",
+                    Title = CareText("选择加密迁移、普通备份或 state.json","Choose encrypted transfer, backup or state.json"),
+                    Filter = "Forestime (*.ftsafe;*.zip;state.json)|*.ftsafe;*.zip;state.json|JSON (*.json)|*.json",
                     CheckFileExists = true,
                     InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
                 };
@@ -1505,73 +1502,9 @@ namespace Forestime
                     if (journal != null) journal.ReportReview("已取消导入。", false);
                     return;
                 }
+                if(picker.FileName.EndsWith(".ftsafe",StringComparison.OrdinalIgnoreCase)){OpenPortable(picker.FileName);return;}
                 var preview = DataTransfer.InspectPackage(picker.FileName);
-                var pane = new ToolPane(window, "导入数据预览", 520, 460);
-                EnableDialogEscapeClose(pane);
-                pane.Body.Children.Add(ToolPane.Label("即将导入以下森时数据：", true));
-                pane.Body.Children.Add(ToolPane.Label(preview.SummaryText(), false));
-
-                string projInfo = preview.IncludesProjects
-                    ? "包含项目资料：" + preview.Projects + " 个项目，" + preview.ProjectAssignments + " 条轮次/任务归属。"
-                    : "该备份不含项目资料。";
-                pane.Body.Children.Add(ToolPane.Label(projInfo, true));
-                if (preview.IncludesLocalExtensions)
-                    pane.Body.Children.Add(ToolPane.Label("将替换本机林地存档，包含 " + preview.Milestones + " 个木签、" + preview.ReadingCustomCards + " 张自定义卡片、" + preview.ReadingReviews + " 条复习记录、" + preview.LeisureFieldGuide + " 条图鉴记录。", true));
-                if (!String.IsNullOrWhiteSpace(preview.HomeImportWarning))
-                {
-                    var homeWarnBox = new Border
-                    {
-                        Background = UiTheme.Get("WarnSurface"),
-                        BorderBrush = UiTheme.Get("Line"),
-                        BorderThickness = new Thickness(1),
-                        CornerRadius = new CornerRadius(10),
-                        Padding = new Thickness(10, 7, 10, 7),
-                        Margin = new Thickness(0, 4, 0, 6)
-                    };
-                    homeWarnBox.Child = ToolPane.Label(preview.HomeImportWarning, false);
-                    pane.Body.Children.Add(homeWarnBox);
-                }
-
-                int localProjects = Projects.AllProjects().Count;
-                bool riskOfProjectLoss = !preview.IncludesProjects && localProjects > 0;
-                if (!String.IsNullOrWhiteSpace(preview.ProjectLossWarning) || riskOfProjectLoss)
-                {
-                    var warnBox = new Border
-                    {
-                        Background = UiTheme.Get("WarnSurface"),
-                        BorderBrush = UiTheme.Get("Line"),
-                        BorderThickness = new Thickness(1),
-                        CornerRadius = new CornerRadius(10),
-                        Padding = new Thickness(10, 7, 10, 7),
-                        Margin = new Thickness(0, 6, 0, 6)
-                    };
-                    string riskMsg = !String.IsNullOrWhiteSpace(preview.ProjectLossWarning)
-                        ? preview.ProjectLossWarning
-                        : "风险提示：本机现有 " + localProjects + " 个项目，而该备份不含项目资料。确认导入后本机状态将被备份替换，导入前会自动在 import-backups 目录保留完整副本。";
-                    warnBox.Child = ToolPane.Label(riskMsg, false);
-                    pane.Body.Children.Add(warnBox);
-                }
-
-                pane.Body.Children.Add(ToolPane.Label(
-                    "• 导入前会自动将本机现有数据完整备份到 import-backups 目录。\n" +
-                    "• 为避免误覆盖云端，导入后自动坚果云同步保持关闭。\n" +
-                    "• 确认后森时将自动重启以载入新数据。", false));
-
-                pane.Button(pane.Actions, "确认导入并重启", delegate
-                {
-                    try { ApplyConfirmedImport(preview); }
-                    catch (Exception ex)
-                    {
-                        if (!ReviewLog.IsFileError(ex) && !(ex is ArgumentException) && !(ex is InvalidDataException)) throw;
-                        pane.Status.Text = "导入未完成。" + ex.Message;
-                    }
-                }, true);
-                pane.Button(pane.Actions, "取消", delegate
-                {
-                    pane.View.Close();
-                    if (journal != null) journal.ReportReview("已取消导入。", false);
-                }, false);
-                ShowTool(pane, false);
+                ShowRestorePreview(preview);
             }
             catch (Exception ex)
             {

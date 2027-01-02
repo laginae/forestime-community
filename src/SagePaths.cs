@@ -12,26 +12,50 @@ namespace Forestime
     [DataContract]
     internal sealed class SagePaths
     {
-        internal static readonly int[] Goals = { 12, 36, 72, 120 };
-        [DataMember] public int Version = 1;
+        internal static readonly int[] Goals = { 12, 36, 72, 120, 180 };
+        internal static int Count { get { return Goals.Length; } }
+        const int LegacyCount = 4, PathVersion = 2;
+        [DataMember] public int Version = PathVersion;
         [DataMember] public int Earned;
         [DataMember] public List<int> Guests = new List<int>();
         [DataMember] public List<string[]> Trails = new List<string[]>();
         static string Filename(string directory) { return Path.Combine(directory, "sage-paths.dpapi"); }
-        internal static void Clear(string directory) { File.Delete(Filename(directory)); }
+        internal static void Clear(string directory) { LocalFiles.ForgetSecret(Filename(directory)); }
+        // 旧版路径以获得木签的先后顺序记下十二个基点。人物编号与签位无关。
+        static bool ValidReference(string value)
+        {
+            if(value=="")return true; // 历史工时重置后仍可保留空位
+            if(value==null||value.Length<13||value.Length>64||value[10]!='/'||
+               !LocalFiles.IsDay(value.Substring(0,10)))return false;
+            long n;
+            return Int64.TryParse(value.Substring(12),System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture,out n) &&
+                (value[11]=='t'?n>0&&n<=DateTime.MaxValue.Ticks:value[11]=='i'&&n<=Int32.MaxValue);
+        }
+        static bool Valid(SagePaths p)
+        {
+            if(p==null||p.Version!=1&&p.Version!=PathVersion||p.Guests==null||p.Trails==null)return false;
+            int limit=p.Version==1?LegacyCount:Count;
+            return p.Earned>=p.Guests.Count && p.Earned<=limit && p.Guests.Count==p.Trails.Count &&
+                p.Guests.Distinct().Count()==p.Guests.Count && p.Guests.All(i=>i>=0&&i<limit) &&
+                p.Trails.All(a=>a!=null&&a.Length==12&&a.All(ValidReference));
+        }
         internal static SagePaths Load(string directory, int count)
         {
             var f = Filename(directory);
             var p = File.Exists(f) ? LocalFiles.Parse<SagePaths>(LocalFiles.ReadSecret(f)) : new SagePaths();
-            if (p == null || p.Version != 1 || p.Guests == null || p.Trails == null ||
-                p.Earned < p.Guests.Count || p.Earned > 4 || p.Guests.Count != p.Trails.Count ||
-                p.Guests.Distinct().Count() != p.Guests.Count || p.Guests.Any(i => i < 0 || i > 3) ||
-                p.Trails.Any(a => a == null || a.Length != 12 || a.Any(t => t == null || t.Length > 64))) throw new InvalidDataException();
+            if (!Valid(p)) throw new InvalidDataException();
+            // 仅在真正获得新签或选定新居所时写回。单纯浏览不重排旧路径。
+            p.Version=PathVersion;
             int level = Goals.Count(v => count >= v);
             if (level > p.Earned) { p.Earned = level; p.Write(directory); }
             return p;
         }
-        internal void Write(string directory) { LocalFiles.SaveSecret(Filename(directory), LocalFiles.Json(this)); }
+        internal void Write(string directory)
+        {
+            if(!Valid(this))throw new InvalidDataException();
+            LocalFiles.SaveSecret(Filename(directory),LocalFiles.Json(this));
+        }
         static string Key(PlantedTree t, int index)
         {
             if (t == null) return "";
@@ -39,7 +63,7 @@ namespace Forestime
         }
         internal bool Open(int id, IList<PlantedTree> forest)
         {
-            if (id<0 || id>3 || Guests.Contains(id) || Guests.Count >= Earned) return false;
+            if (id<0 || id>=Count || Guests.Contains(id) || Guests.Count >= Earned || Guests.Count>=Count) return false;
             int first = Goals[Guests.Count] - 12;
             Trails.Add(Enumerable.Range(first,12).Select(i => i < forest.Count ? Key(forest[i], i) : "").ToArray());
             Guests.Add(id);
@@ -47,6 +71,7 @@ namespace Forestime
         }
         internal int[] Route(int person, IList<PlantedTree> forest)
         {
+            if(person<0||person>=Count)return new int[0];
             int slot = Guests.IndexOf(person);
             if (slot < 0) {
                 int end = Guests.Count < Earned ? Math.Min(Goals[Guests.Count], forest.Count) : forest.Count;
@@ -71,7 +96,7 @@ namespace Forestime
         bool SageAvailable(int index)
         {
             var w=walk;
-            return w!=null && w.Sages!=null && w.Sages.Guests.Contains(index) && w.SageGuest==index &&
+            return index>=0&&index<SagePaths.Count&&w!=null && w.Sages!=null && w.Sages.Guests.Contains(index) && w.SageGuest==index &&
                 !w.Failed && w.Ready && w.AtlasSent && w.Catalogue!=null && w.Catalogue.StructureCurrent(settings) &&
                 (!w.InBreak || (engine.IsBreak && engine.IsActive && engine.Remaining(DateTime.UtcNow)>0));
         }
@@ -102,16 +127,18 @@ namespace Forestime
             try {
                 var a=message.Split(new[]{'|'},5);
                 int rev,person;
-                if(a.Length<4||!WalkNumber(a[2],Int32.MaxValue,out rev)||!WalkNumber(a[3],3,out person))return;
-                if(s.Catalogue==null||rev!=s.Revision||!s.Catalogue.StructureCurrent(settings))
-                    throw new ArgumentException("林地已有变化，请退出后重新打开。");
+                if(a.Length<4||!WalkNumber(a[2],Int32.MaxValue,out rev)||!WalkNumber(a[3],SagePaths.Count-1,out person))return;
+                if(!s.Ready||s.Catalogue==null||rev!=s.Revision||!s.Catalogue.StructureCurrent(settings))
+                    throw new ArgumentException(L("林地已有变化，请退出后重新打开。","The forest changed. Reopen it to continue."));
+                if(s.InBreak&&(!engine.IsBreak||!engine.IsActive||engine.Remaining(DateTime.UtcNow)<=0))
+                    throw new ArgumentException(L("本次休息已结束。","This break has ended."));
                 var forest=settings.Work.Trees;
                 string op=a[1];
                 if(op=="show"||op=="enter"){
                     ClearSageSession(s);
                     var paths=SagePaths.Load(store.DirectoryPath,forest.Count);
                     if(op=="enter"&&!paths.Guests.Contains(person)){
-                        if(!paths.Open(person,forest))throw new ArgumentException("还没有可用的木签。先去看看庭前的风景吧。");
+                        if(!paths.Open(person,forest))throw new ArgumentException(L("还没有可用的木签。先去看看庭前的风景吧。","No token available yet. Explore the garden first."));
                         paths.Write(store.DirectoryPath);
                     }
                     s.Sages=paths;s.SageGuest=person;
@@ -160,7 +187,7 @@ namespace Forestime
                 PostWalk(s,new{kind="sage",action="card",person=person,revision=s.Revision,index=i,tasks=tasks});
             }
             catch(ArgumentException ex){PostWalk(s,new{kind="sage",action="error",text=ex.Message});}
-            catch(Exception){PostWalk(s,new{kind="sage",action="error",text="无法读写这台电脑的问道记录。原存档已保留，请检查目录和 Windows 账户。"});}
+            catch(Exception){PostWalk(s,new{kind="sage",action="error",text=L("无法读写这台电脑的问道记录。原存档已保留，请检查目录和 Windows 账户。","Could not access these paths. The original file was kept. Check the folder and Windows account.")});}
         }
     }
 }

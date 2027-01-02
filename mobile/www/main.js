@@ -7,7 +7,7 @@ const M=60000,T=25*M,colors=['#37755d','#81963b','#ce903a','#d6899b'],pad=n=>Str
 let e,db,platform={},page='today',tab='tasks',toastJob,leaveDialog=null;
 let filter=null,day='',month='',seen='',scheduled='',currentClock=null,storeError=false,booted=false,screen=null;
 let fallback=false,storageSequence=0,waitingClock=false,recoveryTimer;
-const state=()=>e.s,english=()=>e.s.settings.en===true,L=(a,b)=>english()?b:a;
+const state=()=>e.s,english=()=>e?.s.settings.en===true,L=(a,b)=>english()?b:a;
 const categories=()=>L(['自由专注','事务工作','学习提升','写作实验'],['Focus','Admin','Study','Research']);
 const species=()=>L(['云杉','橡树','银杏','樱花'],['Spruce','Oak','Ginkgo','Cherry']);
 const format=(t,opt)=>new Date(t).toLocaleString(L('zh-CN','en-GB'),opt);
@@ -104,6 +104,7 @@ document.addEventListener('click',evt=>{
 });
 function closeSheet(notify=true){
  if(!sheet.open)return;
+ if(sheet.dataset.type==='coach')training.dismiss();
  const f=leaveDialog;leaveDialog=null;if(notify&&f)f();
  if(sheet.contains($('toast')))document.body.append($('toast'));
  sheet.close();sheet.replaceChildren();sheet.removeAttribute('data-type');queueMicrotask(gc);
@@ -126,15 +127,23 @@ const record=id=>e.s.records.find(r=>r.id===id);
 const titleOf=r=>r?.name||L('专注任务','Focus session');
 const badge=c=>'<span class="category" style="--dot:'+colors[c]+'">'+categories()[c]+' · '+species()[e.s.settings.species[c]]+'</span>';
 function header(title,extra=''){
- return '<header class="top bar">'+(title?'<h1>'+title+'</h1>':'<div class="brand"><img src="app-icon.png" alt="">'+L('森时','Forestime')+'<small class="edition">'+L('社区版','CE')+'</small></div>')+'<div>'+extra+'</div></header>';
+ return '<header class="top bar">'+(title?'<h1>'+title+'</h1>':'<div class="brand"><img src="app-icon.png" alt="">'+L('森时','Forestime')+'</div>')+'<div>'+extra+'</div></header>';
 }
 function render(){
  if(!e)return;
+ const active=document.activeElement;
+ const origin=active?.closest('nav,main');
+ const prior=origin&&active?.matches(':focus-visible')&&active.tagName==='BUTTON'?{text:active.getAttribute('aria-label')||active.textContent,origin}:null;
  const s=e.s;document.documentElement.lang=english()?'en':'zh-CN';document.body.classList.toggle('night',!!s.settings.dark);
  document.querySelector('meta[name=theme-color]').content=s.settings.dark?'#132923':'#f5f5ee';
- nav.innerHTML=[['today','timer',L('今天','Today')],['log','book',L('记录','Log')],['forest','pine',L('林地','Forest')],['me','person',L('我的','Settings')]].map(([key,ico,name])=>button('<i>'+icon(ico,21)+'</i>'+name,()=>openPage(key),'','',page===key)).join('');
- root.innerHTML=({today,log:logPage,forest:forestPage,me:settings})[page]();
+ nav.innerHTML=[['today','timer',L('今天','Today')],['log','book',L('记录','Log')],['exercise','leaf',L('跟练','Move')],['forest','pine',L('林地','Forest')],['me','person',L('我的','Settings')]].map(([key,ico,name])=>button('<i>'+icon(ico,21)+'</i>'+name,()=>openPage(key),'','',page===key)).join('');
+ root.innerHTML=({today,log:logPage,exercise:training.home,forest:forestPage,me:settings})[page]();
+ if(page==='exercise')training.paint();
  if(page==='today')paintTime();
+ if(prior&&!sheet.open){
+   const candidates=[...prior.origin.querySelectorAll('button')].filter(n=>(n.getAttribute('aria-label')||n.textContent)===prior.text);
+   if(candidates.length===1)candidates[0].focus({preventScroll:true});
+ }
  gc();
 }
 function paintTime(){
@@ -157,12 +166,94 @@ function durations(){
 function nextCard(d,next=false){
  return '<div class="pane task">'+button('<span>'+badge(d.category)+(d.project?'<span class="badge">'+esc(d.project)+'</span>':'')+'<strong>'+esc(d.name||L('这轮想做什么？','What will you work on?'))+'</strong><small>'+esc([next?(d.mode==='stopwatch'?L('秒表','Stopwatch'):clock(d.duration)):'',d.plan[0]?.text||L('添加任务名、项目与计划','Add a task, project and plan')].filter(Boolean).join(' · '))+'</small></span>'+icon('edit'),()=>editDraft(false),'taskHead')+'</div>';
 }
+// 电脑清单独立于整库迁移。始终由用户挑选任务；不接收删除、提醒或设备交接指令。
+const pocket=window.ForestPocket;
+function pocketCard(){
+ const all=pocket.inbox(e.s);
+ const active=all.filter(p=>!p.Done).length;
+ return button(icon('leaf',16)+'<b>'+L('电脑清单','Desktop plans')+'</b><span>'+
+     (all.length?active+L(' 项待办',' open'):L('导入今天的计划','Import today'))+'</span>'+icon('next',15),
+     pocketList,'pocketEntry');
+}
+function pickPocket(){closeSheet(false);if(!native('import'))$('upload').click()}
+function pocketList(){
+ const all=pocket.inbox(e.s).slice().sort((a,b)=>Number(a.Done)-Number(b.Done)||b.Day.localeCompare(a.Day));
+ modal(L('电脑清单','Desktop plans'),
+   '<p class="dim">'+L('电脑端「我的计划 → 导出 → 今日清单给手机」。仅手动传递 JSON。原任务名、日期与步骤只读。','On Windows use My plans → Export → Send today to mobile. Transfer the JSON privately. Names, dates and steps stay read-only.')+'</p>'+
+   button(L('导入今日清单','Import day list'),pickPocket,'wide gap primary')+
+   (all.length?all.map(p=>{const n=pocket.runs(e.s,p).length,done=pocket.marks(e.s,p).size;
+     return item((p.Done?'✓  ':'')+p.Title,p.Day+'　·　'+p.Minutes+L(' 分钟',' min')+'　·　'+done+'/'+p.Steps.length+L(' 步',' steps')+(n?'　·　'+n+L(' 轮',' sessions'):''),()=>pocketPlan(p));
+   }).join(''):empty(L('还没有从电脑带来的计划','No plans from Windows yet'))));
+}
+function pocketImport(doc){
+ const prior=doc.Plans.map(p=>pocket.find(e.s,doc.Origin,p.Id));
+ const line=doc.Plans.map((p,i)=>{
+   const old=prior[i],late=old&&old.Day>doc.Day;
+   let tag=late?L('更旧的版本，已跳过','Older copy · skipped'):!old?L('新计划','New'):old.Stamp===p.Stamp?L('更新清单','Refresh'):L('原计划已调整','Revised');
+   const changed=old&&old.Stamp!==p.Stamp;
+   const info=changed?'<p class="dim">'+L('原任务 ','Previous ')+esc(old.Title)+' · '+old.Minutes+L(' 分钟',' min')+
+     '<br>'+L('保留同编号且同内容的勾选和已关联工时，请核对后再接收。','Keeps linked time and checks with identical keys and text. Review before accepting.')+'</p>':'';
+   return '<section class="pocketBox">'+(late?'<b>'+esc(p.Title)+'</b>':tick('inPocket'+i,p.Title))+
+     '<small>'+tag+' · '+esc(categories()[p.Category])+' · '+p.Minutes+L(' 分钟',' min')+'</small>'+info+
+     (p.Steps.length?'<details><summary>'+L('查看步骤','Steps')+' · '+p.Steps.length+'</summary>'+p.Steps.map(x=>'<p>'+esc(x.Text)+'</p>').join('')+'</details>':'')+'</section>';
+ }).join('');
+ modal(L('核对电脑清单','Review desktop plans'),'<p class="call">'+doc.Day+' · '+doc.Plans.length+L(' 项。仅合并勾选任务，不改当前计时或提醒。不接收不明来源的文件。',' tasks. Selected tasks merge without changing your timer or reminders. Use trusted files only.')+'</p>'+line+
+   mainBtn(L('接收所选','Accept selected'),()=>{
+     try{
+       const ids=new Set(doc.Plans.filter((p,i)=>$('inPocket'+i)?.checked).map(p=>p.Id));
+       if(!ids.size)return toast(L('先选择要接收的任务','Choose tasks first'));
+       e.s.pocket=pocket.merge(e.s,doc,ids);persist();render();pocketList();
+     }catch{toast(L('未导入，请移除旧清单后重试。','Cannot import. Remove old lists first.'))}
+   }));
+}
+function pocketPlan(p){
+ if(!pocket.inbox(e.s).includes(p))return pocketList();
+ const done=pocket.marks(e.s,p),runs=pocket.runs(e.s,p),timer=e.s.timer;
+ const locked=timer||e.s.suspended;
+ const edit=(fn)=>{fn();persist();render();pocketPlan(p)};
+ let steps=p.Steps.map((x,i)=>button(icon(done.has(x.Key)?'check':'leaf',17)+'<span class="fold">'+(i+1)+' · '+esc(x.Text)+'</span>',()=>{
+   if(done.has(x.Key)&&!p.Checked.includes(x.Key))return toast(L('这一步已在关联轮次勾选，请到记录中修改。','This step is checked in a session. Edit it in Records.'));
+   edit(()=>{p.Checked=p.Checked.includes(x.Key)?p.Checked.filter(k=>k!==x.Key):p.Checked.concat(x.Key)});
+ },'item'+(done.has(x.Key)?' checked':''),'',done.has(x.Key))).join('');
+ modal(L('清单详情','Desktop task'),
+   '<div class="pocketBox"><small>'+p.Day+'　·　'+badge(p.Category)+'　·　'+p.Minutes+L(' 分钟',' min')+'</small><h2>'+esc(p.Title)+'</h2>'+
+   '<small>'+L('已勾选 ','Checked ')+done.size+' / '+p.Steps.length+L(' 步　·　已结束 ',' · Finished ')+runs.length+L(' 轮',' sessions')+'</small></div>'+
+   (p.Done?'':locked?'<p class="dim gap">'+L('请先收工，当前休息和计时照常运行。','Finish your current timer before starting here.')+'</p>':
+   mainBtn(L('开始本项专注','Start this task'),()=>{unlock();apply(pocket.start(e,p),'today')}))+
+   steps+button(p.Done?L('撤回本机完成标记','Clear local completion'):L('标记整项完成','Mark entire task done'),()=>edit(()=>p.Done=!p.Done),'wide gap')+
+   button(L('核对并回传','Review feedback'),()=>pocketExport(p),'wide gap primary')+
+   button(L('返回清单','Back to list'),pocketList,'plain wide')+
+   button(L('从本机清单移除','Remove from this list'),()=>ask(L('移除本机清单项？工作记录保留，但此处将无法回传原轮次。','Remove the local task? Its work log stays, but feedback for those sessions will no longer be available.'),()=>{
+      e.s.pocket=e.s.pocket.filter(x=>x!==p);persist();render();pocketList();
+   }),'plain wide'));
+}
+function pocketExport(p){
+ const done=pocket.marks(e.s,p),lines=p.Steps.filter(s=>done.has(s.Key)),runs=pocket.runs(e.s,p).filter(r=>r.actual>0);
+ const outcomes=L(['不附反馈','已做完','待继续','已顺延'],['No feedback','Finished','Continue','Deferred']);
+ modal(L('核对回传内容','Review feedback'),
+  '<p class="call">'+L('仅发送你选中的步骤编号、整项完成标记、已结束的工作时段及可选结果。文件未加密，不含任务正文、日志、随手记或提醒。','Send only selected step IDs, completion, finished work intervals and optional outcomes. Plain JSON. No free text, journals, notes or reminders.')+'</p>'+
+  '<h3>'+esc(p.Title)+'</h3>'+
+  lines.map((x,i)=>tick('stepOut'+i,(p.Steps.indexOf(x)+1)+' · '+x.Text,true)).join('')+(p.Done?tick('doneOut',L('整项完成','Entire task done'),true):'')+
+  (runs.length?'<h3 class="gap">'+L('可选 · 工时及本轮反馈','Optional · Work and feedback')+'</h3>':'')+
+  runs.map((r,i)=>'<section class="pocketBox">'+tick('runOut'+i,when(r.start)+' · '+brief(r.actual)+' · '+categories()[r.category])+
+   '<select id="statusOut'+i+'" aria-label="'+L('本轮结果','Outcome')+'">'+opt(outcomes,0)+'</select></section>').join('')+
+  '<small class="dim">'+L('Windows「我的计划 → 导出 → 核对手机回传」勾选并应用。再次导入同一轮不重复计时，不覆盖已接收的结果。','Windows: My plans → Export → Review mobile feedback. Existing rounds and their feedback are not overwritten.')+'</small>'+
+  mainBtn(L('导出回传文件','Export feedback'),async()=>{
+    let text;try{
+      text=pocket.feedback(e.s,p,lines.filter((x,i)=>$('stepOut'+i).checked).map(x=>x.Key),!!$('doneOut')?.checked,
+        new Map(runs.map((r,i)=>$('runOut'+i).checked?[r.id,+$('statusOut'+i).value]:null).filter(Boolean)));
+    }catch{return toast(L('请减少回传轮次后重试。','Please choose fewer sessions.'))}
+    if(!text)return toast(L('至少选择一个步骤或工作时段。','Select a step or a work session.'));
+    closeSheet(false);await saveFile('Forestime-Community-Feedback-'+e.day()+'.json',new Blob([text],{type:'application/json'}));
+  })+button(L('返回','Back'),()=>pocketPlan(p),'plain wide'));
+}
 function today(){
  const s=e.s,t=s.timer,work=t?.kind==='work',paused=t?.status==='paused',end=t?.status==='completed',watch=(t||s.draft).mode==='stopwatch',r=work?record(t.recordId):null;
  const info=t?(end?L('已到时间','Time’s up'):paused?L('已暂停','Paused'):work?L('专注中','Focusing'):t.kind==='delay'?L('延后休息','Break soon'):L('休息中','Resting')):watch?L('秒表','Stopwatch'):L('准备专注','Ready');
  const note=t&&!end&&!paused&&!watch?hm(t.deadline)+L(' 结束',' finish'):work?brief(e.elapsed())+L(' 已投入',' elapsed'):L('每 25 分钟种一棵树','A tree every 25 min');
  let h=header('',ico('diary',L('三行日志','Journal'),()=>journal(e.day()))+ico('note',L('随手记','Quick note'),()=>idea())+ico('bell',L('提醒清单','Reminders'),reminderList));
  h+='<section class="hero">'+land([],true)+'<div class="clock"><svg class="dial" viewBox="0 0 204 204"><circle cx="102" cy="102" r="97" fill="#faf9ef" fill-opacity=".90" stroke="#fafff1" stroke-width="5"/><circle id="arc" transform="rotate(-90 102 102)" cx="102" cy="102" r="97" pathLength="100" fill="none" stroke="'+(work||!t?'#497763':'#bc8450')+'" stroke-width="5.5" stroke-linecap="round"/></svg><div class="timebox"><span>'+info+'</span><strong id="digits">25:00</strong><small>'+esc(note)+'</small></div></div>'+button(icon('leaf',15)+'<span id="daily">'+daily(e.stats())+'</span>',()=>openPage('forest'),'heroTag')+'</section>';
+ h+=pocketCard();
  if(!t){
    const carry=e.stats().globalCarry;
    const due=e.alarms().find(x=>x.kind==='reminder');
@@ -182,7 +273,7 @@ function today(){
  if(work)h+='<div class="under">'+button(icon('mug',18)+L('立即休息','Break now'),()=>apply(e.rest()),'plain')+button(L('提前完成','Finish early'),()=>apply(e.finish()),'plain')+'</div>';
  else{
    if(t.kind==='delay')h+=mainBtn(L('现在休息 5 分钟','Take 5 minutes now'),()=>apply(e.rest()));
-   else h+='<div class="under">'+button(L('活动一下','Stretch'),coach,'plain')+button(L('林间问道','Retreat'),enterWorld,'plain')+'</div>';
+   else h+='<div class="under">'+button(L('实验跟练','Move · Lab'),()=>openPage('exercise'),'plain')+button(L('林间问道','Retreat'),enterWorld,'plain')+'</div>';
    h+='<div class="sub"><b>'+L('下一项工作','Next session')+'</b></div>'+nextCard(s.draft,true)+nextActions();
  }
  return h;
@@ -227,11 +318,12 @@ function finishCard(){
  const choose=fn=>()=>{saveResult();apply(fn(),'today')};
  const after=t.kind!=='rest';
  modal(r?L('专注结束','Session complete'):after?L('该休息了','Time to rest'):L('休息结束','Break complete'),
-   (r?'<h3>'+esc(titleOf(r))+'</h3><small>'+L('本轮投入 ','Time spent ')+brief(r.actual)+'</small>'+planChecks(r,true)+field(L('实际完成与补充','What did you finish?'),'summary',r.result,L('可留空','Optional'),'area','maxlength="64000"'):'')+
-   (after?'<p class="call">'+esc(s.settings.cue||L('站起来走一走，喝口水。','Stretch your legs and have some water.'))+'</p>'+
-     mainBtn(L('休息 5 分钟','Rest for 5 minutes'),choose(()=>e.rest()))+'<div class="row gap">'+
-     button(L('休息 1 分','1 min'),choose(()=>e.rest(M)))+button(L('休息 15 分','15 min'),choose(()=>e.rest(15*M)))+'</div>'+
-     button(L('5 分钟后再休','Break in 5 minutes'),choose(()=>e.delay()),'wide gap')+
+   (r?'<h3 class="exWrapTitle">'+esc(titleOf(r))+'</h3><small>'+L('本轮投入 ','Time spent ')+brief(r.actual)+'</small>':'')+
+   (after?'<div class="exFinishActions">'+mainBtn(L('休息 5 分钟','Rest for 5 minutes'),choose(()=>e.rest()))+
+     button(L('5 分钟后再休','Break in 5 minutes'),choose(()=>e.delay()),'wide gap')+'</div>'+
+     '<p class="call">'+esc(s.settings.cue||L('站起来走一走，喝口水。','Stretch your legs and have some water.'))+'</p>'+
+     '<div class="row gap">'+button(L('休息 1 分','1 min'),choose(()=>e.rest(M)))+button(L('休息 15 分','15 min'),choose(()=>e.rest(15*M)))+'</div>'+
+     (r?'<details class="exFinishDetails" open><summary>'+L('核对本轮计划与补记','Review this session')+'</summary>'+planChecks(r,true)+field(L('实际完成与补充','What did you finish?'),'summary',r.result,L('可留空','Optional'),'area','maxlength="64000"')+'</details>':'')+
      button(L('直接开始下一轮','Start another session'),choose(()=>e.start()),'plain wide gap')+
      button(L('收工，回到首页','Finish for now'),choose(()=>e.dismiss()),'plain wide')
      :'<div class="call">'+L('准备好下一轮了吗？','Ready for another session?')+'</div>'+nextCard(s.draft,true)+nextActions()+button(L('再休息 5 分钟','Rest 5 more minutes'),()=>apply(e.rest()),'plain wide gap')+
@@ -272,7 +364,16 @@ function logPage(){
    const groups=new Map();
    for(const r of [...s.records].reverse()){const k=r.groupId||r.id;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}
    h+='<section class="pane">'+(groups.size?[...groups.values()].map(group=>{
-     const latest=group[0];const meta=[latest.project,when(latest.start),group.length+L('轮',' sessions'),brief(group.reduce((a,v)=>a+v.actual,0))].filter(Boolean).join(' · ');
+     const latest=group[0],steps=new Map();
+     for(const r of group)for(const line of r.plan){
+       const prev=steps.get(line.id);
+       if(!prev||line.done||line.cancelled&&!prev.done)steps.set(line.id,line);
+     }
+     const open=[...steps.values()].filter(x=>!x.cancelled),done=open.filter(x=>x.done).length;
+     const actual=group.reduce((a,v)=>a+v.actual,0),plan=group.reduce((a,v)=>a+(v.planned||0),0);
+     const meta=[latest.project,when(latest.start),group.length+L('轮',' sessions'),
+       open.length?L('步骤 ','Steps ')+done+'/'+open.length:'',
+       plan?L('预留 ','Planned ')+brief(plan):'',L('实际 ','Logged ')+brief(actual)].filter(Boolean).join(' · ');
      return item(titleOf(latest),meta,()=>group.length===1?editRecord(latest):modal(titleOf(latest),group.map(x=>item(when(x.start),brief(x.actual)+' · '+(x.result||categories()[x.category]),()=>editRecord(x))).join('')));
    }).join(''):empty(L('开始第一次专注后，这里会记下每一轮。','Your sessions will appear here.')))+'</section>';
  }else if(tab==='diary'){
@@ -298,7 +399,7 @@ function remind(r){
    if(!r&&e.s.reminders.length>=48)return toast(L('提醒已达 48 条，请先整理。','There are already 48 reminders.'));
    const ok=e.remind({id:r?.id,text:$('event').value,at:new Date($('at').value).getTime(),repeat:repeat[+$('repeat').value],enabled:$('on').checked,days});
    if(!ok)return toast(L('请填写事项并检查提醒时间。','Check the text and reminder time.'));
-   if(nativeHost()&&!platform.notifications)native('permission');
+   if(nativeHost()&&!(platform.appAllowed??platform.notifications))native('permission');
    apply(ok);if(!sheet.open)reminderList();
  })+(r?button(L('删除提醒','Delete reminder'),()=>ask(L('确定删除这条提醒？','Delete this reminder?'),()=>apply(e.removeReminder(r.id))),'danger wide'):''));
  $('repeat').onchange=()=>$('weekdays').hidden=$('repeat').value!=='3';$('repeat').onchange();
@@ -335,12 +436,19 @@ function forestPage(){
   h+=button(i+'<small>'+(v?.work?Math.ceil(v.work/M)+'m':'·')+'</small>',()=>{day=k;e.s.whole=false;render()},(day===k?'sel ':'')+(v?.work?'has ':'')+(today===k?'today':''),k);
  }
  h+='</div><div class="sub"><b>'+day+'</b><small>'+L('工作 ','Work ')+brief(row.work)+' · '+L('休息 ','Rest ')+brief(row.rest)+'</small></div><div class="heat">';
+ const practice=training.activityAt(day);
  for(let j=0;j<24;j++){
    if(j%6===0)h+='<small>'+L(['凌晨','上午','下午','晚上'],['Night','AM','PM','Eve'])[j/6]+'</small>';
    const ms=row.hours?.[j]||0;
-   h+=button('<i style="--light:'+(ms/3600000).toFixed(2)+'"></i><b>'+pad(j)+'</b>',()=>toast(pad(j)+':00　'+L('工作 ','Work ')+clock(ms)+' · '+L('休息 ','Rest ')+clock(row.restHours?.[j]||0)));
+   const worked=practice.includes(j);
+   h+=button('<i style="--light:'+(ms/3600000).toFixed(2)+'"></i><b>'+pad(j)+(worked?' •':'')+'</b>',()=>{
+     const detail=pad(j)+':00　'+L('工作 ','Work ')+clock(ms)+' · '+L('休息 ','Rest ')+clock(row.restHours?.[j]||0);
+     if(!worked)return toast(detail);
+     modal(day,'<p>'+esc(detail)+'</p>'+mainBtn(L('查看当天运动档案','Open movement journal'),()=>training.browseDay(day)));
+   },'',L('时段 ','Hour ')+pad(j)+(worked?L(' · 有练习开始',' · Exercise started'):''));
+
  }
- h+='</div>'+(row.unlocated?'<small>'+L('历史汇总未分配到具体时段。','Legacy totals have no time slots.')+'</small>':'')+'<div class="sub gap"><h3>'+L('当日树牌','Tree tags')+'</h3><small>'+(row.trees||[]).length+L(' 棵',' trees')+'</small></div>';
+ h+='</div>'+(practice.length?button(L('• 练习开始时段　查看当天运动','• Exercise start · view journal'),()=>training.browseDay(day),'wide plain'):'')+(row.unlocated?'<small>'+L('历史汇总未分配到具体时段。','Legacy totals have no time slots.')+'</small>':'')+'<div class="sub gap"><h3>'+L('当日树牌','Tree tags')+'</h3><small>'+(row.trees||[]).length+L(' 棵',' trees')+'</small></div>';
  h+=(row.trees||[]).map(t=>item(species()[t.species]+' · '+categories()[t.category]+(t.at?'　'+hm(t.at):''),record(t.recordId)?.name||t.project||L('查看参与记录','See details'),()=>{
    const records=[...new Set([...t.recordIds,t.recordId])].map(record).filter(Boolean);
    modal(L('调整树牌','Edit tree tags'),'<p class="call">'+L('修改会同步到所选整轮。树种由最后种成这棵树的轮次决定。','Edits apply to the whole session. The final session determines the tree species.')+'</p>'+(records.map(r=>item(titleOf(r),when(r.start)+' · '+brief(r.actual),()=>editRecord(r))).join('')||empty(L('没有可核对的工作记录。','No linked sessions.'))));
@@ -351,16 +459,37 @@ async function saveGarden(trees){
  const pic=new Image();pic.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(land(e.s.whole?e.stats(filter).trees:trees).replace('<svg ','<svg width="1200" height="660" '));await pic.decode();
  const c=document.createElement('canvas');c.width=1200;c.height=780;
  const ctx=c.getContext('2d');ctx.fillStyle='#f5f5ee';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(pic,0,0,1200,660);
- ctx.fillStyle='#295e49';ctx.font='40px sans-serif';ctx.fillText('Forestime CE   ·   '+(e.s.whole?L('我的林地','My forest'):day)+'   ·   '+(e.s.whole?e.stats(filter).trees.length:trees.length)+L(' 棵树',' trees'),48,736);
+ ctx.fillStyle='#295e49';ctx.font='40px sans-serif';ctx.fillText('Forestime   ·   '+(e.s.whole?L('我的林地','My forest'):day)+'   ·   '+(e.s.whole?e.stats(filter).trees.length:trees.length)+L(' 棵树',' trees'),48,736);
  c.toBlob(b=>saveFile('Forestime-Community-'+day+'.png',b),'image/png');
+}
+function alertHealth(sound){
+ if(!nativeHost())return '<p class="dim gap">'+L('网页只在前台提醒。锁屏提醒请使用手机应用。','Web alerts work in the foreground. Use the app for lock-screen alerts.')+'</p>';
+ const android=platform.platform==='android';
+ const row=(name,label,warn=false)=>'<div class="deviceRow"><span>'+name+'</span><b class="'+(warn?'check':'')+'">'+label+'</b></div>';
+ const yn=value=>value==null?L('查询中','Checking'):value?L('已允许','Allowed'):L('未开启','Off');
+ const allowed=platform.appAllowed??platform.notifications;
+ const alerts=android?(sound?platform.notifications:platform.quiet):platform.alertsAllowed;
+ let d=row(L('通知权限','Notifications'),yn(allowed),allowed===false);
+ if(allowed){
+   d+=row(android?(sound?L('有声通知渠道','Sound channel'):L('静默通知渠道','Quiet channel')):L('提醒横幅','Alert banners'),yn(alerts),alerts===false);
+   if(sound)d+=row(L('系统提示音','System chime'),yn(platform.soundAllowed),platform.soundAllowed===false);
+   else d+=row(L('森时提示音','Forestime chime'),L('关闭','Off'));
+   if(android)d+=row(L('预约方式','Scheduling'),platform.exact?L('精准','Exact'):L('可能延迟','Inexact'),!platform.exact);
+ }
+ const next=e.alarms()[0];
+ d+=row(L('本机下次到期','Next due'),next?esc(when(next.at)):L('暂无','None'));
+ const check=!allowed?L('锁屏提醒需要系统通知权限。','Enable notifications for lock-screen alerts.'):
+  alerts===false||sound&&platform.soundAllowed===false?L('请检查系统中的通知开关和声音。','Check alerts and sounds in system settings.'):
+  L('静音、专注模式和系统省电设置可能影响提醒。','Silent mode, Focus or power saving may affect alerts.');
+ return '<div class="deviceStatus">'+d+'</div><p class="dim">'+check+'</p>'+
+   (allowed?button(L('系统通知设置','System alert settings'),()=>native('channel',{sound}),'plain wide'):'');
 }
 function settings(){
  const s=e.s.settings;
  const toggle=(name,label,def=true)=>button('<span>'+label+'</span><b>'+(s[name]??def?L('已开','On'):L('已关','Off'))+'</b>',()=>{s[name]=!(s[name]??def);apply()},'item');
- let notifyText=!nativeHost()?L('网页版本只在前台提醒。锁屏请使用原生应用。','Web reminders require the page in front. Use the app for lock screen alerts.'):platform.notifications?(platform.platform==='android'&&!platform.exact?L('通知可用 · 未授权精准闹钟，可能延迟。','Alerts enabled · Exact alarms are off.'):L('系统通知已允许，请检查设备静音和专注模式。','Alerts enabled. Check silent and Focus modes.')):L('需要系统通知许可才能在锁屏时提醒。','Allow notifications for lock screen alerts.');
  let h=header(L('我的','Settings'),ico('bell',L('提醒清单','Reminders'),reminderList));
- h+='<div class="pane"><div class="bar"><h3>'+L('系统提醒','Alerts')+'</h3>'+button(L('提醒清单','Reminders'),reminderList,'plain')+'</div><p class="dim gap">'+notifyText+'</p><div class="row gap">'+
- (nativeHost()?button(L('通知权限','Permission'),()=>native('permission',{en:english()}))+(platform.platform==='android'?button(L('精准闹钟','Exact alarms'),()=>native('exact')):''):'')+
+ h+='<div class="pane"><div class="bar"><h3>'+L('系统提醒','Alerts')+'</h3>'+button(L('提醒清单','Reminders'),reminderList,'plain')+'</div>'+alertHealth(s.sound!==false)+'<div class="row gap">'+
+ (nativeHost()?(!(platform.appAllowed??platform.notifications)?button(L('通知权限','Permission'),()=>native('permission',{en:english()})):'')+(platform.platform==='android'&&platform.exactControl!==false?button(L('精准闹钟','Exact alarms'),()=>native('exact')):''):'')+
  button(L('试响','Test'),()=>{if(!native('test',{en:english(),sound:true})){$('bell').muted=false;$('bell').play().catch(()=>toast(L('请检查设备声音','Check device audio')))}},'primary')+'</div></div>';
  h+='<div class="pane">'+toggle('sound',L('到时提示音','Chime'))+(nativeHost()?toggle('speech',L('前台系统语音','Foreground speech'),false):'')+
  item(L('到时提醒我','Reminder message'),s.cue||L('站起来走一走，喝口水。','Stretch your legs and have water.'),()=>modal(L('到时提醒我','Reminder'),field(L('仅在本机前台显示','In-app only'),'cue',s.cue||'','','area','maxlength="300"')+mainBtn(L('保存','Save'),()=>{s.cue=$('cue').value.trim();apply()})))+
@@ -369,6 +498,10 @@ function settings(){
  item(L('界面语言','Language'),L('简体中文 / English','English / 简体中文'),()=>{s.en=!s.en;apply()})+item(L('树种设置','Tree settings'),'',()=>{
  modal(L('工作类型与树种','Trees by category'),categories().map((x,i)=>'<label>'+x+'<select id="species'+i+'">'+opt(species(),s.species[i])+'</select></label>').join('')+'<p class="dim">'+L('用于今后种下的树。','Applies to future trees.')+'</p>'+mainBtn(L('保存','Save'),()=>{s.species=categories().map((_,i)=>+$('species'+i).value);apply()}))})+'</div>';
  h+='<div class="pane"><h3>'+L('备份与迁移','Backups')+'</h3>'+
+ '<p class="dim gap">'+L('仅手动传递明文 JSON 或 ZIP。加密包 .ftsafe 请在 Windows「本机健康与备份 → 加密迁移」中打开。','Manual transfer only. JSON and ZIP are unencrypted. Open .ftsafe on Windows under Local health and backups → Encrypted transfer.')+'</p>'+
+ item(L('电脑清单','Desktop plans'),L('导入所选任务，回传步骤和工作时段','Import tasks, return progress and sessions'),pocketList)+
+ item(L('训练清单与运动档案','Training & exercise journal'),L('与电脑单独往返，不进入常规备份','Transfer separately from regular backups'),()=>openPage('exercise'))+
+ item(L('运动备份与恢复','Exercise backups'),L('独立导出训练单、运动档案与电脑摘要','Separate archive of workouts and results'),training.backupSettings)+
  item(L('导出移动版备份','Mobile backup'),L('导出前确认日志范围','Choose whether to include journal entries'),()=>exportUI(false))+
  item(L('导出到 Windows','Export to Windows'),L('生成森时迁移包 ZIP','Create a Forestime ZIP file'),()=>exportUI(true))+
  item(L('导入备份','Import backup'),L('先预览，确认后替换','Preview before replacing local data'),()=>{if(!native('import'))$('upload').click()})+
@@ -379,11 +512,12 @@ function settings(){
    window.ForestimeCommunityNotices.map((text,i)=>'<details class="gap"'+(i?'':' open')+'><summary>'+
     [L('项目许可','Community license'),L('第三方声明','Third-party notices'),'Three.js','fflate'][i]+
     '</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere;user-select:text">'+esc(text)+'</p></details>').join('')))+'</div>';
- h+='<small class="center" style="display:block">'+L('社区版独立存储。卸载或清理站点数据前请先备份。','Community data is separate. Back up before uninstalling or clearing site data.')+'</small>';
+ h+='<small class="center" style="display:block">森时社区版　Forestime Community 2.0.0　·　'+L('数据保存在本机，卸载前请先备份。','Stored locally. Back up before uninstalling.')+'</small>';
  return h;
 }
 function to64(buf){let bin='';for(let i=0;i<buf.length;i+=32768)bin+=String.fromCharCode(...buf.subarray(i,i+32768));return btoa(bin)}
 async function saveFile(name,blob){
+ if(!blob||!blob.size)return toast(L('未生成文件，请重试。','Empty file. Try again.'));
  const file=new File([blob],name,{type:blob.type});
  if(nativeHost()){
    if(file.size>16*1024*1024)return toast(L('单份备份超过 16 MiB。','File exceeds 16 MiB.'));
@@ -394,7 +528,7 @@ async function saveFile(name,blob){
 }
 function exportUI(win){
  modal(win?L('Windows 迁移包','Windows backup'):L('移动版备份','Mobile backup'),
-  '<p class="call">'+L('这份未加密备份含任务、项目、计划与统计。请妥善保管，不要提交到仓库或公开问题区。计时和提醒不会自动接管。','This unencrypted backup contains tasks, projects, plans and stats. Never post it in a repository or issue. Active timers and alerts do not transfer.')+'</p>'+
+  '<p class="call">'+L('文件包含任务、计划及统计，未加密，请妥善保管。仅导出已结算的时间，不接管计时和提醒。','This unencrypted file includes tasks, plans and completed time. Keep it private. Active timers do not transfer.')+'</p>'+
   tick('includeDiary',L('包含三行日志','Include journal'))+tick('includeIdeas',L('包含随手记','Include notes'))+
   (win?'<small>'+L('仅导出本机可表示的工时、树木与任务。桌面导入将替换其现有历史，请先另存桌面原备份。','Windows import replaces its history. Back up the original desktop data first.')+'</small>':'')+
   mainBtn(L('导出文件','Export file'),async()=>{
@@ -409,23 +543,37 @@ async function rollback(){
 function previewImport(info){
  const {data,message,restore}=info;
  if(!ForestEngine.validate(data))throw Error(L('备份格式不正确。','Invalid backup.'));
- const stats=new ForestEngine(data).stats(),n=Object.keys(data.diary).length;
+ const stats=new ForestEngine(data).stats(),n=Object.keys(data.diary).length,ideas=data.ideas.length;
+ const before=e.s,revision=storageSequence;
+ let saving=false;
  modal(restore?L('恢复预览','Restore preview'):L('导入预览','Import preview'),
   '<p class="call">'+L('任务 ','Tasks ')+data.records.length+'　·　'+brief(stats.work)+'　·　'+stats.trees.length+L(' 棵树',' trees')+'<br>'+esc(message)+'</p>'+
   (n?tick('bringDiary',L('导入其中的三行日志 · ','Import journal entries · ')+n,!!restore):'')+
-  '<p class="dim">'+L('只替换本机社区版记录。未勾选日志时保留社区版日志。保留一个可回退版本，导入的提醒默认关闭。','Replaces only local Community history. Leave journal unchecked to keep local entries. A restore point will be saved. Imported alarms stay off.')+'</p>'+
+  (ideas?tick('bringIdeas',L('导入其中的随手记 · ','Import notes · ')+ideas,!!restore):'')+
+  '<p class="dim">'+L('替换工作记录并保留一次回退。未勾选的日志和随手记沿用本机内容，外部导入的提醒默认关闭。运动档案不受影响。','Replaces work history with one undo point. Unchecked journal entries and notes stay local. Imported reminders stay off. Your exercise journal stays unchanged.')+'</p>'+
   mainBtn(L('确认并替换','Replace local history'),async()=>{
+     if(saving)return;
      if(e.s.timer||e.s.suspended)return toast(L('请先结束当前计时。','Finish the active timer first.'));
-     if(!restore&&(!n||!$('bringDiary')?.checked))data.diary=e.s.diary;
-     if(restore&&n&&!$('bringDiary')?.checked)data.diary=e.s.diary;
-     data.settings.noticeAsked=!!e.s.settings.noticeAsked;data.settings.speech=!!e.s.settings.speech;
-     const next=makeEngine(data);
-     await write(next.s,e.s);e=next;filter=null;day=month=seen='';schedule(true);closeSheet(false);openPage('today');toast(L('已恢复','Restored'));
+     if(e.s!==before||storageSequence!==revision)return toast(L('本机记录有变化，请重新预览。','Data changed. Preview again.'));
+     const next=makeEngine({...data,
+       diary:(!n&&!restore||n&&!$('bringDiary')?.checked)?before.diary:data.diary,
+       ideas:(!ideas&&!restore||ideas&&!$('bringIdeas')?.checked)?before.ideas:data.ideas});
+     saving=true;
+     try{await write(next.s,before)}
+     catch{saving=false;return toast(L('替换失败，保留原记录。请检查存储空间。','Could not replace local data. Check free space.'))}
+     e=next;filter=null;day=month=seen='';schedule(true);closeSheet(false);openPage('today');toast(L('已恢复','Restored'));
   }));
 }
 async function importBytes(bytes){
- try{previewImport(ForestBackup.input(bytes,english()))}
- catch(error){modal(L('未导入','Import canceled'),'<p class="call">'+esc(error.message)+'</p>')}
+ try{
+   if(String.fromCharCode(...bytes.subarray(0,8))==='FTSafe01')return modal(L('Windows 加密包','Windows encrypted file'),'<p class="call">'+L('请在 Windows「本机健康与备份 → 加密迁移」打开。手机未读取正文。','Open this file on Windows under Local health and backups → Encrypted transfer. No content was imported.')+'</p>');
+   const trainingDoc=window.ForestRoutine.read(bytes);
+   if(trainingDoc)return training.preview(trainingDoc);
+   const dayList=pocket.read(bytes);
+   if(dayList)return pocketImport(dayList);
+   previewImport(ForestBackup.input(bytes,english()));
+ }
+ catch(error){modal(L('未导入','Import canceled'),'<p class="call">'+esc(error.message==='exercise-direction'?L('请在电脑端打开回传文件。','Open result files on the desktop.'):error.message==='exercise-format'?L('训练单格式、版本或动作不匹配。请从电脑重新导出。','Unsupported or invalid course. Export it again from your desktop.'):error.message)+'</p>')}
 }
 $('upload').onchange=async ev=>{
  const f=ev.target.files[0];ev.target.value='';
@@ -458,7 +606,7 @@ async function enterWorld(){
     if(!e.s.guests.includes(id)&&tokens()>0){e.s.guests.push(id);persist()}
     return e.s.guests.includes(id);
    };
-   screen=window.ForestRetreat.start(scene,{en:english(),soft:e.s.settings.soft,trees:data.trees.map(t=>t.species),visited:e.s.guests,tokens,choose,exit:leaveScene,toast,speak:(text,en)=>native('speak',{text,en}),stop:()=>{native('stopSpeak');window.speechSynthesis?.cancel()}});
+   screen=window.ForestRetreat.start(scene,{en:english(),soft:e.s.settings.soft,trees:data.trees.map(t=>t.species),visited:e.s.guests,tokens,choose,exit:leaveScene,toast,speak:(text,readEnglish)=>native('speak',{text,en:english(),readEnglish}),stop:()=>native('stopSpeak')});
  }catch(err){console.warn(err);leaveScene();toast(L('本设备暂时无法绘制 3D，仍可查看二维林地。','3D unavailable. The 2D grove is still available.'))}
 }
 function checkDue(){
@@ -477,16 +625,21 @@ function tickTimer(){
  if(!booted||waitingClock)return;
  const changed=e.tick();
  if(changed){persist();render();
+   if(sheet.dataset.type==='coach')training.pause();
    if(e.s.clockWarning){e.s.clockWarning=false;persist();toast(L('设备时间变化，已暂停，请核对本轮时长。','Clock changed. Check this paused session.'))}
-   else notify(e.s.timer?.status==='completed'&&e.s.timer.kind==='work'?e.s.settings.cue||L('休息一下，喝点水。','Take a break.'):L('森时社区版提醒','Forestime Community alert'));
+   else notify(e.s.timer?.status==='completed'&&e.s.timer.kind==='work'?e.s.settings.cue||L('休息一下，喝点水。','Take a break.'):L('森时提醒','Forestime reminder'));
  }
  if(page==='today')paintTime();
+ if(page==='exercise')training.updateOffer();
  if(!scene.hidden&&screen)screen.time(e.s.timer?clock(e.s.timer.mode==='stopwatch'?e.elapsed():Math.ceil(e.remaining()/1000)*1000):'');
  checkDue();
 }
 let widget=false;
 function listen(msg){
  if(!msg)return;
+ if(msg.type==='interrupt'||msg.type==='resume')training.pause();
+ if(msg.type==='activityScreen')training.receiveScreen(msg);
+ if(msg.type==='activityVoice'&&msg.available===false){platform.activityVoice=false;training.voiceUnavailable()}
  if(['status','resume'].includes(msg.type)){
    anchor(msg);platform={...platform,...msg};
    if(booted){
@@ -495,10 +648,13 @@ function listen(msg){
    }
  }
  if(msg.type==='open'&&msg.kind==='idea')widget=true;
+ if(msg.type==='error')toast(msg.message);
+ if(msg.type==='export'){
+   if(msg.check==='mismatch')toast(L('文件内容不一致，请保留原记录并重新导出。','File mismatch. Keep your original data and export again.'));
+   else if(msg.ok)toast(msg.check==='verified'?L('已保存并核对文件内容','Saved and verified'):L('已写入，无法回读核对。请先确认文件再迁移。','Saved without read-back. Check the file before migrating.'));
+ }
  if(!booted)return;
  if(msg.type==='open'){tickTimer();if(widget&&!sheet.open){widget=false;idea()}}
- if(msg.type==='error')toast(msg.message);
- if(msg.type==='export'&&msg.ok)toast(L('已导出','Saved'));
  if(msg.type==='import'&&msg.base64){
    try{if(msg.base64.length>22400000)throw Error();const u=atob(msg.base64),bytes=new Uint8Array(u.length);for(let j=0;j<u.length;j++)bytes[j]=u.charCodeAt(j);importBytes(bytes)}
    catch{toast(L('无法读取该文件','Could not read the file'))}
@@ -531,7 +687,6 @@ document.addEventListener('visibilitychange',()=>{
  }
 });
 window.addEventListener('pagehide',()=>{if(!scene.hidden)leaveScene()});
-// 只在专用子路径登记离线页面。若已有其他应用管理该页面，不抢占作用域。
 function pwaScope(){
  if(nativeHost()||!/^https?:$/.test(location.protocol)||!('serviceWorker' in navigator))return null;
  const folder=new URL('./',location.href);
@@ -552,6 +707,7 @@ async function prepareWeb(){
 async function start(){
  try{if(!await prepareWeb())return}
  catch{root.textContent='无法核对本地站点，尚未打开记录。 / Could not verify site isolation.';return}
+
  const warning=document.createElement('div');warning.id='saveWarning';warning.hidden=true;warning.className='call';document.body.insertBefore(warning,root);
  native('status');
  try{await connect()}catch{fallback=true}
@@ -574,5 +730,7 @@ async function start(){
  if(folder)navigator.serviceWorker.register(new URL('sw.js',folder).href,{scope:folder.href}).catch(()=>toast(L('离线安装未完成','Could not enable offline mode')));
  setInterval(()=>{if(!document.hidden)tickTimer()},750);
 }
+const training=window.ForestTraining({$,L,english,esc,clock,header,field,button,tick,icon,modal,closeSheet,toast,ask,saveFile,
+ native,nativeHost,platform:()=>platform,render,openPage,wp:()=>page,pick:pickPocket,engine:()=>e,coach});
 start();
 })();

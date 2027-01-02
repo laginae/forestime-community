@@ -112,7 +112,7 @@ static class CornerFocusTests
             {
                 var main = (Window)typeof(DesktopController).GetField("window", flags).GetValue(controller);
                 ((Button)main.FindName("StartButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                var input = new TextBox { Text = "正在修改论文", AcceptsReturn = true };
+                var input = new TextBox { Text = "正在修订图纸", AcceptsReturn = true };
                 var editor = new Window { Title = "测试文稿", Content = input, Width = 270, Height = 100 };
                 editor.Show();
                 IntPtr editorHandle = new WindowInteropHelper(editor).Handle;

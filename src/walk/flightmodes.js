@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
+import {sanctuaryZ,track as valleyTrack} from './atlas.js';
+import { cloudChain, chainIslets, wetlandLift } from './outeranchors.js';
 // Forestime v1.27 5-Mode Flight Controller & 7 Signature Flight Maneuvers.
 // Pure-JS math core (works directly in pure Node tests with zero DOM/Three imports)
 // plus lazy Three.js visual builders invoked via syncVisuals(t, dt, park, THREE).
@@ -14,9 +16,37 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const follow = (a, b, k, dt) => mix(a, b, 1 - Math.exp(-k * dt));
 const turn = (a, b, k, dt) => a + wrap(b - a) * (1 - Math.exp(-k * dt));
 
-// Exact mirror of atlas.js track(s) so pure-Node mode tests match world path without importing Three/atlas
-function valleyTrack(s) {
-  return 2.35 * Math.sin(0.112 * s) - 1.05 * Math.sin(0.055 * s) + 1.9 * Math.sin(0.035 * s);
+// 折返只限制朝外的速度。北侧两翼接近山脊时逐渐放慢，越过分界线的
+// 单步若落在峡口之外，保留 X 位移，绝不把旅人从外翼拖进中央林径。
+function edgeSpeed(room) {return Math.max(0,room*2.25);}
+function flightEdge(x,z,vx,vz,dt,worldLength,out){
+  const minZ=-Math.max(235,worldLength+1);
+  const ovx=vx,ovz=vz;
+  if(vx>0)vx=Math.min(vx,edgeSpeed(185-x));
+  else if(vx<0)vx=Math.max(vx,-edgeSpeed(185+x));
+  if(vz>0)vz=Math.min(vz,edgeSpeed(120-z));
+  else if(vz<0){
+    vz=Math.max(vz,-edgeSpeed(z-minZ));
+    if(z>=-235&&z< -213){
+      const side=Math.abs(x-valleyTrack(-z));
+      // 入口两侧保留六米斜坡。正对通道的行进和沿边界的切向速度不变。
+      if(side>46)vz=Math.max(vz,-edgeSpeed(z+235+Math.max(0,52-side)*2.8));
+    }
+  }
+  let nz=clamp(z+vz*dt,minZ,120);
+  if(nz< -235){
+    const centre=valleyTrack(-nz);
+    const delta=x-centre;
+    if(Math.abs(delta+vx*dt)>52&&(z>=-235||Math.abs(delta)>52)){
+      // 沿旧坐标轴滑动，避免弯曲的中心线反向推走旅人。
+      nz=Math.min(z,-235);vz=0;
+      if(z< -235&&(x-valleyTrack(-z))*vx>0)vx=0;
+    }else if(delta*vx>0){
+      vx=Math.sign(vx)*Math.min(Math.abs(vx),edgeSpeed(52-Math.abs(delta)));
+    }
+  }
+  out.nearEdge=(Math.abs(vx-ovx)>0.35||Math.abs(vz-ovz)>0.35);
+  out.x=clamp(x+vx*dt,-185,185);out.z=nz;out.vx=vx;out.vz=vz;
 }
 
 export const FLIGHT_MODE_IDS = Object.freeze(['free', 'glide', 'wind', 'sword', 'cruise']);
@@ -31,14 +61,14 @@ export const FLIGHT_MODES = Object.freeze([
 
 // Visible rising golden-teal thermal updraft columns spanning valley ridges, sky-island approaches & v1.28 open-world regions
 export const THERMAL_COLUMNS = Object.freeze([
-  Object.freeze({ id: 'th_entry',     name: '谷口暖风柱',   x:   25.0, z:   -7.8, radius: 7.5, baseY: 0,  topY: 34.0, lift: 6.2 }),
-  Object.freeze({ id: 'th_meadow',    name: '花海暖风柱',   x:   24.5, z:  -29.5, radius: 8.2, baseY: 0,  topY: 36.5, lift: 6.6 }),
-  Object.freeze({ id: 'th_mirror',    name: '水镜西谷风柱', x:  -27.5, z:  -34.0, radius: 7.8, baseY: 0,  topY: 33.5, lift: 5.8 }),
-  Object.freeze({ id: 'th_cliff',     name: '云崖凌空风柱', x:   23.5, z:  -84.0, radius: 8.8, baseY: 1,  topY: 44.5, lift: 7.2 }),
-  Object.freeze({ id: 'th_worldtree', name: '古木圣域风柱', x:  -26.0, z:  -98.0, radius: 8.5, baseY: 1,  topY: 42.0, lift: 6.5 }),
+  Object.freeze({ id: 'th_entry',     name: '谷口暖风柱',   x:   25.0, z: sanctuaryZ(-7.8), radius: 7.5, baseY: 0,  topY: 34.0, lift: 6.2 }),
+  Object.freeze({ id: 'th_meadow',    name: '花海暖风柱',   x:   24.5, z: sanctuaryZ(-29.5,'meadow'), radius: 8.2, baseY: 0,  topY: 36.5, lift: 6.6 }),
+  Object.freeze({ id: 'th_mirror',    name: '水镜西谷风柱', x:  -27.5, z: sanctuaryZ(-34.0), radius: 7.8, baseY: 0,  topY: 33.5, lift: 5.8 }),
+  Object.freeze({ id: 'th_cliff',     name: '云崖凌空风柱', x:   23.5, z: sanctuaryZ(-84.0), radius: 8.8, baseY: 1,  topY: 44.5, lift: 7.2 }),
+  Object.freeze({ id: 'th_worldtree', name: '古木圣域风柱', x:  -26.0, z: sanctuaryZ(-98.0), radius: 8.5, baseY: 1,  topY: 42.0, lift: 6.5 }),
   Object.freeze({ id: 'th_hotspring', name: '雪峰暖流风柱', x:   44.0, z: -146.0, radius: 9.0, baseY: 8,  topY: 50.0, lift: 7.4 }),
   Object.freeze({ id: 'th_coast',     name: '海湾信风气旋', x:  120.0, z:   42.0, radius: 9.5, baseY: 0,  topY: 44.0, lift: 7.0 }),
-  Object.freeze({ id: 'th_wetland',   name: '荷塘夏夜风柱', x:  -22.5, z:   47.5, radius: 8.5, baseY: 0,  topY: 38.0, lift: 6.4 }),
+  Object.freeze({ id: 'th_wetland',   name: '荷塘夏夜风柱', ...wetlandLift }),
   Object.freeze({ id: 'th_ruins',     name: '古塔峡谷风柱', x:  -82.0, z: -146.0, radius: 9.0, baseY: 6,  topY: 50.0, lift: 7.4 })
 ]);
 
@@ -54,7 +84,7 @@ const CRUISE_LOOP = Object.freeze([
   { x: -32.0, y: 20.5, z:  -31.0 }, // Mirror pool
   { x: -17.5, y: 38.5, z:  -37.5 }, // Clear above & outside Sky island
   { x:  -4.0, y: 20.0, z:  -16.0 }
-]);
+].map(p=>({...p,z:sanctuaryZ(p.z)})));
 
 // Outer open-world scenic cruise waypoints touring all 10 regions while clearing landmarks & towers
 export const OUTER_CRUISE_LOOP = Object.freeze([
@@ -72,15 +102,15 @@ export const OUTER_CRUISE_LOOP = Object.freeze([
 
 // Cylindrical avoidance volumes for auto-cruise (0 collisions over 1,000+ steps)
 const CRUISE_AVOID_CYLINDERS = Object.freeze([
-  Object.freeze({ id: 'skybridge',     x:   24.0, z:  -66.0, r: 12.6, minY: 32.0, maxY: 47.6 }),
-  Object.freeze({ id: 'skyisland',     x:   -4.5, z:  -42.0, r: 11.6, minY: 21.5, maxY: 37.6 }),
-  Object.freeze({ id: 'cloudchain',    x:  -66.0, z:  -72.0, r: 10.6, minY: 28.5, maxY: 41.5 }),
-  Object.freeze({ id: 'cloudchain_s1', x:  -79.5, z:  -64.5, r:  6.2, minY: 29.0, maxY: 41.0 }),
-  Object.freeze({ id: 'cloudchain_s2', x:  -53.0, z:  -82.5, r:  5.8, minY: 25.0, maxY: 37.0 }),
+  Object.freeze({ id: 'skybridge',     x:   24.0, z: sanctuaryZ(-66.0), r: 12.6, minY: 32.0, maxY: 47.6 }),
+  Object.freeze({ id: 'skyisland',     x:   -4.5, z: sanctuaryZ(-42.0), r: 11.6, minY: 21.5, maxY: 37.6 }),
+  Object.freeze({ id: 'cloudchain',    x: cloudChain.x, z: cloudChain.z, r: 10.6, minY: 28.5, maxY: 41.5 }),
+  Object.freeze({ id: 'cloudchain_s1', x: chainIslets[0].x, z: chainIslets[0].z, r:  6.2, minY: 29.0, maxY: 41.0 }),
+  Object.freeze({ id: 'cloudchain_s2', x: chainIslets[1].x, z: chainIslets[1].z, r:  5.8, minY: 25.0, maxY: 37.0 }),
   Object.freeze({ id: 'deepcavern',    x:  -74.0, z:  -92.0, r: 12.0, minY:  0.0, maxY: 13.5 }),
-  Object.freeze({ id: 'worldtree',     x:  -38.0, z: -112.0, r: 13.6, minY:  0.0, maxY: 34.2 }),
-  Object.freeze({ id: 'windmill',      x:   37.5, z:  -39.8, r:  6.5, minY:  0.0, maxY: 17.5 }),
-  Object.freeze({ id: 'cliffgate',     x:   37.0, z:  -92.0, r:  9.2, minY:  0.0, maxY: 21.2 }),
+  Object.freeze({ id: 'worldtree',     x:  -38.0, z: sanctuaryZ(-112.0), r: 13.6, minY:  0.0, maxY: 34.2 }),
+  Object.freeze({ id: 'windmill',      x:   37.5, z: sanctuaryZ(-39.8,'meadow'), r:  6.5, minY:  0.0, maxY: 17.5 }),
+  Object.freeze({ id: 'cliffgate',     x:   37.0, z: sanctuaryZ(-92.0), r:  9.2, minY:  0.0, maxY: 21.2 }),
   Object.freeze({ id: 'lighthouse',    x:  132.0, z:   17.5, r:  6.2, minY:  0.0, maxY: 22.5 }),
   Object.freeze({ id: 'ruinstower',    x:  -96.0, z: -164.0, r:  6.8, minY:  8.0, maxY: 26.0 })
 ]);
@@ -338,23 +368,25 @@ export class FlightModeController {
     s.yaw=state.yaw; s.pitch=state.pitch; s.bank=state.bank; s.alt=state.alt;
     s.inputF=state.inputF; s.inputUp=state.inputUp; s.inputSide=state.inputSide;
     s.inputSpin=state.inputSpin; s.inputPitch=state.inputPitch;
-    s.sprint=state.sprint; s.soft=state.soft; s.groundY=state.groundY;
+    s.sprint=state.sprint; s.boost=state.boost; s.soft=state.soft; s.groundY=state.groundY;
     s.waterY=state.waterY; s.overWater=state.overWater; s.worldLength=state.worldLength;
     s.canopyDist=state.canopyDist; s.birdsNear=state.birdsNear; s.courseTarget=state.courseTarget;
     s.downLook=state.downLook; s.oblique=state.oblique; s.descending=state.descending;
+    s.lookSteer=!!state.lookSteer;
     s.landingCandidate=state.landingCandidate;
     const end = Number.isFinite(state.time) ? state.time : 0;
-    let takeover=false, wake=null, sfx=null, r;
+    let takeover=false, wake=null, sfx=null, nearEdge=false, r;
     for(let i=1;i<=n;i++){
       s.time=end-(n-i)*h;
       r=this._integrate(h,s,out);
       takeover ||= r.takeover;
       wake ||= r.wakeEvent;
       sfx ||= r.sfxEvent;
+      nearEdge ||= !!r.nearEdge;
       s.x=r.x;s.y=r.y;s.z=r.z;s.vx=r.vx;s.vy=r.vy;s.vz=r.vz;
       s.yaw=r.yaw;s.pitch=r.pitch;s.bank=r.bank;s.alt=r.alt;
     }
-    r.takeover=takeover;r.wakeEvent=wake;r.sfxEvent=sfx;
+    r.takeover=takeover;r.wakeEvent=wake;r.sfxEvent=sfx;r.nearEdge=nearEdge;
     return r;
   }
 
@@ -378,7 +410,7 @@ export class FlightModeController {
     const inputUp = clamp(Number(state.inputUp) || 0, -1, 1);
     const inputSpin = clamp(Number(state.inputSpin) || 0, -1, 1);
     const inputPitch = clamp(Number(state.inputPitch) || 0, -1, 1);
-    const sprint = !!state.sprint;
+    const boost = Number.isFinite(state.boost)?clamp(state.boost):(state.sprint?1:0);
     const groundY = Number.isFinite(state.groundY) ? state.groundY : 0;
     const waterY = Number.isFinite(state.waterY) ? state.waterY : -99;
     const overWater = !!state.overWater;
@@ -407,39 +439,46 @@ export class FlightModeController {
       vx = k.vx; vy = k.vy; vz = k.vz; yaw = k.yaw; pitch = k.pitch; alt = k.alt;
       this.thermalInfluence = 0; this.activeThermalId = null;
     } else if (this.mode === 'glide') {
-      const k = this._stepGlide(safeDt, y, vx, vy, vz, yaw, pitch, bank, inputF, inputSide, inputUp, inputSpin, inputPitch, sprint, minAlt);
+      const k = this._stepGlide(safeDt, y, vx, vy, vz, yaw, pitch, bank, inputF, inputSide, inputUp, inputSpin, inputPitch, boost, minAlt);
       vx = k.vx; vy = k.vy; vz = k.vz; yaw = k.yaw; pitch = k.pitch; alt = k.alt;
       this.thermalInfluence = 0; this.activeThermalId = null;
     } else if (this.mode === 'wind') {
-      const k = this._stepWind(safeDt, x, y, z, vx, vy, vz, yaw, pitch, inputF, inputSide, inputUp, inputSpin, inputPitch, sprint, soft, time, groundY, overWater, minAlt, hasManualInput);
+      const k = this._stepWind(safeDt, x, y, z, vx, vy, vz, yaw, pitch, inputF, inputSide, inputUp, inputSpin, inputPitch, boost, soft, time, groundY, overWater, minAlt, hasManualInput);
       vx = k.vx; vy = k.vy; vz = k.vz; yaw = k.yaw; pitch = k.pitch; alt = k.alt;
+      if (state.lookSteer && inputF !== 0 && inputUp === 0) {
+        const climbPitch = clamp(pitch + 0.28, -0.85, 0.65);
+        alt = clamp(alt + inputF * Math.sin(climbPitch) * mix(10.5, 25, boost) * 0.62 * safeDt, overWater ? minAlt : Math.max(SKY_MIN, groundY + 1.6), SKY_MAX);
+        vy = (alt - y) * 3.1;
+      }
     } else if (this.mode === 'sword') {
       const carveRate = inputSpin * 1.65 + (inputF !== 0 ? inputSide * 0.65 : 0);
       yaw = wrap(yaw + carveRate * safeDt);
       pitch = clamp(pitch + inputPitch * 0.92 * safeDt, -1.35, 0.38);
-      const stride = (sprint ? 23.5 : 12.6) / Math.max(1, Math.hypot(inputF, inputSide));
+      const stride = mix(12.6,32,boost) / Math.max(1, Math.hypot(inputF, inputSide));
       const wx = (Math.sin(yaw) * inputF + Math.cos(yaw) * inputSide) * stride;
       const wz = (-Math.cos(yaw) * inputF + Math.sin(yaw) * inputSide) * stride;
-      const dampK = (wx === 0 && wz === 0) ? 7.2 : 4.8;
+      const dampK = (wx === 0 && wz === 0) ? 7.2+boost*1.7 : 4.8;
       vx = follow(vx, wx, dampK, safeDt);
       vz = follow(vz, wz, dampK, safeDt);
       if (wx === 0 && Math.abs(vx) < 0.025) vx = 0;
       if (wz === 0 && Math.abs(vz) < 0.025) vz = 0;
-      alt = clamp(alt + inputUp * 10.5 * safeDt, overWater ? minAlt : (groundY + 1.8), SKY_MAX);
+      const lookVert = state.lookSteer && inputF !== 0 && inputUp === 0 ? inputF * Math.sin(clamp(pitch + 0.28, -0.85, 0.65)) * stride * 0.68 : 0;
+      alt = clamp(alt + (inputUp * (10.5+4.1*boost) + lookVert) * safeDt, overWater ? minAlt : (groundY + 1.8), SKY_MAX);
       vy = (alt - y) * 3.6;
       this.thermalInfluence = 0; this.activeThermalId = null;
     } else {
       yaw = wrap(yaw + inputSpin * 1.32 * safeDt);
       pitch = clamp(pitch + inputPitch * 0.921 * safeDt, -1.49, 0.38);
-      const stride = (sprint ? 21.0 : 10.2) / Math.max(1, Math.hypot(inputF, inputSide));
+      const stride = mix(10.2,29,boost) / Math.max(1, Math.hypot(inputF, inputSide));
       const wx = (Math.sin(yaw) * inputF + Math.cos(yaw) * inputSide) * stride;
       const wz = (-Math.cos(yaw) * inputF + Math.sin(yaw) * inputSide) * stride;
-      const dampK = (wx === 0 && wz === 0) ? 6.4 : 4.2;
+      const dampK = (wx === 0 && wz === 0) ? 6.4+boost*2.4 : 4.2;
       vx = follow(vx, wx, dampK, safeDt);
       vz = follow(vz, wz, dampK, safeDt);
       if (wx === 0 && Math.abs(vx) < 0.025) vx = 0;
       if (wz === 0 && Math.abs(vz) < 0.025) vz = 0;
-      alt = clamp(alt + inputUp * 9.5 * safeDt, overWater ? minAlt : Math.max(SKY_MIN, groundY + 1.6), SKY_MAX);
+      const lookVert = state.lookSteer && inputF !== 0 && inputUp === 0 ? inputF * Math.sin(clamp(pitch + 0.28, -0.85, 0.65)) * stride * 0.68 : 0;
+      alt = clamp(alt + (inputUp * (9.5+3.8*boost) + lookVert) * safeDt, overWater ? minAlt : Math.max(SKY_MIN, groundY + 1.6), SKY_MAX);
       vy = (alt - y) * 3.1;
       this.thermalInfluence = 0; this.activeThermalId = null;
     }
@@ -541,15 +580,12 @@ export class FlightModeController {
       lr.flare = 0;
     }
 
-    // Clamp world safe bounds (v1.28 2D open world [-185,185] x [-235,120] + north personal trail corridor)
-    const minWorldZ = -Math.max(235, worldLength + 1);
-    let nextZ = clamp(z + vz * safeDt, minWorldZ, 120);
-    let nextX;
-    if (nextZ >= -235) {
-      nextX = clamp(x + vx * safeDt, -185, 185);
-    } else {
-      const centre = valleyTrack(-nextZ);
-      nextX = clamp(x + vx * safeDt, centre - 52, centre + 52);
+    let nextX=x+vx*safeDt,nextZ=z+vz*safeDt,nearEdge=false;
+    if(Math.abs(x)>162||z< -213||z>97){
+      flightEdge(x,z,vx,vz,safeDt,worldLength,this._kin);
+      nextX=this._kin.x;nextZ=this._kin.z;vx=this._kin.vx;vz=this._kin.vz;
+      nearEdge=!!this._kin.nearEdge;
+      speed=Math.hypot(vx,vz);
     }
     const minSafeY = overWater ? (waterY + 0.55) : (groundY + 1.6);
     let nextY = clamp(y + vy * safeDt, minSafeY, SKY_MAX);
@@ -599,6 +635,7 @@ export class FlightModeController {
     res.thermalInfluence = this.thermalInfluence;
     res.activeThermalId = this.activeThermalId;
     res.cloudVeilAlpha = this.cloudVeilAlpha;
+    res.nearEdge = nearEdge;
     res.climb = clamp((nextY - prevY) / Math.max(0.001, safeDt) * 0.12, -1, 1);
     return res;
   }
@@ -657,20 +694,20 @@ export class FlightModeController {
     return k;
   }
 
-  _stepGlide(safeDt, y, vx, vy, vz, yaw, pitch, bank, inputF, inputSide, inputUp, inputSpin, inputPitch, sprint, minAlt) {
+  _stepGlide(safeDt, y, vx, vy, vz, yaw, pitch, bank, inputF, inputSide, inputUp, inputSpin, inputPitch, boost, minAlt) {
     yaw = wrap(yaw + (inputSpin * 1.45 + inputSide * 0.92) * safeDt);
     pitch = clamp(pitch + (inputPitch + inputUp * 0.65 - inputF * 0.15) * 0.95 * safeDt, -1.18, 0.34);
-    const baseCruise = sprint ? 16.0 : 11.0;
+    const baseCruise = mix(11,19.4,boost);
     if (pitch > 0.04 && inputUp <= 0) {
       const bleed = (Math.max(0, vy) * 0.78 + Math.sin(pitch) * 3.6) * safeDt;
-      this.glideEnergy = clamp(this.glideEnergy - bleed + Math.max(0, inputF) * 0.55 * safeDt, 5.4, 24.0);
+      this.glideEnergy = clamp(this.glideEnergy - bleed + Math.max(0, inputF) * 0.55 * safeDt, 5.4, 24+6*boost);
       if (this.glideEnergy < 7.2) {
         const stallK = smooth(7.2, 5.6, this.glideEnergy);
         pitch = follow(pitch, -0.12, 1.8 + stallK * 3.4, safeDt);
       }
     } else {
       const diveFactor = clamp(-pitch, 0, 1.1);
-      const targetGlideSpeed = clamp(baseCruise + diveFactor * 10.5 + inputF * 3.6 + Math.max(0, inputUp) * 1.6, 6.8, 24.0);
+      const targetGlideSpeed = clamp(baseCruise + diveFactor * 10.5 + inputF * 3.6 + Math.max(0, inputUp) * 1.6, 6.8, 24+6*boost);
       this.glideEnergy = follow(this.glideEnergy, targetGlideSpeed, 1.85, safeDt);
     }
     const fwdX = Math.sin(yaw), fwdZ = -Math.cos(yaw);
@@ -687,14 +724,14 @@ export class FlightModeController {
     return k;
   }
 
-  _stepWind(safeDt, x, y, z, vx, vy, vz, yaw, pitch, inputF, inputSide, inputUp, inputSpin, inputPitch, sprint, soft, time, groundY, overWater, minAlt, hasManualInput) {
+  _stepWind(safeDt, x, y, z, vx, vy, vz, yaw, pitch, inputF, inputSide, inputUp, inputSpin, inputPitch, boost, soft, time, groundY, overWater, minAlt, hasManualInput) {
     yaw = wrap(yaw + inputSpin * 1.38 * safeDt);
     pitch = clamp(pitch + inputPitch * 0.92 * safeDt, -1.35, 0.38);
     const wind = ambientWindVector(x, z, time, _windOut);
     const therm = sampleThermalLift(x, y, z, _thermOut);
     this.thermalInfluence = therm.influence;
     this.activeThermalId = therm.column ? therm.column.id : null;
-    const stride = (sprint ? 19.5 : 10.6) / Math.max(1, Math.hypot(inputF, inputSide));
+    const stride = mix(10.6,25.8,boost) / Math.max(1, Math.hypot(inputF, inputSide));
     const ctrlVx = (Math.sin(yaw) * inputF + Math.cos(yaw) * inputSide) * stride;
     const ctrlVz = (-Math.cos(yaw) * inputF + Math.sin(yaw) * inputSide) * stride;
     let swirlX = 0, swirlZ = 0;
@@ -707,7 +744,7 @@ export class FlightModeController {
     const windScale = soft ? 0.25 : 1.0;
     vx = follow(vx, ctrlVx + (wind.wx * 0.55 + swirlX) * windScale, 3.4, safeDt);
     vz = follow(vz, ctrlVz + (wind.wz * 0.55 + swirlZ) * windScale, 3.4, safeDt);
-    vy = follow(vy, inputUp * 8.2 + therm.lift * (soft ? 0.55 : 1.0) - (hasManualInput ? 0.15 : 0.08), 3.2, safeDt);
+    vy = follow(vy, inputUp * (8.2+3.2*boost) + therm.lift * (soft ? 0.55 : 1.0) - (hasManualInput ? 0.15 : 0.08), 3.2, safeDt);
     const k = this._kin;
     k.vx = vx; k.vy = vy; k.vz = vz; k.yaw = yaw; k.pitch = pitch;
     k.alt = clamp(y + vy * safeDt, overWater ? minAlt : (groundY + 2.0), SKY_MAX);
@@ -894,9 +931,27 @@ export class FlightModeController {
       new T.PlaneGeometry(4.2, 2.8),
       new T.MeshBasicMaterial({
         color: 0xf4fbff, transparent: true, opacity: 0,
-        depthTest: false, depthWrite: false, side: T.DoubleSide
+        depthTest: false, depthWrite: false, side: T.FrontSide
       })
     );
+    // 穿云薄纱正对相机，整片单色。沿用 Three 的曝光、色彩函数与雾，
+    // 仅把逐像素相同的 ACES 和 sRGB 运算移到四个顶点上。
+    veil.material.onBeforeCompile = (s, renderer) => {
+      if (renderer.toneMapping !== T.ACESFilmicToneMapping ||
+          renderer.outputColorSpace !== T.SRGBColorSpace || renderer.getRenderTarget()) return;
+      s.vertexShader = `
+        #include <tonemapping_pars_fragment>
+        #include <colorspace_pars_fragment>
+        uniform vec3 diffuse;
+        varying vec3 veilColor;
+      ` + s.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        veilColor = sRGBTransferOETF(vec4(ACESFilmicToneMapping(diffuse), 1.)).rgb;`);
+      s.fragmentShader = 'varying vec3 veilColor;\n' + s.fragmentShader
+        .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb=veilColor;')
+        .replace('#include <colorspace_fragment>', '');
+    };
+    veil.material.customProgramCacheKey=()=>'flight-veil-vertex-v1';
     veil.name = 'CloudPierceVeil';
     veil.visible = false;
     veil.renderOrder = 950;

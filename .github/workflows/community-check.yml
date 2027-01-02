@@ -14,7 +14,7 @@ concurrency:
 jobs:
   verify:
     runs-on: windows-2022
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - name: Check out the reviewed revision
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -32,7 +32,14 @@ jobs:
         shell: powershell
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Build.ps1 -RunTests
       - name: Verify distribution archives
-        run: python -X utf8 tools/release_check.py --packages 分享版
+        run: python -B -X utf8 tools/bundle.py --binary-dir release --out "${{ runner.temp }}\forestime-review"
+      - name: Offline community regressions
+        run: |
+          python -B -X utf8 qa/WebChecks/test.py
+          node mobile/tests/checks.mjs
+          node qa/CoachMotionTests.mjs
+          node qa/CoachChecks/Voice.mjs
+          node qa/NorthTerrain.mjs
       - name: Exercise desktop scene layouts
         run: node qa/WalkLayoutTests.mjs
       - name: Check offline storage and migration

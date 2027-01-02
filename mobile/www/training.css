@@ -1,0 +1,164 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* Offline movement studio. All components use the existing light and night palettes. */
+#app .top .exPick{width:auto;min-height:35px;padding:7px 11px;border-radius:12px;font-size:13px}
+.exNav{display:flex;gap:3px;padding:4px;background:var(--wash);border-radius:15px;margin:0 0 14px}
+.exNav button{flex:1;padding:5px 3px;min-height:34px;font-size:13px;white-space:nowrap}
+.exNav button[aria-pressed=true]{background:var(--paper);color:var(--pine);box-shadow:0 1px 3px #193a2913;border-radius:12px}
+.exHero,.exPreviewArt,.exFrame{position:relative;background:var(--paper);border-radius:22px;overflow:hidden}
+.exHero{box-shadow:inset 0 0 0 1px var(--border)}
+.exHero canvas,.exPreviewArt canvas,.exFrame canvas{width:100%;display:block;object-fit:contain;aspect-ratio:720/464}
+.exHero canvas{max-height:325px;background:#d4e2cf}
+.exTag{position:absolute;top:14px;left:14px;color:#fffbe7;background:#1b4137dd;border-radius:18px;padding:5px 10px;font-size:12px;letter-spacing:.4px}
+.exCaption,.exTimer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.exCaption{padding:14px}
+.exCaption strong{font-size:17px}
+.exCaption small,.exLine small{display:block;margin-top:3px}
+.exPreview{min-width:72px}
+.exHeading{margin:19px 0 10px;font-size:16px}
+.exPills button{font-size:13px;padding-inline:11px}
+.exGlyph{display:grid;place-items:center;flex-shrink:0;width:34px;height:34px;color:var(--pine);background:var(--wash);border-radius:12px}
+.exGlyph.strength{color:#9a542e;background:#ffedd6}.exGlyph.cardio{color:#a45147;background:#fceae5}.exGlyph.calm{color:#386883;background:#e2eef4}
+.exList,.exLog{background:var(--paper);border:1px solid var(--border);border-radius:20px;overflow:hidden}
+.exItem{display:flex;gap:10px;justify-content:flex-start;min-width:0;align-items:center;background:var(--paper);text-align:left;padding:13px;width:100%;color:var(--ink)}
+.exList .exItem+.exItem,.exDay+.exDay{border-top:1px solid var(--border);border-radius:0}
+.exItem>span:first-of-type{flex:1;min-width:0}
+.exItem b,.exItem small{display:block;font-weight:500}
+.exItem b{font-size:15px;font-weight:600}
+.exItem small{margin-top:3px}
+.exItem em{font-size:13px;font-style:normal;font-variant-numeric:tabular-nums;color:var(--soft)}
+.exLog{margin:8px 0;border-radius:16px}
+.exPlan p{font-size:14px;margin:8px 0}
+.exPlan small{display:block}
+.exCode{font:12px/1.6 ui-monospace,monospace;white-space:pre-wrap;word-break:break-all}
+.exBadge{display:inline-block;border-radius:20px;background:var(--wash);color:var(--pine);padding:4px 9px;font-size:12px;white-space:nowrap}
+.exBadge.ok{background:var(--pine);color:var(--paper)}
+.exStats{display:flex;justify-content:space-around;text-align:center;background:var(--paper);padding:15px 8px;border-radius:17px;border:1px solid var(--border);margin-bottom:9px}
+.exStats strong{display:block;font-size:24px;color:var(--pine);font-weight:650}
+.exDay{display:flex;gap:12px;align-items:center;font-size:13px;padding:12px 10px}
+.exDay span{flex:1;color:var(--pine)}
+.exSummary{max-height:42vh;overflow:auto}
+.exMark{width:21px;height:13px;background:#a5ad98;border-radius:90% 100% 76% 55%;transform:rotate(-8deg)}
+.exMark.m1{background:#8db266;border-radius:80% 0;transform:rotate(-16deg)}
+.exMark.m2{background:none;border:2px solid #73abc1;outline:1px solid #94c8d2;outline-offset:2px;border-radius:50%;height:8px;margin-right:3px}
+.exPreviewArt canvas{max-height:24dvh;background:#cfdfcf}
+.exLine{border-bottom:1px solid var(--border);padding:10px 0;font-size:14px}
+.exGear{color:var(--pine);font-size:14px;margin-top:12px}
+.exRepeats{margin-top:10px}
+.exPlayer{display:grid;gap:12px}
+.exFrame{align-self:center;background:#d3e2d5}
+.exFrame canvas{max-height:42dvh}
+.exTimer strong{font-size:32px;line-height:1.1;color:var(--pine);font-weight:600;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+.exTimer h3{font-size:18px}
+.exBar{height:6px;border-radius:8px;background:var(--wash);overflow:hidden;margin:12px 0}
+#exFill{height:100%;display:block;background:var(--pine)}
+#exCue{font-size:18px;font-weight:600;line-height:1.35;margin:8px 0 3px}
+#exReason{font-size:13px;color:var(--gold);margin-top:4px}
+.exPlayer button{font-size:14px;min-height:45px;padding-inline:7px}
+.exPlayer .exMute{min-height:35px;font-size:13px}
+.night .exFrame canvas,.night .exHero canvas,.night .exPreviewArt canvas{filter:brightness(.76)}
+@media(max-width:360px){.exHero .exTag{font-size:11px;padding:4px 8px;left:8px;top:8px}.exHeading{font-size:15px}.exCaption{gap:6px}.exItem{padding:10px;gap:7px}.exNav button{font-size:12px}.exDay{font-size:12px;gap:5px}.exTimer strong{font-size:28px}}
+@media(orientation:landscape) and (max-height:580px){
+ dialog[data-type=coach]:has(.exPlayer){width:min(100%,920px);inset:auto 0 0;max-height:98dvh}
+ .exPlayer{grid-template-columns: minmax(0,1fr) minmax(275px,1fr);align-items:center}
+ .exFrame canvas{max-height:65dvh}
+ .exPlayer button{min-height:35px}
+ .exTimer strong{font-size:25px}
+ .exPlayer .row{margin-top:5px;gap:3px}
+ .exBar{margin:5px 0}
+}
+@media(prefers-reduced-motion:reduce){.exPlayer *{transition:none}}
+/* 1.3 • Local classes, days and inspectable angles. */
+.exOff{padding:18px 16px;background:var(--paper);border-radius:18px;border:1px solid var(--border)}
+.exOff strong{display:block;font-size:18px}.exOff small{display:block;margin-top:5px}
+.exItem em{min-width:4.6em;text-align:right;color:var(--pine);font-weight:600}
+.exItem em small{font-size:11px;white-space:nowrap}
+.exFilter{font-size:13px;padding-inline:9px}
+.exNav button,.exPills button,.exViews button,.exRepeats button,.exPick,.exFilter,.exClear,.exDates button,.exPlanActions button{min-height:44px}
+#app .top .exPick{min-height:44px}
+.exClear{font-size:13px;margin-bottom:6px}
+.exPlanActions{flex-wrap:wrap}.exPlanActions button{flex-basis:80px}.exPlanActions .primary{flex-grow:2}
+.exPlan .exBadge{margin:5px 0}
+.exDates{margin:14px 0 16px;padding:11px}
+.exDates>.bar button{min-width:44px}
+.exDays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
+.exDays small{text-align:center}
+.exDays button{display:flex;flex-direction:column;gap:3px;padding:4px 0;background:transparent;border-radius:10px;position:relative}
+.exDays button.done{background:var(--wash)}
+.exDays button.today{box-shadow:inset 0 0 0 1px var(--pine)}
+.exDays button[aria-pressed=true]{background:var(--pine);color:var(--paper)}
+.exDays .exMark{width:13px;height:7px;margin:0}
+.exDays .exMark.m2{width:13px;height:5px;border-width:1px;outline-offset:1px}
+.exDays .exDot,.exDays .exDash{height:5px;width:5px;background:var(--gold);border-radius:5px}
+.exDays [aria-pressed=true] .exDot,.exDays [aria-pressed=true] .exDash{background:var(--paper)}
+.exDays .exDash{width:12px;height:3px;background:var(--soft)}
+.exLegend{display:block;margin:7px 4px}
+.exViews{padding:4px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;background:var(--wash);border-radius:15px;margin-top:6px}
+.exViews button,.exPlayer .exViews button{min-height:43px;font-size:13px;padding:4px 2px;line-height:1.2}
+.exPlayer>*{min-width:0}
+.exCompass{margin:6px 1px}
+.exPlayer .exSecondary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:6px;gap:5px}
+.exPlayer .exSecondary button{min-height:43px;font-size:13px;padding-inline:5px;white-space:normal;line-height:1.18;background:var(--wash)}
+.exPlayer .exSecondary button[aria-pressed=true]{background:var(--pine);color:var(--paper)}
+.exPlayer .exSecondary button[hidden]{display:none}
+.exPlayer .exSecondary:has(.exReplay[hidden]){grid-template-columns:repeat(3,minmax(0,1fr))}
+.exPlayer #exVoiceState:not(:empty){display:block;margin:8px 4px 0}
+.exPreviewArt .exFlip{position:absolute;right:8px;top:8px;background:var(--paper);color:var(--ink);font-size:13px;min-height:40px;padding:6px 12px}
+@media(min-width:400px) and (orientation:portrait),(min-width:780px) and (orientation:landscape){
+ .exPlayer .exSecondary{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-height:680px) and (orientation:portrait){
+ dialog[data-type=coach]:has(.exPlayer){max-height:calc(98dvh - env(safe-area-inset-top,0px));padding-inline:13px;padding-bottom:calc(12px + var(--bottom))}
+ .exPlayer .exSecondary{gap:3px}
+ .exPlayer .exSecondary button{font-size:12px;padding:6px 2px}
+}
+.exPlayer .exFrame canvas{max-height:min(38dvh,358px)}
+#exStage{font-variant-numeric:tabular-nums}
+.exHeading small{font-weight:400;white-space:nowrap}
+.exPrompt{margin-block:12px}
+.exTimer>div{min-width:0}
+.exPlayer .row button{white-space:normal}
+.exFinishActions{position:sticky;top:61px;z-index:1;display:grid;grid-template-columns:1fr 1fr;gap:8px;background:var(--paper);padding:7px 0 10px}
+.exFinishActions button{margin:0;min-height:48px}
+.exFinishDetails{border-block:1px solid var(--border);margin-top:14px}
+.exFinishDetails summary{font-weight:600;padding-block:12px;color:var(--pine)}
+.exFinishDetails .tick{align-items:center;min-height:42px}
+.exWrapTitle{overflow-wrap:anywhere;max-height:none;font-size:17px}
+@media(orientation:landscape) and (max-height:580px){
+ .exPlayer{grid-template-columns:minmax(0,1fr) minmax(236px,1fr);gap:10px}
+ .exPlayer .exFrame canvas{max-height:54dvh}
+ .exTimer h3{font-size:15px}
+ #exCue{font-size:15px;margin:4px 0}
+ .exPlayer .row button{padding-inline:4px;font-size:13px}
+ .exPlayer .exViews button{min-height:40px;font-size:12px}
+ .exPlayer .exSecondary button{min-height:38px}
+}
+@media(max-width:360px){
+ .exViews button,.exPlayer .exViews button{font-size:12px}
+ .exNav button{white-space:normal;padding-inline:0;line-height:1.1}
+ .exFilter{padding-inline:6px;font-size:12px}
+ .exDates{padding:6px}.exDays{gap:1px}
+ .exItem em{font-size:12px}
+ .exItem em small{font-size:11px}
+ .exCaption{padding-inline:12px}.exCaption strong{font-size:16px}
+ .exItem .exGlyph{display:none}
+}
+@media(max-height:660px) and (orientation:portrait){
+ .exPlayer .exFrame canvas{max-height:31dvh}
+ .exPlayer{gap:7px}.exPlayer .exBar{margin:6px 0}
+ .exTimer h3{font-size:15px}
+ .exPlayer .row.gap{margin-top:6px}
+}
+@media(pointer:coarse){.tick{min-height:40px}.exPlayer .row button{min-height:44px}}
+@media(prefers-contrast:more){.exItem,.exPlan,.exDays button{border:1px solid currentColor}}
+.exHeadTools{gap:6px;flex-wrap:wrap}
+.exHeading:has(.exHeadTools){gap:8px;flex-wrap:wrap}
+.exHeading .exHeadTools button{flex:0 0 auto}
+.exBuildRow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--border)}
+.exBuildRow>span{flex:1;min-width:0}
+.exBuildRow b,.exBuildRow small{display:block}
+.exBuildRow .row button{min-width:36px;min-height:36px;padding:0 8px}
+.exBuildAdd{display:flex;gap:8px;align-items:center;margin:10px 0}
+.exBuildAdd select{flex:1;min-width:0}
+.exBuildAdd button{flex-shrink:0}
+.exBuildRow .row{flex:0 0 auto}
+.exBuildRow .row button{min-width:40px;min-height:43px}

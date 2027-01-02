@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: MPL-2.0
 import * as T from './three.module.min.js';
-import {Batch,TAU,tone,tint,rgb,disposeGroup} from './geometry.js';
-import {clamp,mix,smooth,random,track,terrain,riverS,streamY,tileLength} from './atlas.js';
+import {SceneBatch as Batch,TAU,tone,tint,rgb,disposeGroup,disposeMaterial,staticDrawBounds} from './geometry.js';
+import {sanctuaryTrailEnd,clamp,mix,smooth,random,track,terrain,riverS,streamY,tileLength} from './atlas.js';
 import {fields} from './biome.js';
+import {macroTerrainY,terrainColorAt} from './openworld.js';
+import {horizonBands,beyondShoulder} from './forestedge.js';
 
 // 近景仍由步行模式的地块提供。左右接上同一条地形边线，前后用远景地块补齐。
 // 各带的形状只按世界坐标取样，绕行和倒飞时山谷、溪流和树丛仍留在原处。
 const edge=64;
 const margins=[64,67,70,73,76,79,82,85,88,91,94,98,102,106,110,115,120,126,132,139,146,158,172,193,224];
+const slopes=margins.concat(horizonBands.slice(1).map(d=>224+d));
 const strip=[-64,-55,-50,-48,-46,-44,-42,-40,-38,-36,-34,-32,-30,-28,-26,-24,-22,-20,-18,-16,-14,
   -13,-12,-11,-10,-9,-8,-7,-6,-5,-4,-3,-2.05,-1.53,-1.1,-.46,0];
 strip.push(...strip.slice(0,-1).reverse().map(v=>-v));
@@ -15,21 +18,32 @@ strip.push(...strip.slice(0,-1).reverse().map(v=>-v));
 function streamAt(x){
   return riverS(x)+smooth(70,158,Math.abs(x))*(8*Math.sin(.075*x)+5*Math.cos(.11*x));
 }
+// 北侧过渡带与 biome 的第一列共用同一条弯曲边线。从 56 米逐步外展，
+// 不能从第 240 米处直接切到“路心 ±64 米”，否则整条接缝会漏出天空。
+function marginX(s,sign){
+  const outer=track(s)+sign*edge;
+  return s>=240&&s<280?mix(sign*56,outer,smooth(240,280,s)):outer;
+}
 function valley(x,s,park){
   const {total}=park;
+  if(Math.abs(x)>216&&s>=240){
+    const shoulder=macroTerrainY(Math.sign(x)*216,-240,total);
+    return beyondShoulder(x,-s,shoulder);
+  }
   const u=Math.abs(x-track(s));
   // 在环路入口与尽头的最后一块步行网格外抬高地面，收拢成山谷。
-  const outside=Math.max(-80-s,s-(Math.ceil(park.map.length/tileLength)+2)*tileLength);
+  const outside=Math.max(-80-s,s-(Math.ceil(Math.max(park.map.length,sanctuaryTrailEnd)/tileLength)+2)*tileLength);
   const rim=smooth(0,47,outside)*(13+5*Math.sin(x*.13+s*.073)+2*Math.cos(x*.24-s*.128));
-  const level=terrain(x,-s,total)+rim;
-  if(u<=edge)return level;
+  const north=s>=240,join=north?smooth(240,282,s)*smooth(edge,97,u):1;
+  const level=(north&&join<1?macroTerrainY(x,-s,total):terrain(x,-s,total))+rim;
+  if(u<=edge||!join)return level;
   const ridge=.52+.255*Math.sin(.057*x+.043*s)+.15*Math.sin(.128*x-.031*s)+.09*Math.cos(.114*s);
   let height=3.4+ridge*(11.5+smooth(84,153,u)*15)+1.12*Math.sin(.221*x+.213*s);
   if(total>=50){
     const bank=Math.abs(s-streamAt(x));
     height=mix(streamY-.9,1.6,smooth(2.4,5.9,bank)) + smooth(5.7,22,bank)*(height-1.6);
   }
-  return mix(level,height+rim*.46,smooth(edge,97,u));
+  return mix(level,height+rim*.46,north?join:smooth(edge,97,u));
 }
 
 function hillTone(park,x,s,y){
@@ -48,16 +62,39 @@ function sides(park,k,parent){
     const spacing=k===0&&park.total>=50?1:2;
     for(let i=0;i<=tileLength;i+=spacing){
       const s=start+i;
-      const row=margins.map(offset=>{
-        const x=track(s)+sign*offset;
+      const row=slopes.map(offset=>{
+        const x=offset>=224?sign*(offset-8):marginX(s,sign)+sign*(offset-edge);
         return [x,valley(x,s,park),-s];
       });
+      if(s===240){
+        // 开放世界北沿的精美档每两米一个顶点。逐段缝至外坡的首行，
+        // 外侧保留短裙边来遮盖其他画质和远景壳的粗网格偏差。
+        for(let j=1;j<margins.length-1;j++){
+          row[j][0]=sign*(56+2*Math.round((margins[j]-edge)*.5));
+          row[j][1]=macroTerrainY(row[j][0],-240,park.total);
+        }
+      }
       if(before)for(let j=0;j<row.length-1;j++){
         const a=before[j],c=row[j],d=row[j+1],e=before[j+1];
-        const color=hillTone(park,a[0],s,a[1]);
+        let color=hillTone(park,a[0],s,a[1]);
+        if(k===6)color.lerp(terrainColorAt(a[0],a[2],a[1],.18,park.season,.5),1-smooth(244,280,s));
+        if(k===6&&i===spacing&&j<margins.length-1){
+          let prior=a;
+          for(let x=a[0]+sign*2;sign*(x-e[0])<=0;x+=sign*2){
+            const point=x===e[0]?e:[x,macroTerrainY(x,-240,park.total),-240];
+            b.tri(prior,d,point,color);
+            b.quad(prior,point,[x,point[1]-3,-240],[prior[0],prior[1]-3,-240],color);
+            prior=point;
+          }
+          if(j===0){
+            const x=marginX(s-1,sign),m=[x,valley(x,s-1,park),1-s];
+            b.tri(a,m,d,color);b.tri(m,c,d,color);
+          }else b.tri(a,c,d,color);
+          continue;
+        }
         if(j===0&&spacing===2){
           // 原地块每米一个边界顶点。第一列也逐米接合，避免俯瞰时出现细缝。
-          const x=track(s-1)+sign*edge,m=[x,valley(x,s-1,park),1-s];
+          const x=marginX(s-1,sign),m=[x,valley(x,s-1,park),1-s];
           b.tri(a,m,e,color);b.tri(m,c,d,color);b.tri(m,d,e,color);
         }else{
           b.tri(a,c,e,tone(color,.95+.1*rand()));
@@ -74,7 +111,7 @@ function sides(park,k,parent){
 // 不可到达的两端补上谷底与延伸小路。只在细节地块缺席时绘制这一段。
 function continuation(park,k,parent){
   const [grass,meadow,deep,soil]=fields[park.season],start=k*tileLength;
-  const pathEnd=(Math.ceil(park.map.length/tileLength)+2)*tileLength;
+  const pathEnd=(Math.ceil(Math.max(park.map.length,sanctuaryTrailEnd)/tileLength)+2)*tileLength;
   const b=new Batch(771+k*851),rand=b.rand;
   // 和步行地块横边一一对齐，中间再逐步简化。
   const rows=[0,2,5,10,15,20,25,30,35,38,40];
@@ -84,7 +121,12 @@ function continuation(park,k,parent){
   for(const j of rows){
     const s=start+j;
     const row=strip.map(u=>{
-      const x=track(s)+u+(Math.abs(u)===1.53?.13*Math.sin(3.12*s+u):0);
+      let x=track(s)+u+(Math.abs(u)===1.53?.13*Math.sin(3.12*s+u):0);
+      if(s>=240&&s<280&&Math.abs(u)>48){
+        const sign=Math.sign(u),gate=sign*56;
+        const q=Math.abs(u)===edge?0:Math.abs(u)===55?.33:.67;
+        x=mix(mix(gate,track(s)+sign*48,q),x,smooth(240,280,s));
+      }
       return [x,valley(x,s,park),-s];
     });
     if(last)for(let i=0;i<strip.length-1;i++){
@@ -102,7 +144,7 @@ function continuation(park,k,parent){
   for(const side of [-1,1]){
     for(let i=0;i<rows.length-1;i++){
       const a=start+rows[i],c=start+rows[i+1];
-      const p=a=>[track(a)+side*edge,valley(track(a)+side*edge,a,park),-a];
+      const p=a=>[marginX(a,side),valley(marginX(a,side),a,park),-a];
       for(let s=a+1;s<c;s++)b.tri(p(a),p(s),p(s+1),deep);
     }
   }
@@ -154,14 +196,14 @@ function highWoods(park,k,parent){
   for(const sign of [-1,1]){
     for(let i=0;i<count;i++){
       const s=start+rand()*tileLength;
-      const off=47+Math.pow(rand(),1.52)*96;
+      const off=64+Math.pow(rand(),1.52)*155;
       const x=track(s)+sign*off,bank=Math.abs(s-streamAt(x));
       if(park.total>=50&&bank<5.6)continue;
       const density=.42+.17*Math.sin(.37*x+.12*s)+.28*Math.cos(.09*x-.21*s)+.13*Math.sin(.64*s+.36*x);
       if(rand()>density+.25)continue;
       const height=valley(x,s,park);
       const size=4.36+rand()*7.31;
-      firTop(b,x,height-1.27,-s,size,park.season);
+      firTop(b,x,height-1.27,-s,size,park.season===4||x>55&&height>10?4:park.season);
     }
   }
   const hwMesh=b.mesh(parent,park.mat,false,false);
@@ -229,6 +271,31 @@ function extendStream(water){
 }
 
 
+// 地形整片覆盖透明的接触影贴图。只保留能够采到非零 alpha 的三角形。
+// 贴图仅用线性采样，不生成 mipmap，边缘用 ClampToEdge。按 UV 外框检查
+// 所有可能采样的像素并额外留一个像素；贴图投影、顶点和面顺序保持不变。
+function contactFaces(uv,pixels,w,h){
+  const stride=w+1,mask=new Uint32Array(stride*(h+1));
+  for(let y=0,j=3;y<h;y++){
+    let row=0;
+    for(let x=1;x<=w;x++,j+=4){
+      if(pixels[j])row++;
+      mask[(y+1)*stride+x]=mask[y*stride+x]+row;
+    }
+  }
+  const faces=new Uint16Array(uv.length/2);
+  let n=0;
+  for(let i=0;i<uv.length;i+=6){
+    const x0=Math.max(0,Math.min(w-1,Math.floor(w*Math.min(uv[i],uv[i+2],uv[i+4]))-2));
+    const x1=Math.min(w,Math.max(1,Math.ceil(w*Math.max(uv[i],uv[i+2],uv[i+4]))+2));
+    const y0=Math.max(0,Math.min(h-1,Math.floor(h*Math.min(uv[i+1],uv[i+3],uv[i+5]))-2))*stride;
+    const y1=Math.min(h,Math.max(1,Math.ceil(h*Math.max(uv[i+1],uv[i+3],uv[i+5]))+2))*stride;
+    if(mask[y1+x1]-mask[y1+x0]===mask[y0+x1]-mask[y0+x0])continue;
+    faces[n++]=i/2;faces[n++]=i/2+1;faces[n++]=i/2+2;
+  }
+  return faces.slice(0,n);
+}
+
 // 每块地的一张透明接触影贴图跟着地表原有的三角形走。离得近时仍能看到实时阴影。
 function contactShadows(park,k,cell,parent){
   const field=cell.group.children.find(o=>o.material===park.floorMaterial);
@@ -264,14 +331,31 @@ function contactShadows(park,k,cell,parent){
   }
   const map=new T.DataTexture(pixels,width,height);
   map.magFilter=T.LinearFilter;map.minFilter=T.LinearFilter;map.needsUpdate=true;
-  const mat=new T.MeshBasicMaterial({color:park.season===4?'#496783':'#142e2c',map,side:T.DoubleSide,
+  const mat=new T.MeshBasicMaterial({color:park.season===4?'#496783':'#142e2c',map,side:T.DoubleSide,forceSinglePass:true,
     transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-1});
   const geo=new T.BufferGeometry();
-  const pos=field.geometry.getAttribute('position').clone(),uv=new Float32Array(pos.count*2);
+  const pos=field.geometry.getAttribute('position'),uv=new Float32Array(pos.count*2);
   for(let j=0;j<pos.count;j++){
     uv[j*2]=(pos.getX(j)+70)/140;uv[j*2+1]=-pos.getZ(j)/tileLength-k;
   }
-  geo.setAttribute('position',pos);geo.setAttribute('uv',new T.BufferAttribute(uv,2));
+  const faces=!park.streamOptions?.legacyAir&&pos.count<65536&&pos.count%3===0?
+    contactFaces(uv,pixels,width,height):null;
+  if(faces&&faces.length<pos.count){
+    if(!faces.length){map.dispose();mat.dispose();geo.dispose();return null;}
+    // 仅上传有效顶点。保留原地表的排序中心，防止与其他透明物体闪烁交错。
+    const xyz=new Float32Array(faces.length*3),coords=new Float32Array(faces.length*2);
+    for(let i=0;i<faces.length;i++){
+      const j=faces[i];
+      xyz[i*3]=pos.getX(j);xyz[i*3+1]=pos.getY(j);xyz[i*3+2]=pos.getZ(j);
+      coords[i*2]=uv[j*2];coords[i*2+1]=uv[j*2+1];
+    }
+    geo.setAttribute('position',new T.BufferAttribute(xyz,3));
+    geo.setAttribute('uv',new T.BufferAttribute(coords,2));
+    if(!field.geometry.boundingSphere)field.geometry.computeBoundingSphere();
+    geo.boundingSphere=field.geometry.boundingSphere.clone();
+  }else{
+    geo.setAttribute('position',pos.clone());geo.setAttribute('uv',new T.BufferAttribute(uv,2));
+  }
   const mesh=new T.Mesh(geo,mat);mesh.userData.ownMaterial=true;mesh.userData.noOcclude=true;
   mesh.renderOrder=-1;parent.add(mesh);return mesh;
 }
@@ -312,7 +396,7 @@ function mountainSkirt(park,blend){
   const mesh=new T.Mesh(source.geometry,mat),previous=source.visible;
   mesh.userData.shared=true;mesh.userData.ownMaterial=true;mesh.userData.noOcclude=true;mesh.renderOrder=-5;
   source.visible=false;horizon.add(mesh);
-  return ()=>{source.visible=previous;mesh.removeFromParent();mat.dispose();};
+  return ()=>{source.visible=previous;mesh.removeFromParent();disposeMaterial(mat);};
 }
 
 // v1.28 外围高空云海浮岛链与天空倾泻云瀑（增强跨区御风/滑翔/御剑飞行层次感，全部 noOcclude=true 且随 Airscape 完整释放）
@@ -327,12 +411,12 @@ function buildOuterSkyIslands(parent,park){
   const b=new Batch(8641);
   const rand=b.rand;
 
-  // 5 座外围高空云岛（严格错开云端浮岛(-4.5,-42)、星穹云殿(24,-66)与区域地标 cloudchain(-66,-72)）
+  // 5 座外围高空云岛（严格错开云端浮岛(-4.5,-42)、星穹云殿(24,-66)与西北侧的云海浮岛链）
   const islets=[
     {x:82,y:34.5,z:-108,r:5.2,fall:true,dir:Math.PI*.3},
     {x:108,y:30.5,z:8,r:4.8,fall:true,dir:Math.PI*.72},
     {x:-108,y:36.5,z:-124,r:5.4,fall:true,dir:-Math.PI*.35},
-    {x:-84,y:29.5,z:26,r:4.4,fall:false,dir:0},
+    {x:-124,y:29.5,z:38,r:4.4,fall:false,dir:0},
     {x:142,y:35.5,z:-18,r:4.6,fall:true,dir:Math.PI*.55}
   ];
 
@@ -397,8 +481,9 @@ function mistMaterial(park,blend){
   const color=park.light===4?'#7897b6':park.light===3?'#ffe1cd':park.light===1?'#fff3d5':'#f6ffff';
   const farColor=park.light===4?'#3d5c82':park.light===3?'#c78ca0':park.light===1?'#d2dce2':park.season===4?'#cce2f0':'#b8d5e0';
   return new T.ShaderMaterial({
-    transparent:true,depthWrite:false,side:T.DoubleSide,
-    customProgramCacheKey:()=>'airscape-mist-v1',
+    // 云片在观察空间展开，四角始终朝向镜头。
+    transparent:true,depthWrite:false,side:T.FrontSide,
+    customProgramCacheKey:()=>'airscape-mist-v2',
     uniforms:{clock:park.time,sky:{value:rgb(color)},farSky:{value:rgb(farColor)},blend},
     vertexShader:`
       uniform float blend,clock;
@@ -414,6 +499,8 @@ function mistMaterial(park,blend){
         float dist=-eye.z;
         depthMix=smoothstep(48.,148.,dist);
         alpha=blend*.34*smoothstep(20.,58.,dist)*(1.-smoothstep(126.,186.,dist));
+        // 每片云的四角共用中心深度。完全透明的四角直接丢到裁剪空间外，避免近处铺满画布。
+        if(alpha<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
         eye.xy+=v*shape.xy;
         gl_Position=projectionMatrix*eye;
       }`,
@@ -452,7 +539,11 @@ function cloudBank(k,parent,material){
   g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   g.setAttribute('shape',new T.Float32BufferAttribute(shape,3));
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-  const mesh=new T.Mesh(g,material);mesh.frustumCulled=false;mesh.renderOrder=1;mesh.userData.noOcclude=true;
+  const mesh=new T.Mesh(g,material);
+  // 云在眼空间展开。把垂直半径、横向半径和风的最大漂移都算进球内，
+  // 整团都在镜头外时才跳过，不改变每片云的轮廓与淡入距离。
+  g.computeBoundingSphere();g.boundingSphere.radius+=49;
+  mesh.renderOrder=1;mesh.userData.noOcclude=true;
   parent.add(mesh);
 }
 
@@ -559,6 +650,7 @@ function cranes(parent,park){
   };
 }
 
+const airSlices=new WeakMap();
 export class Airscape{
   constructor(park){
     this.park=park;
@@ -570,6 +662,7 @@ export class Airscape{
     this._lastCentre=NaN;
     this.restoreMountain=mountainSkirt(park,this.blend);
     this.mist=mistMaterial(park,this.blend);
+    this.drawBounds=[];
     this.outerIslands=buildOuterSkyIslands(this.root,park);
     this.fly=cranes(this.root,park);
   }
@@ -586,6 +679,8 @@ export class Airscape{
   }
   sync(){
     const p=this.park,centre=Math.floor(-p.z/tileLength);
+    if(centre===this._lastCentre&&this._cellGeneration===p._cellGeneration)return;
+    this._cellGeneration=p._cellGeneration;
     const radius=5;
     if(centre!==this._lastCentre){
       this._lastCentre=centre;
@@ -594,7 +689,7 @@ export class Airscape{
     for(let k=centre-radius;k<=centre+radius;k++){
       // 开放世界主疆域 z∈[-240,160] (k∈[-4,5]) 由 openworld.js 2D 区块与远景宏壳完整承载，
       // 严禁再铺设旧 sides()/continuation() 双层地面，仅在远北个人林径 (k>5) 补齐两侧谷壁！
-      const inOpenWorldBand=k>=-4&&k<=5;
+      const inOpenWorldBand=k<=5;
       let band=this.bands.get(k);
       const live=p.cells.get(k);
       if(!band){
@@ -619,6 +714,17 @@ export class Airscape{
     }
     if(this.extension?.parent){this.extension.removeFromParent();this.extension.geometry.dispose();this.extension=null;}
     this.river=null;
+    // 仅处理直接处于世界坐标的静态山谷与接触影。云层、飞鸟、飘带等
+    // 在着色器中更新位置的对象不能用初始几何包围盒剔除。
+    const bounds=this.drawBounds;
+    bounds.length=0;
+    if(!p.streamOptions?.legacyAir)for(const band of this._bandList){
+      for(const group of [band.group,band.core])for(const mesh of group.children){
+        if(!mesh.isMesh||mesh.material===this.mist)continue;
+        if(!airSlices.has(mesh))airSlices.set(mesh,staticDrawBounds(mesh,.65));
+        bounds.push(airSlices.get(mesh));
+      }
+    }
   }
   update(dt){
     const p=this.park;
@@ -646,7 +752,7 @@ export class Airscape{
     if(this.extension?.parent){this.extension.removeFromParent();this.extension.geometry.dispose();}
     this.restoreMountain?.();this.restoreMountain=null;
     disposeGroup(this.root);this.bands.clear();this._bandList.length=0;this._lastCentre=NaN;this.mist.dispose();
-    this.outerIslands=null;
+    this.outerIslands=null;this.drawBounds.length=0;
     this.river=this.extension=null;
   }
 }

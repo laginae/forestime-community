@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 import * as T from './three.module.min.js';
-import {clamp, mix, smooth, random, track, terrain, riverS, lakeRadius, streamY, lakeY, tileLength} from './atlas.js';
+import {sanctuaryZ, clamp, mix, smooth, random, track, terrain, riverS, lakeRadius, streamY, lakeY, tileLength} from './atlas.js';
 import {Batch, TAU, rgb, tint, tone, disposeGroup} from './geometry.js';
 import {walkableOverride} from './sanctuaries.js';
+import {makeIceShelfMaterial, buildIceRibbonGeo} from './ice.js';
+export {makeIceShelfMaterial, buildIceRibbonGeo} from './ice.js';
 import {isOpenWorldWater, openWorldWalkableOverride, coastShoreX, OCEAN_Y, WETLAND_Y, HOTSPRING_WATER_Y} from './openworld.js';
 
 // v1.26.0.0 灵动活水系统：
@@ -15,10 +17,11 @@ import {isOpenWorldWater, openWorldWalkableOverride, coastShoreX, OCEAN_Y, WETLA
 // - 冬季岸缘半透明冰棚与细冰裂纹
 
 const MIRROR_CX = -38.5;
-const MIRROR_CZ = -29.8;
+const MIRROR_CZ = sanctuaryZ(-29.8);
+const MIRROR_TILE = Math.floor(-MIRROR_CZ / tileLength);
 const MIRROR_WATER_OFFSET = 0.065; // 与 realms.js 的 WATER_Y 精确对齐
 const FALL_CX = 21.5;
-const FALL_CZ = -22.2;
+const FALL_CZ = sanctuaryZ(-22.2);
 const LAKE_CX = -29.0;
 const LAKE_CZ = -55.0;
 
@@ -179,79 +182,6 @@ function makeAquaticPlantMaterial(park) {
     `);
   };
   return mat;
-}
-
-export function makeIceShelfMaterial(park) {
-  return new T.ShaderMaterial({
-    transparent: true, depthWrite: false, side: T.DoubleSide,
-    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
-    customProgramCacheKey: () => 'water-ice-shelf-v1',
-    uniforms: {
-      sunDir: park.atmo ? park.atmo.sunDir : { value: new T.Vector3(0.4, 0.5, -0.7).normalize() },
-      night: park.atmo ? park.atmo.night : { value: 0 },
-      baseCol: { value: rgb('#d8eef8') },
-      crackCol: { value: rgb('#8db5ca') }
-    },
-    vertexShader: `
-      varying vec2 vUv;
-      varying vec3 vWorld;
-      void main(){
-        vUv = uv;
-        vec4 w = modelMatrix * vec4(position, 1.);
-        vWorld = w.xyz;
-        gl_Position = projectionMatrix * viewMatrix * w;
-      }`,
-    fragmentShader: `
-      uniform vec3 sunDir, baseCol, crackCol;
-      uniform float night;
-      varying vec2 vUv;
-      varying vec3 vWorld;
-      float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float noise(vec2 p){
-        vec2 i = floor(p), u = fract(p);
-        u = u * u * (3. - 2. * u);
-        return mix(mix(hash(i), hash(i + vec2(1., 0.)), u.x),
-                   mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), u.x), u.y);
-      }
-      void main(){
-        // vUv.y = 0 靠岸（较厚磨砂白雪霜），vUv.y = 1 靠水心（半透明锯齿冰舌）
-        float jagged = noise(vec2(vUv.x * 18., vWorld.x * 0.6)) * 0.24;
-        float shelfMask = 1. - smoothstep(0.68, 0.94, vUv.y + jagged);
-        if (shelfMask < 0.04) discard;
-        // 细腻冰裂纹网络
-        float c1 = abs(noise(vWorld.xz * 2.8) - 0.5);
-        float c2 = abs(noise(vWorld.xz * 6.2 + 4.3) - 0.5);
-        float cracks = (1. - smoothstep(0.012, 0.042, c1)) * 0.6 + (1. - smoothstep(0.008, 0.032, c2)) * 0.4;
-        vec3 V = normalize(cameraPosition - vWorld);
-        float sheen = pow(max(0., dot(reflect(-V, vec3(0., 1., 0.)), normalize(sunDir))), 24.) * (1. - night * 0.6);
-        vec3 col = mix(baseCol, crackCol, clamp(cracks * 0.55 + vUv.y * 0.28, 0., 1.));
-        col = mix(col, vec3(0.95, 0.98, 1.0), smoothstep(0.28, 0.0, vUv.y) * 0.55) + vec3(0.9, 0.96, 1.0) * sheen * 0.45;
-        col *= mix(1.0, 0.54, night);
-        float alpha = shelfMask * mix(0.84, 0.42, vUv.y);
-        gl_FragColor = vec4(col, alpha);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`
-  });
-}
-
-export function buildIceRibbonGeo(samples) {
-  // samples: array of { outer:[x,y,z], inner:[x,y,z], u }
-  const verts = [], uvs = [], idx = [];
-  for (let i = 0; i < samples.length; i++) {
-    const s = samples[i];
-    verts.push(...s.outer, ...s.inner);
-    uvs.push(s.u, 0, s.u, 1);
-    if (i < samples.length - 1) {
-      idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
-    }
-  }
-  const geo = new T.BufferGeometry();
-  geo.setAttribute('position', new T.Float32BufferAttribute(verts, 3));
-  geo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  return geo;
 }
 
 export class LivingWaterSystem {
@@ -848,7 +778,7 @@ export class LivingWaterSystem {
 
     // 1. 水下鹅卵石与摇曳水草（严格置于水面以下，零干扰 R11！）
     if (prof.underwaterDetail) {
-      if (k === 0) {
+      if (k === MIRROR_TILE) {
         // 绯樱水镜池底鹅卵石与水草（池底 y ≈ mirrorY - 0.52，水草顶 <= mirrorY - 0.14）
         const mirrorY = this._mirrorWaterY(total);
         const bedY = mirrorY - 0.52;
@@ -871,7 +801,9 @@ export class LivingWaterSystem {
           });
         }
 
-        // 溪流与飞瀑潭水下卵石与水草
+      }
+      if (k === 0) {
+        // 木屋前原有溪流水下卵石与水草
         if (total >= 50) {
           for (let i = 0; i < 42; i++) {
             const x = -38 + rnd() * 76;
@@ -954,7 +886,7 @@ export class LivingWaterSystem {
         iceMeshes++;
       };
 
-      if (k === 0) {
+      if (k === MIRROR_TILE) {
         // 绯樱水镜冬季岸冰：严格在 r = 6.24..7.02（绝对在 R11 采样圆 r=3/4/5/6 外侧！且避开东岸步石入口 a in [-0.36, 0.56]）
         const mirrorY = this._mirrorWaterY(total) + 0.014;
         const samples = [];
@@ -972,6 +904,8 @@ export class LivingWaterSystem {
         }
         attachIce(buildIceRibbonGeo(samples), 'WinterIceMirrorRim');
 
+      }
+      if (k === 0) {
         // 溪流两岸冰棚（留出中央深水溪道与木桥下畅流）
         if (total >= 50) {
           for (const side of [-1, 1]) {

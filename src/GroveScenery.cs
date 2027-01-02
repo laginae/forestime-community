@@ -166,6 +166,7 @@ namespace Forestime
 
         internal void ShowTreeDay(DateTime date)
         {
+            calendarContent=CalendarContent.Stats;calendarScale=PlanScale.Month;
             selectedDay = date.Date; month = MonthOf(selectedDay);
             selectedHour = null; dayLinksKey = null;
             Show(true, DateTime.Today);

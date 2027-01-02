@@ -586,6 +586,7 @@ export class StudyDesk {
     this.getAtlas = typeof opts.getAtlas === 'function' ? opts.getAtlas : () => park?.atlas || null;
     this.onNotice = typeof opts.onNotice === 'function' ? opts.onNotice : null;
     this.onRequestLabels = typeof opts.onRequestLabels === 'function' ? opts.onRequestLabels : null;
+    this.onFuture = opts.onFuture;
 
     this.session = 0;
     this.sampleMode = false;
@@ -1506,6 +1507,10 @@ export class StudyDesk {
   _renderSandtableTab(body) {
     if (!this.photoPrivacy && !this.sampleMode) {
       const actions=makeEl('div','ybDesk',null,body);
+      if(this.onFuture && this.getAtlas()?.futureHost) {
+        const b=makeEl('button','studyMiniBtn','未来林地',actions);
+        b.type='button';b.onclick=()=>this.onFuture();
+      }
       for(const [label,target] of [['本周成林','week'],['年轮册','pages'],['纸飞机','letters'],['诗路','poem']]){
         const b=makeEl('button','studyMiniBtn',label,actions);
         b.type='button'; b.onclick=()=>this.book.open(target);

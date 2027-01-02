@@ -43,13 +43,15 @@ static class ProjectTests
         TestUpgradeBackupFutureSchemaAndClearHistoryV16(root);
         TestGroveBridgePaginationAndInvalidCommandsV17V18();
         TestCoachClock10Of10AndReviewGateV30V31V32();
+        TestCoachTempoAndConsent(root);
+        TestCoachIntervals197(root);
 
         return passed;
     }
 
     static void TestCleanInstallAndDefaultExpiry(string root)
     {
-        // V05: 洁净安装严禁出现硬编码「示例写作」或任何个人项目。
+        // V05: 洁净安装严禁出现硬编码「花园图」或任何个人项目。
         var fresh = new SavedState();
         Check(fresh.ProjectBook == null, "clean SavedState starts without hardcoded projects");
         var freshStore = new StateStore(Path.Combine(root, "clean-install"));
@@ -58,14 +60,14 @@ static class ProjectTests
             "fresh StateStore load must have zero projects");
         Check(loadedFresh.ProjectBook == null || !loadedFresh.ProjectBook.DefaultRule.Enabled,
             "fresh StateStore load must have no default project");
-        Check(!Serialize(loadedFresh).Contains("示例写作"), "clean install JSON must never contain hardcoded personal project");
+        Check(!Serialize(loadedFresh).Contains("花园图"), "clean install JSON must never contain hardcoded personal project");
 
         var book = loadedFresh.EnsureProjectBook();
         bool dup;
-        var thesis = book.CreateProject("示例写作", 0, 0, out dup);
-        Check(!dup && !String.IsNullOrEmpty(thesis.Id) && thesis.Name == "示例写作", "create project succeeds");
+        var thesis = book.CreateProject("花园图", 0, 0, out dup);
+        Check(!dup && !String.IsNullOrEmpty(thesis.Id) && thesis.Name == "花园图", "create project succeeds");
         bool dup2;
-        var thesisDup = book.CreateProject("示例写作", 1, 2, out dup2);
+        var thesisDup = book.CreateProject("花园图", 1, 2, out dup2);
         Check(dup2 && thesisDup.Id != thesis.Id, "duplicate name warns while keeping distinct immutable ID");
 
         // 名称校验：去首尾空白、拒控制字符、拒空名
@@ -196,7 +198,7 @@ static class ProjectTests
                 {
                     var book = new ProjectBook();
                     bool dup;
-                    var projP = book.CreateProject("示例写作", 0, 0, out dup);
+                    var projP = book.CreateProject("花园图", 0, 0, out dup);
                     var projD = book.CreateProject("日常", 1, 1, out dup);
                     var records = new WorkRecords { Timeline = new WorkTimeline() };
                     var ordered = rev == 0 ? items : items.AsEnumerable().Reverse().ToList();
@@ -358,7 +360,7 @@ static class ProjectTests
         baseState.Notebook.Enabled = true;
         var book = baseState.EnsureProjectBook();
         bool dup;
-        var p = book.CreateProject("示例写作", 0, 0, out dup);
+        var p = book.CreateProject("花园图", 0, 0, out dup);
         var d = book.CreateProject("日常", 1, 1, out dup);
 
         DateTime t = new DateTime(2026, 11, 14, 9, 0, 0, DateTimeKind.Utc);
@@ -469,7 +471,7 @@ static class ProjectTests
         // V09: 自动继承已开，近期默认为 P，临时选日常或明确留空、明确续组互不串味。
         var book = new ProjectBook();
         bool dup;
-        var p = book.CreateProject("示例写作", 0, 0, out dup);
+        var p = book.CreateProject("花园图", 0, 0, out dup);
         var d = book.CreateProject("日常", 1, 1, out dup);
         book.SetDefaultProject(p.Id, null, "2026-11-16");
 
@@ -491,7 +493,7 @@ static class ProjectTests
         state.Notebook.Enabled = true;
         var book = state.EnsureProjectBook();
         bool dup;
-        var p = book.CreateProject("示例写作", 0, 0, out dup);
+        var p = book.CreateProject("花园图", 0, 0, out dup);
         var d = book.CreateProject("日常", 1, 1, out dup);
 
         long awake = 0;
@@ -551,7 +553,7 @@ static class ProjectTests
         state.Notebook.Enabled = true;
         var book = state.EnsureProjectBook();
         bool dup;
-        var p = book.CreateProject("示例写作", 0, 0, out dup);
+        var p = book.CreateProject("花园图", 0, 0, out dup);
         var d = book.CreateProject("日常", 1, 1, out dup);
 
         long awake = 0;
@@ -605,11 +607,11 @@ static class ProjectTests
 
     static void TestZeroTreeDayAndCarryV12()
     {
-        // V12: 只有 12 分钟示例写作的日期 + 纯休息日：工时可见、新树 0、全局余量 12 分钟。
+        // V12: 只有 12 分钟花园图的日期 + 纯休息日：工时可见、新树 0、全局余量 12 分钟。
         var state = new SavedState();
         var book = state.EnsureProjectBook();
         bool dup;
-        var p = book.CreateProject("示例写作", 0, 0, out dup);
+        var p = book.CreateProject("花园图", 0, 0, out dup);
         long awake = 0;
         var work = new WorkStatistics(state.Work, TimeZoneInfo.Utc, () => awake);
         work.SpanLinked += (spanId, sessId) => book.LinkSpan(spanId, sessId);
@@ -982,13 +984,28 @@ static class ProjectTests
         book.CreateProject("PRIVATE_COACH_TEST", 0, 0, out dup);
 
         var host = new CoachHost();
-        Check(host.Clips.Count == 14, "V139 fourteen coach demonstrations");
-        foreach (var clip in new[] {host.FindClip("standing-pole"), host.FindClip("tai-chi-24")})
+        Check(host.Clips.Count == 48 && host.Clips.Select(c => c.ClipId).Distinct().Count() == host.Clips.Count,
+            "V177 48 distinct coach demonstrations");
+        var complete=host.FindClip("baduanjin-full");
+        Check(complete!=null && complete.DurationSeconds==500 && complete.EffectivePercent(200)==100 &&
+            !complete.IsAllowed(true,510999,200)&&complete.IsAllowed(true,511000,200),"full counts at real time only");
+        foreach(var id in new[]{"band-curl","band-front-raise","band-lateral-raise","band-knee-extend","band-march","band-hip-back"}){
+            var demo=host.FindClip(id);
+            Check(demo!=null&&demo.RequiresEquipment&&demo.Category=="band"&&demo.MinStartSeconds==48&&
+                demo.DurationSeconds==48&&demo.ReviewStatus==CoachReviewStatus.Unreviewed&&demo.EffectivePercent(200)==145&&
+                !demo.IsAllowed(false,60000)&&!demo.IsAllowed(true,58999)&&demo.IsAllowed(true,59000),"V167 gated band demo "+id);
+        }
+        foreach (var id in new[]{"wall-heel-rise","band-side-tap","band-seated-open"}){
+            var demo=host.FindClip(id);
+            Check(demo!=null && demo.RequiresEquipment && demo.EffectivePercent(200)==145 &&
+                !demo.IsAllowed(false,60000) && demo.DurationSeconds==(id=="wall-heel-rise"?40:48),"V160 manual demo "+id);
+        }
+        foreach (var clip in new[] {host.FindClip("standing-pole"), host.FindClip("tai-chi-24"), host.FindClip("baduanjin")})
         {
-            int duration = clip.ClipId == "standing-pole" ? 48 : 212;
+            int duration = clip.ClipId == "standing-pole" ? 48 : clip.ClipId=="baduanjin"?156:212;
             Check(clip.DurationSeconds == duration && clip.MinStartSeconds == duration && clip.Category == "calm", "V139 calm timing");
-            Check(!clip.IsAllowed(false,300000) && !clip.IsAllowed(true,duration*1000-1) &&
-                clip.IsAllowed(true,duration*1000), "V139 calm gated and duration limited");
+            Check(!clip.IsAllowed(false,300000) && !clip.IsAllowed(true,duration*1000+10999) &&
+                clip.IsAllowed(true,duration*1000+11000), "V139 calm gated and duration limited");
         }
         foreach (string id in new[] { "band-rotation", "band-open", "band-seated" })
         {
@@ -1012,6 +1029,7 @@ static class ProjectTests
         live.BuildClockMessage("", true, false, "", "", 0, 3000L, 520000L, false);
         Check(live.Clock.State == CoachPlaybackState.Plain, "V139 large elapsed gap cannot skip the remaining clip");
         int sess = host.BeginRestSession(300000L);
+        host.ActiveSurface = BreakSurface.Coach;
         Check(sess == 1 && host.AllowedClipIds(settings, 300000L).Length == 0,
             "V32 production default blocks all unreviewed coach clips");
 
@@ -1022,31 +1040,32 @@ static class ProjectTests
 
         object resp; BreakSurface? switchTo; bool prefsChanged, failedFallback;
         // 未审核片段拒绝播放
-        Check(host.TryHandleCommand("coach|start|1|seated-chest-open", settings, 300000L, false, out resp, out switchTo, out prefsChanged, out failedFallback), "coach start command handled");
+        Check(host.TryHandleCommand(CoachWire(host,"coach|start|1|seated-chest-open"), settings, 300000L, false, out resp, out switchTo, out prefsChanged, out failedFallback), "coach start command handled");
         Check(Serialize(resp).Contains("\"mode\":\"plain\"") && Serialize(resp).Contains("未通过专业审核"),
             "V32 unreviewed clip rejected in production mode");
 
         // 显式开启预览测试开关或标记 Approved 后，余时足够才放行
         host.FindClip("seated-chest-open").ReviewStatus = CoachReviewStatus.Approved;
-        Check(host.AllowedClipIds(settings, 39000L).Length == 0, "V32/V30 approved clip blocked when remaining < 40s");
-        Check(host.AllowedClipIds(settings, 40000L).SequenceEqual(new[] { "seated-chest-open" }), "V32 approved clip allowed when remaining >= 40s");
-        Check(host.TryHandleCommand("coach|start|1|seated-chest-open", settings, 60000L, false, out resp, out switchTo, out prefsChanged, out failedFallback), "approved clip start command handled");
+        host.TryHandleCommand(CoachWire(host,"coach|speed|1|100"), settings, 60000L, false, out resp, out switchTo, out prefsChanged, out failedFallback);
+        Check(host.AllowedClipIds(settings, 50999L).Length == 0, "V174 single clip needs prep and a tail");
+        Check(host.AllowedClipIds(settings, 51000L).SequenceEqual(new[] { "seated-chest-open" }), "V174 approved clip fits exactly");
+        Check(host.TryHandleCommand(CoachWire(host,"coach|start|1|seated-chest-open|" + CoachHost.SafetyVersion), settings, 60000L, false, out resp, out switchTo, out prefsChanged, out failedFallback), "approved clip start command handled");
         Check(Serialize(resp).Contains("\"mode\":\"play\"") && Serialize(resp).Contains("\"clipId\":\"seated-chest-open\""),
             "V32 approved clip transitions to play");
 
         // 器械/地面片段不保存为默认上次偏好
-        Check(host.TryHandleCommand("coach|pref|0|1|band-low-pull-proto", settings, 60000L, false, out resp, out switchTo, out prefsChanged, out failedFallback), "coach pref command handled");
+        Check(host.TryHandleCommand(CoachWire(host,"coach|pref|0|1|band-low-pull-proto"), settings, 60000L, false, out resp, out switchTo, out prefsChanged, out failedFallback), "coach pref command handled");
         Check(prefsChanged && settings.ProjectBook.Flags.CoachLastClipId == null, "V32 equipment clip never saved as default preference");
 
         // 退出跟练回普通休息且不重开自动漫步（V31）
-        Check(host.TryHandleCommand("coach|stop|1", settings, 50000L, false, out resp, out switchTo, out prefsChanged, out failedFallback), "coach stop command handled");
+        Check(host.TryHandleCommand(CoachWire(host,"coach|stop|1"), settings, 50000L, false, out resp, out switchTo, out prefsChanged, out failedFallback), "coach stop command handled");
         Check(switchTo == BreakSurface.Plain && host.CoachExitedThisBreak &&
               host.DecideBreakStartSurface(settings, false, false) == BreakSurface.Plain,
               "V31 exiting coach returns to Plain and suppresses auto-walk for this break");
 
         // 故障回退到普通休息
         host.ActiveSurface = BreakSurface.Coach;
-        Check(host.TryHandleCommand("coach|fail|1|webgl", settings, 45000L, false, out resp, out switchTo, out prefsChanged, out failedFallback), "coach fail command handled");
+        Check(host.TryHandleCommand(CoachWire(host,"coach|fail|1|webgl"), settings, 45000L, false, out resp, out switchTo, out prefsChanged, out failedFallback), "coach fail command handled");
         Check(failedFallback && switchTo == BreakSurface.Plain && host.ActiveSurface == BreakSurface.Plain,
             "V31 WebGL failure cleanly falls back to plain rest");
 
@@ -1059,5 +1078,280 @@ static class ProjectTests
             "B01 numeric clock carries remainingMs, restSession and surface");
         Check((int)clk2["clockSeq"] > (int)clk1["clockSeq"] && (bool)clk2["expired"] && (int)clk2["remainingMs"] == 0,
             "B01 clockSeq strictly increases and expired frame fires with remainingMs=0");
+    }
+
+    static string CoachWire(CoachHost host,string message)
+    {
+        if(!host.Fenced)return message;
+        if(message.StartsWith("coach|start|")){
+            if(message.Split('|').Length==4)message+="|0";
+            message+="|0|0|";
+        }
+        return message+"|"+host.CurrentPlayId+"|"+(host.LastCommand+1);
+    }
+
+    static string CoachSend(CoachHost host, SavedState settings, string body, long ms, bool paused = false)
+    {
+        object response; BreakSurface? surface; bool prefs, fallback;
+        host.TryHandleCommand(CoachWire(host,"coach|" + body), settings, ms, paused, out response, out surface, out prefs, out fallback);
+        return Serialize(response);
+    }
+
+    static void TestCoachIntervals197(string root)
+    {
+        var settings=new SavedState();
+        settings.EnsureProjectBook().Flags.CoachPreviewUnreviewed=true;
+        var dir=Path.Combine(root,"coach-smart");
+        var host=new CoachHost();
+        int added=0,calls=0,reports=0;
+        Action<int> begin=delegate(int remaining){
+            host.BeginRestSession(remaining);
+            host.ActiveSurface=BreakSurface.Coach;
+            host.BuildCoachBootMessage(settings,remaining,remaining,false);
+        };
+        host.LoadLocalPreferences(dir);
+        host.ExtendBreak=delegate(int ms){added+=ms;calls++;return true;};
+        host.SubmitPractice=delegate(string result,int? minutes){reports++;return result=="partial"&&!minutes.HasValue;};
+        host.ActivityEnabled=true;
+        // 只对临时测试对象模拟社区实验版能力，测试目录和安装目录都不产生启用标记。
+        typeof(CoachHost).GetProperty("TrainingEnabled").SetValue(host,true,null);
+        begin(300000);
+        CoachSend(host,settings,"large|1|1",300000);
+        foreach(string id in new[]{"stand-scapula","stand-shoulder-rolls","band-curl","band-seated-open"}){
+            CoachSend(host,settings,"start|1|"+id+"|"+CoachHost.SafetyVersion,300000);
+            Check(host.ActiveClipId==id,"V197 first confirmation "+id);
+            CoachSend(host,settings,"done|1|"+id,300000);
+        }
+        host.LoadLocalPreferences(dir);
+        begin(100000);
+        Check(Serialize(host.BuildCoachBootMessage(settings,100000,100000,false)).Contains("\"largeCaptions\":true"),
+            "V197 larger captions are a local preference");
+        CoachSend(host,settings,"series|2|band-curl|0|0|4|10:1*band-curl",100000);
+        Check(host.ActiveClipId=="band-curl","V197 start repeated band set");
+        for(int t=99000;t>=60000;t-=1000)host.BuildClockMessage("",true,false,"","",0,t,100000,false);
+        CoachSend(host,settings,"done|2|band-curl",60000);
+        CoachSend(host,settings,"gap|2|plus",60000);
+        Check(host.GapLeft==25000&&added==0,"V197 longer interval does not extend break by itself");
+        CoachSend(host,settings,"series|2|band-curl|0|0|2|10:",60000);
+        Check(host.ActiveClipId==null,"V197 no automatic skip or extension");
+        CoachSend(host,settings,"gap|2|extend",60000);
+        Check(calls==1&&added==9000,"V197 exact eight second shortfall and one second hand-off");
+        CoachSend(host,settings,"gap|2|extend",69000);
+        Check(calls==1,"V197 duplicate extension");
+        for(int t=68000;t>=44000;t-=1000)host.BuildClockMessage("",true,false,"","",0,t,109000,false);
+        CoachSend(host,settings,"series|2|band-curl|0|0|2|10:",44000);
+        Check(host.ActiveClipId=="band-curl","V197 same setup may continue after explicit choice");
+        CoachSend(host,settings,"done|2|band-curl",44000);
+        host.ReadyForReport=true;
+        CoachSend(host,settings,"report|2|watched|7",44000);
+        Check(reports==0,"V197 viewing cannot count minutes");
+        CoachSend(host,settings,"report|2|partial|",44000);
+        CoachSend(host,settings,"report|2|partial|",44000);
+        Check(reports==1&&!host.ReadyForReport,"V197 one voluntary report without a duration");
+        begin(160000);
+        CoachSend(host,settings,"series|3|band-curl|0|0|3|10:1*band-curl",160000);
+        CoachSend(host,settings,"done|3|band-curl",160000);
+        CoachSend(host,settings,"series|3|band-curl|0|0|2|10:",150000);
+        Check(host.ActiveClipId==null,"V197 no band repeat without this run's consent");
+        begin(160000);
+        CoachSend(host,settings,"series|4|band-curl|0|0|4|10:1*band-seated-open",160000);
+        CoachSend(host,settings,"done|4|band-curl",160000);
+        CoachSend(host,settings,"series|4|band-seated-open|0|0|2|10:",148000);
+        Check(host.ActiveClipId==null,"V197 changing band anchors requires manual review");
+        begin(160000);
+        CoachSend(host,settings,"series|5|stand-scapula|0|0|3|10:1*stand-shoulder-rolls",160000);
+        CoachSend(host,settings,"done|5|stand-scapula",160000);
+        CoachSend(host,settings,"gap|5|skip",160000);
+        CoachSend(host,settings,"series|5|stand-shoulder-rolls|0|0|1|10:",160000);
+        Check(host.ActiveClipId=="stand-shoulder-rolls","V197 immediate manual next move");
+        begin(160000);
+        CoachSend(host,settings,"series|6|stand-scapula|0|0|3|10:1*stand-shoulder-rolls",160000);
+        CoachSend(host,settings,"skip|6",160000);
+        CoachSend(host,settings,"series|6|stand-shoulder-rolls|0|0|2|10:",148000);
+        Check(host.ActiveClipId==null,"V197 no automatic next after interruption");
+        begin(45000);
+        host.EyeReserveMs=20000;
+        CoachSend(host,settings,"start|7|stand-scapula|0",45000);
+        Check(host.ActiveClipId==null,"V197 look-away reserve excluded");
+        begin(32000);
+        CoachSend(host,settings,"start|8|stand-scapula|0",32000);
+        host.Clock.SyncFromHost(2000,false,false,18000);
+        Check(host.ProtectFinish(2000,2400)&&!host.ProtectFinish(2000,2400)&&calls==2,"V197 protect the final pose once");
+    }
+
+    static void TestCoachTempoAndConsent(string root)
+    {
+        var settings = new SavedState();
+        var flags = settings.EnsureProjectBook().Flags;
+        flags.CoachPreviewUnreviewed = true;
+        string dir = Path.Combine(root, "coach-settings");
+        string file = Path.Combine(dir, CoachHost.LocalFileName);
+        string consent = "|" + CoachHost.SafetyVersion;
+        var h = new CoachHost();
+        h.LoadLocalPreferences(dir); typeof(CoachHost).GetProperty("TrainingEnabled").SetValue(h,true,null);
+        h.BeginRestSession(60000);
+        h.ActiveSurface = BreakSurface.Coach;
+        h.SpeechEnglish = h.EncourageOn = true;
+        var boot = Serialize(h.BuildCoachBootMessage(settings, 60000, 60000, false));
+        Check(boot.Contains("\"speedPct\":160") && boot.Contains("\"confirmedClipIds\":[]") &&
+            boot.Contains("\"encourageOn\":true") && boot.Contains("\"speechEnglish\":true"), "V145 fresh tempo and voice options");
+        foreach (string id in new []{"seated-knee-extend","seated-knee-lift","seated-turn","seated-hand-wave",
+            "stand-elbow-curl","stand-arm-lift","stand-side-reach","stand-side-bend",
+            "stand-side-tap","stand-heel-tap","seated-rhythm","seated-wrist-flex","stand-scapula","seated-forearm"})
+        {
+            var clip = h.FindClip(id);
+            Check(clip != null && !clip.IsAllowed(false,60000) && clip.DurationSeconds == 32 &&
+                !clip.IsAllowed(true,38999,115) && clip.IsAllowed(true,39000,115) && clip.EffectivePercent(130) == 130,
+                "V145 gentle movement metadata and rounded time " + id);
+        }
+        Check(h.Clips.Where(c => c.RequiresEquipment || c.FloorExercise || c.ClipId == "tai-chi-24")
+            .All(c => c.EffectivePercent(200) == 145 && c.EffectivePercent(130)==130 && c.EffectivePercent(85) == 85), "V155 capped tempo");
+        foreach(var clip in h.Clips)
+        {
+            foreach(int percent in new []{85,100,115,130,145,160,180,200})
+            {
+                long time=clip.TotalSeconds(percent)*1000L;
+                Check(time>=clip.DemoMs(percent)+11000&&time<clip.DemoMs(percent)+12000,"V175 per-item ceiling + margin");
+                Check(clip.IsAllowed(true,time,percent) && !clip.IsAllowed(true,time-1,percent) &&
+                    !clip.IsAllowed(false,time,percent),"V155 exact remaining time and gate "+clip.ClipId+" "+percent);
+            }
+        }
+        Check(h.FindClip("standing-pole").EffectivePercent(85) == 100 &&
+            h.FindClip("standing-pole").EffectivePercent(130) == 100, "V145 static hold keeps duration");
+        string start = "start|1|band-open";
+        Check(CoachSend(h, settings, start, 60000).Contains("安全提示") && h.ActiveClipId == null, "V145 first use requires explicit confirmation");
+        CoachSend(h, settings, start + "|999", 60000);
+        CoachSend(h, settings, start + consent, 60000, true);
+        CoachSend(h, settings, start + consent, 33103);
+        CoachSend(h, settings, "speed|1|120", 60000);
+        CoachSend(h, settings, "speed|0|130", 60000);
+        Check(!File.Exists(file) && h.SpeedPercent == 160 && h.ActiveClipId == null, "V155 invalid, paused or too short starts cannot save confirmation");
+        Check(CoachSend(h, settings, "speed|1|130", 60000).Contains("\"speedPct\":130") && File.Exists(file),
+            "V145 remember tempo locally");
+        CoachSend(h, settings, "speed|1|115", 60000);
+        Check(CoachSend(h, settings, start + consent, 60000).Contains("\"effectivePct\":115") &&
+            h.Clock.State == CoachPlaybackState.Play && h.Clock.RequiredMs == 44609,
+            "V145 equipment clip uses effective tempo");
+        Check(!Encoding.UTF8.GetString(File.ReadAllBytes(file)).Contains("band-open") &&
+            !LocalFiles.Json(settings).Contains("band-open"), "V145 confirmations stay protected outside the state and exports");
+        for (int i = 1; i <= 100; i++)
+            h.BuildClockMessage("", true, false, "", "", 0, 60000-i*13, 60000, false);
+        Check(h.Clock.PlayheadMs == 1300 && h.Clock.RemainingMs == 58700, "V145 fractional advancement conserves rest time");
+        CoachSend(h, settings, "speed|1|85|1300", 58700);
+        Check(h.Clock.PlayheadMs == 1300 && h.Clock.SpeedPercent == 85 &&
+            h.Clock.RequiredMs == 51289, "V145 slower speed takes effect from the same frame");
+        CoachSend(h, settings, "pause|1", 57700);
+        Check(h.Clock.State == CoachPlaybackState.Paused && h.Clock.PlayheadMs == 2300,
+            "V145 pause preserves adjusted progress");
+        Check(CoachSend(h, settings, "forget|1", 57700).Contains("\"confirmedClipIds\":[\"band-open\"]"),
+            "V145 do not reset in the middle of a set");
+        CoachSend(h, settings, "resume|1", 54700);
+        Check(h.Clock.State==CoachPlaybackState.Paused,"V175 tail is still needed when resuming");
+        CoachSend(h,settings,"resume|1",57700);
+        Check(h.Clock.State == CoachPlaybackState.Play && h.Clock.PlayheadMs == 2300, "V145 resume keeps the same frame");
+        CoachSend(h, settings, "skip|1", 54700);
+
+        h = new CoachHost();
+        h.LoadLocalPreferences(dir); typeof(CoachHost).GetProperty("TrainingEnabled").SetValue(h,true,null);
+        h.BeginRestSession(57000);
+        h.ActiveSurface = BreakSurface.Coach;
+        Check(h.SpeedPercent == 85 && CoachSend(h, settings, start, 64000).Contains("\"mode\":\"play\""),
+            "V145 different rest and app restart remember confirmation and tempo");
+        CoachSend(h, settings, "skip|1", 57000);
+        Check(CoachSend(h, settings, "start|1|seated-turn", 57000).Contains("安全提示"), "V145 new movement remains unconfirmed");
+        CoachSend(h, settings, "speed|1|130", 57000);
+        CoachSend(h, settings, "start|1|seated-turn" + consent, 36000);
+        Check(h.Clock.State == CoachPlaybackState.Play && h.Clock.RequiredMs == 24616, "V145 fast tempo fits a short break");
+        Check(CoachSend(h, settings, "speed|1|85", 36000).Contains("原速度") && h.Clock.SpeedPercent == 130 &&
+            h.SpeedPercent == 130 && h.Clock.State == CoachPlaybackState.Play, "V145 refuse an unfinishable tempo without interrupting playback");
+        CoachSend(h, settings, "done|1|seated-turn", 1000);
+        CoachSend(h, settings, "forget|1", 1000);
+        h = new CoachHost();
+        h.LoadLocalPreferences(dir); typeof(CoachHost).GetProperty("TrainingEnabled").SetValue(h,true,null);
+        h.BeginRestSession(60000);
+        h.ActiveSurface = BreakSurface.Coach;
+        Check(h.SpeedPercent == 130 && CoachSend(h, settings, start, 60000).Contains("安全提示"), "V145 reset remembers tempo only");
+        flags.CoachEnabled = false;
+        CoachSend(h, settings, start + consent, 60000);
+        Check(h.ActiveClipId == null && h.AllowedClipIds(settings,60000).Length == 0, "V145 coach feature switch enforced");
+        flags.CoachEnabled = true;
+        CoachSend(h, settings, start + consent, 60000);
+        h.BuildClockMessage("", true, false, "", "", 1, 0, 60000, true);
+        CoachSend(h, settings, "speed|1|100", 0);
+        Check(h.Clock.AlarmCount == 1 && h.Clock.State == CoachPlaybackState.Expired && h.SpeedPercent == 130,
+            "V145 expiry wins against delayed requests");
+        LocalFiles.SaveSecret(file, "{\"Format\":1,\"Speed\":100,\"Safety\":0,\"Confirmed\":[\"band-open\"]}");
+        h.LoadLocalPreferences(dir); typeof(CoachHost).GetProperty("TrainingEnabled").SetValue(h,true,null);
+        Check(h.SpeedPercent == 100 && Serialize(h.BuildStateMessage()).Contains("\"confirmedClipIds\":[]"),
+            "V145 changed safety wording expires confirmations");
+        File.WriteAllText(file,"invalid");
+        h.LoadLocalPreferences(dir); typeof(CoachHost).GetProperty("TrainingEnabled").SetValue(h,true,null);
+        Check(h.SpeedPercent == 160 && Serialize(h.BuildStateMessage()).Contains("\"confirmedClipIds\":[]"),
+            "V145 unreadable settings fail closed");
+        LocalFiles.SaveSecret(file, "{\"Format\":1,\"Speed\":115,\"Safety\":1,\"Confirmed\":[\"band-open\",\"seated-turn\",\"standing-pole\",\"tai-chi-24\",\"ring-gentle-squeeze-proto\",\"baduanjin\",\"baduanjin-full\"]}");
+        h = new CoachHost(); h.LoadLocalPreferences(dir); typeof(CoachHost).GetProperty("TrainingEnabled").SetValue(h,true,null); h.BeginRestSession(60000); h.ActiveSurface=BreakSurface.Coach;
+        Check(h.SpeedPercent==160 && Serialize(h.BuildCoachBootMessage(settings,60000,60000,false)).Contains("\"tempoUpgraded\":true") &&
+              Serialize(h.BuildStateMessage()).Contains("\"confirmedClipIds\":[\"seated-turn\"]"),"V177 retain unaffected safety, selectively reset revised demos only");
+        CoachSend(h,settings,"speed|1|115",60000);
+        h.LoadLocalPreferences(dir); typeof(CoachHost).GetProperty("TrainingEnabled").SetValue(h,true,null);
+        Check(h.SpeedPercent==115,"V155 restore old speed persists");
+        const string catalog="{\"partFirst\":true,\"favorites\":[\"stand-heel-tap\"],\"templates\":[[\"seated-rhythm\",\"seated-wrist-flex\"]],\"track\":true,\"recent\":[{\"id\":\"seated-turn\",\"at\":1722000000000,\"state\":\"played\"}]}";
+        var payload=Uri.EscapeDataString(catalog);
+        Check(payload.Length>240 && CoachHost.AcceptMessageLength("coach|prefs|1|"+payload) && !CoachHost.AcceptMessageLength("coach|start|1|"+payload) &&
+              !CoachHost.AcceptMessageLength("coach|prefs|1|"+new string('a',16384)),"V155 only local library accepts bounded extra length");
+        Check(CoachSend(h,settings,"prefs|1|"+payload,60000).Contains("\"catalogSaved\":true") &&
+            h.RememberRenderPolicy("fixed") && !h.RememberRenderPolicy("ultra"),"V155 device settings saved");
+        Check(h.SaveSteadyFlight(true),"V159 persist steady camera locally");
+        CoachSend(h,settings,"prefs|2|"+payload.Replace("stand-heel-tap","stand-side-tap"),60000);
+        CoachSend(h,settings,"prefs|1|"+payload.Replace("stand-heel-tap","../private"),60000);
+        CoachSend(h,settings,"forget|1",60000);
+        h = new CoachHost(); h.LoadLocalPreferences(dir); typeof(CoachHost).GetProperty("TrainingEnabled").SetValue(h,true,null);
+        string init=Serialize(h.BuildCoachBootMessage(settings,5000,60000,false));
+        Check(h.SteadyFlight && !LocalFiles.Json(settings).Contains("steadyFlight"),"V159 reload camera without cloud preference");
+        Check(h.RenderPolicy=="fixed" && init.Contains("\"favorites\":[\"stand-heel-tap\"]") && init.Contains("1722000000000") &&
+            init.Contains("\"confirmedClipIds\":[]") && init.Contains("\"allowedClipIds\":[]") && init.Contains("seated-rhythm"),
+            "V155 reject stale or malformed prefs, confirmations can be cleared separately");
+        Check(!Encoding.UTF8.GetString(File.ReadAllBytes(Path.Combine(dir,"coach-library.protected"))).Contains("seated-rhythm") &&
+            !LocalFiles.Json(settings).Contains("seated-rhythm"),"V155 favorites are protected and local only");
+        h.BeginRestSession(160000);h.ActiveSurface=BreakSurface.Coach;
+        h.BuildCoachBootMessage(settings,160000,160000,false);
+        int global=h.SpeedPercent;
+        CoachSend(h,settings,"rate|1|stand-scapula|85",160000);
+        CoachSend(h,settings,"preview|1|200",160000);
+        Check(h.PracticePct("stand-scapula")==85 && h.PracticePct("stand-side-reach")==global &&
+            h.PreviewPercent==200,"V175 preview and item speed do not replace the default");
+        Check(!LocalFiles.Json(settings).Contains("stand-scapula") &&
+            !Encoding.UTF8.GetString(File.ReadAllBytes(file)).Contains("stand-scapula"),"V175 protected item speeds");
+        h=new CoachHost();h.LoadLocalPreferences(dir); typeof(CoachHost).GetProperty("TrainingEnabled").SetValue(h,true,null);
+        Check(h.PracticePct("stand-scapula")==85 && h.SpeedPercent==global &&
+            h.PreviewPercent==200,"V175 preferences survive reopening");
+        h.BeginRestSession(160000);h.ActiveSurface=BreakSurface.Coach;
+        h.BuildCoachBootMessage(settings,160000,160000,false);
+        CoachSend(h,settings,"rate|1|stand-scapula|0",160000);
+        CoachSend(h,settings,"rate|1|band-curl|200",160000);
+        Check(h.PracticePct("stand-scapula")==global && h.PracticePct("band-curl")==global,
+              "V175 restore default, reject speed beyond active phase cap");
+        // 新版课程沿用同一个计时主机，课程语义不能靠无声页面独自决定。
+        var v177=new CoachHost();
+        typeof(CoachHost).GetProperty("TrainingEnabled").SetValue(v177,true,null);
+        v177.BeginRestSession(150000L);
+        v177.ActiveSurface=BreakSurface.Coach;v177.Independent=true;
+        Check(Serialize(v177.BuildCoachBootMessage(settings,150000,150000,false)).Contains("\"waiting\":true"),
+              "V177 standalone builder leaves clock untouched");
+        CoachSend(v177,settings,"series|1|stand-scapula|1|0|0|20:1*stand-scapula",150000);
+        int priorToken=v177.CurrentPlayId;
+        Check(v177.ActiveClipId=="stand-scapula","V177 same move twice");
+        CoachSend(v177,settings,"pause|1",149000);CoachSend(v177,settings,"rewind|1|stand-scapula",149000);
+        Check(v177.CurrentPlayId>priorToken&&v177.Clock.PlayheadMs==0&&Serialize(v177.BuildStateMessage()).Contains("\"stepId\":1"),
+              "V177 rewind replaces playback token without adding a set");
+        Check(CoachSend(v177,settings,"done|1|stand-scapula",149000).Contains("\"intervalMs\":20000"),
+              "V177 held interval follows same move");
+        CoachSend(v177,settings,"series|1|stand-scapula|0|0|1|20:",129001);
+        Check(v177.ActiveClipId==null,"V177 cannot start before break is over");
+        CoachSend(v177,settings,"series|1|stand-scapula|0|0|1|20:",129000);
+        Check(v177.ActiveClipId=="stand-scapula"&&Serialize(v177.BuildStateMessage()).Contains("\"stepId\":2"),
+              "V177 second set reuses move, receives its own step");
+        v177.EndRestSession();
+        Check(!v177.Independent&&!v177.IndependentStarted,"V177 end clears standalone state");
     }
 }

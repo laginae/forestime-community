@@ -49,6 +49,14 @@ namespace Forestime
         [DllImport(WinMM)] static extern uint waveOutOpen(out IntPtr h, uint device, ref Format fmt, IntPtr cb, IntPtr user, uint flags);
         [DllImport(WinMM)] static extern uint waveOutPrepareHeader(IntPtr h, IntPtr header, uint bytes);
         [DllImport(WinMM)] static extern uint waveOutWrite(IntPtr h, IntPtr header, uint bytes);
+        [StructLayout(LayoutKind.Sequential)]
+        struct PlaybackTime { public uint type,value,reserved; }
+        [DllImport(WinMM)] static extern uint waveOutGetPosition(IntPtr h,ref PlaybackTime time,uint length);
+        [DllImport(WinMM)] static extern uint waveOutGetNumDevs();
+        internal static bool OutputAvailable
+        {
+            get{try{return waveOutGetNumDevs()>0;}catch{return false;}}
+        }
         [DllImport(WinMM)] static extern uint waveOutReset(IntPtr h);
         [DllImport(WinMM)] static extern uint waveOutUnprepareHeader(IntPtr h, IntPtr header, uint bytes);
         [DllImport(WinMM)] static extern uint waveOutClose(IntPtr h);
@@ -112,6 +120,110 @@ namespace Forestime
         {
             int off,n; Inspect(wav,seconds,out off,out n);
         }
+
+        internal static int CueLengthMs(byte[] wav)
+        {
+            int off,n;
+            var format=Inspect(wav,18,out off,out n);
+            return (int)((n*1000L+format.perSecond-1)/format.perSecond);
+        }
+
+        // 只处理已验证的短口令。先缩短停顿，再使用波形相似叠加法（WSOLA），保持采样率和音高。
+        // 返回原数组表示不需处理，null 表示不应硬塞入当前窗口。绝不改写离线包。
+        internal static byte[] FitCue(byte[] wav,int limitMs)
+        {
+            if(limitMs==Int32.MaxValue)return wav;
+            int off,bytes;
+            var fmt=Inspect(wav,18,out off,out bytes);
+            if(bytes*1000L<=limitMs*(long)fmt.perSecond)return wav;
+            if(limitMs<350 || fmt.channels!=1 || bytes>fmt.perSecond*9)return null;
+            int hz=(int)fmt.rate, target=hz*limitMs/1000, n=bytes/2;
+            if(n>target*1.55)return null;
+            short[] src=new short[n],dst=new short[target];
+            byte[] pcm=new byte[2*target];
+            try
+            {
+                Buffer.BlockCopy(wav,off,src,0,bytes);
+                int read=0,write=0,drop=n-target,keep=hz*75/1000;
+                while(read<n)
+                {
+                    if(src[read]<-90 || src[read]>90 || drop==0){src[write++]=src[read++];continue;}
+                    int begin=read;
+                    while(read<n && src[read]>=-90 && src[read]<=90)read++;
+                    int len=read-begin,cut=Math.Min(drop,Math.Max(0,len-keep));
+                    int first=(len-cut)/2;
+                    Array.Copy(src,begin,src,write,first);
+                    Array.Copy(src,begin+first+cut,src,write+first,len-first-cut);
+                    write+=len-cut;
+                    drop-=cut;
+                }
+                if(write>target*1.40)return null;
+                if(write==target)Array.Copy(src,dst,target);
+                else StretchSpeech(src,write,dst,hz);
+                Buffer.BlockCopy(dst,0,pcm,0,pcm.Length);
+                return WriteWav(pcm,pcm.Length,hz);
+            }
+            finally
+            {
+                Array.Clear(src,0,src.Length);Array.Clear(dst,0,dst.Length);Array.Clear(pcm,0,pcm.Length);
+            }
+        }
+        static void StretchSpeech(short[] src,int input,short[] dst,int hz)
+        {
+            // 20 毫秒重叠。起音与收尾固定，搜索范围限制在预计位置的前后 7 毫秒内。
+            int hop=hz/50,block=2*hop,last=dst.Length-block,search=hz*7/1000;
+            int stride=Math.Max(1,hz/8000),sub=Math.Max(1,hz/4000);
+            Array.Copy(src,dst,block);
+            int steps=(last+hop-1)/hop;
+            for(int k=1;k<=steps;k++)
+            {
+                int pos=k*last/steps,center=k*(input-block)/steps,best=center;
+                if(k<steps)
+                {
+                    double score=Double.NegativeInfinity;
+                    for(int pass=0;pass<2;pass++)
+                    {
+                        int radius=pass==0?search:stride,step=pass==0?stride:1;
+                        int lo=Math.Max(0,best-radius),hi=Math.Min(input-block,best+radius);
+                        for(int at=lo;at<=hi;at+=step)
+                        {
+                            double cross=0,energy=1;
+                            for(int j=0;j<hop;j+=sub)
+                            {
+                                double a=dst[pos+j],b=src[at+j];
+                                cross+=a*b;energy+=a*a+b*b;
+                            }
+                            double value=2*cross/energy-.025*Math.Abs(at-center)/search;
+                            if(value>score){score=value;best=at;}
+                        }
+                    }
+                }
+                for(int j=0;j<hop;j++)
+                    dst[pos+j]=(short)(((hop-j)*dst[pos+j]+j*src[best+j])/hop);
+                Array.Copy(src,best+hop,dst,pos+hop,hop);
+            }
+        }
+
+        // 口令之间的留白由动作时间轴控制。仅去掉录音前后近乎静音的部分，保留轻声起音与收尾。
+        internal static byte[] TrimCue(byte[] data)
+        {
+            int off,size;
+            var f=Inspect(data,18,out off,out size);
+            int first=0,last=size;
+            while(first<size && Math.Abs((int)BitConverter.ToInt16(data,off+first))<64)first+=2;
+            while(last>first && Math.Abs((int)BitConverter.ToInt16(data,off+last-2))<64)last-=2;
+            if(first==last)return data;
+            first=Math.Max(0,first-(int)f.perSecond/20)/f.align*f.align;
+            last=Math.Min(size,last+(int)f.perSecond/10+f.align-1)/f.align*f.align;
+            if(first==0 && last==size)return data;
+            using(var stream=new MemoryStream())
+            using(var w=new BinaryWriter(stream)){
+                w.Write(0x46464952);w.Write(36+last-first);w.Write(0x45564157);w.Write(0x20746d66);w.Write(16);
+                w.Write(f.pcm);w.Write(f.channels);w.Write(f.rate);w.Write(f.perSecond);w.Write(f.align);w.Write(f.bits);
+                w.Write(0x61746164);w.Write(last-first);w.Write(data,off+first,last-first);
+                return stream.ToArray();
+            }
+        }
         internal static int DurationMs(byte[] wav)
         {
             int start,n;
@@ -148,7 +260,7 @@ namespace Forestime
         }
         void Open(bool capture, Format f, int n)
         {
-            if(handle!=IntPtr.Zero||closed)throw new InvalidOperationException();
+            if(handle!=IntPtr.Zero||closed||!ReleaseHeld())throw new InvalidOperationException();
             input=capture;
             IntPtr h;
             Require(input ? waveInOpen(out h,UInt32.MaxValue,ref f,IntPtr.Zero,IntPtr.Zero,0)
@@ -185,6 +297,15 @@ namespace Forestime
         }
         public void Play(byte[] wav, Action done)
         {
+            PlayObserved(wav,null,null,done);
+        }
+        // 记录首次非零播放位置，并从驱动报告的进度倒推起播时刻。无可用位置就留空。
+        internal void PlayObserved(byte[] wav,Action submitted,Action<DateTime> started,Action done)
+        {
+            PlayTracked(wav,submitted,started,delegate(bool ok){if(done!=null)done();});
+        }
+        internal void PlayTracked(byte[] wav,Action submitted,Action<DateTime> started,Action<bool> done)
+        {
             int start,n;
             Format f=Inspect(wav,90,out start,out n);
             try
@@ -193,13 +314,23 @@ namespace Forestime
                 Require(waveOutPrepareHeader(handle,hdr,HeaderBytes));prepared=true;
                 Require(waveOutWrite(handle,hdr,HeaderBytes));
                 var elapsed=System.Diagnostics.Stopwatch.StartNew();
-                watch=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(90)};
+                if(submitted!=null)submitted();
+                watch=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(started==null?90:15)};
                 watch.Tick+=delegate{
                     if(closed)return;
+                    if(started!=null){
+                        var t=new PlaybackTime{type=2}; // TIME_SAMPLES。部分设备回退到毫秒或字节。
+                        if(waveOutGetPosition(handle,ref t,12)==0&&t.value>0&&(t.type==1||t.type==2||t.type==4)){
+                            double ms=t.type==1?t.value:1000d*t.value/(t.type==2?f.rate:f.perSecond);
+                            started(DateTime.UtcNow.AddMilliseconds(-Math.Min(elapsed.Elapsed.TotalMilliseconds,ms)));
+                            started=null;
+                        }
+                    }
                     var header=(Header)Marshal.PtrToStructure(hdr,typeof(Header));
                     if((header.flags&1)!=0 || elapsed.Elapsed.TotalSeconds>n/(double)f.perSecond+3)
                     {
-                        Dispose();if(done!=null)done();
+                        bool completed=(header.flags&1)!=0;
+                        Dispose();if(done!=null)done(completed);
                     }
                 };
                 watch.Start();
@@ -228,17 +359,34 @@ namespace Forestime
             }
             return true;
         }
+        // 驱动仍持有缓冲区时禁止提前释放。最多八次递延重试，之后仅在重新打开设备时检查。
+        static readonly System.Collections.Generic.List<Func<bool>> held=new System.Collections.Generic.List<Func<bool>>();
+        internal static bool ReleaseHeld()
+        {
+            lock(held){
+                for(int i=held.Count-1;i>=0;i--)if(held[i]())held.RemoveAt(i);
+                return held.Count==0;
+            }
+        }
+        internal static void RetryRelease(Func<bool> release)
+        {
+            int attempts=0;
+            var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(150)};
+            timer.Tick+=delegate{
+                if(release()){timer.Stop();return;}
+                if(++attempts<8)return;
+                timer.Stop();
+                lock(held)held.Add(release);
+                System.Diagnostics.Trace.TraceWarning("Audio driver still busy, deferring cleanup until next device open.");
+            };
+            timer.Start();
+        }
         public void Dispose()
         {
             if(closed)return;
             closed=true;
             if(watch!=null){watch.Stop();watch=null;}
-            if(!Release())
-            {
-                var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(150)};
-                timer.Tick+=delegate{if(Release())timer.Stop();};
-                timer.Start();
-            }
+            if(!Release())RetryRelease(Release);
         }
     }
 }

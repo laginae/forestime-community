@@ -63,6 +63,7 @@ namespace Forestime
                 AutomationProperties.SetName(field, DiaryBook.Questions[i]);
                 EnableDiaryClipboard(field, C<TextBlock>("DiaryWriteStatus"));
                 body.Children.Add(field);
+                if(i==2){libraryPriority=new StackPanel();body.Children.Add(libraryPriority);}
                 sections.Children.Add(new Border { BorderBrush = Color("#E6EBE0"),
                     BorderThickness = new Thickness(0, i == 0 ? 0 : 1, 0, 0), Padding = new Thickness(0, 16, 0, 16), Child = body });
                 field.TextChanged += delegate
@@ -280,7 +281,7 @@ namespace Forestime
                 C<CheckBox>("DiaryPromptOption").IsChecked = !settings.HideDiaryPrompt;
                 C<CheckBox>("RecallPriority").IsChecked = !settings.HideYesterdayPriority;
                 C<CheckBox>("DiaryCloudOption").IsChecked = settings.ShareDiary;
-                C<CheckBox>("DiaryAiOption").IsChecked = settings.DiaryForAi;
+                RefreshDiaryService();
                 C<Button>("DiaryExportButton").IsEnabled = !diaryBroken;
                 picker.IsEnabled = !diaryBroken;
                 bool saved = diary.Entries.ContainsKey(libraryDay);
@@ -295,6 +296,7 @@ namespace Forestime
                 C<StackPanel>("DiaryEditActions").Visibility = libraryEditing ? Visibility.Visible : Visibility.Collapsed;
                 C<Button>("DiaryCancel").Visibility = saved ? Visibility.Visible : Visibility.Collapsed;
                 C<StackPanel>("DiarySections").Visibility = diaryBroken ? Visibility.Collapsed : Visibility.Visible;
+                DrawMorningPriority(libraryPriority,libraryDay,libraryFields[2],libraryEditing,false);
                 string[] values = diary.TextFor(libraryDay).Values();
                 for (int i = 0; i < values.Length; i++)
                 {

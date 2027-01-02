@@ -14,6 +14,12 @@ import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
+import android.speech.tts.UtteranceProgressListener;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
+import android.media.AudioDeviceCallback;
+import android.media.AudioDeviceInfo;
 import android.util.Base64;
 import android.view.*;
 import android.webkit.*;
@@ -35,8 +41,52 @@ public final class MainActivity extends Activity {
     private String exportContent,exportName,latestSpeech;
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private final Handler ui=new Handler(Looper.getMainLooper());
+    private long screenTicket;
+    private final Runnable screenExpiry=()->{
+        long ticket=screenTicket;
+        clearPracticeScreen();
+        post(data("activityScreen","id",ticket,"active",false));
+    };
+    private void clearPracticeScreen(){
+        ui.removeCallbacks(screenExpiry);
+        if(screenTicket>0)getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        screenTicket=0;
+    }
+    // 只有正在播放的前台页面能续期。页面卡住或被系统回收也能恢复休眠。
+    private void practiceScreen(JSONObject command){
+        long ticket=command.optLong("id",0);
+        if(ticket<=0)return;
+        if(!command.optBoolean("active",false)){
+            if(screenTicket==ticket)clearPracticeScreen();
+            return;
+        }
+        if(foreground&&hasWindowFocus()&&!broken&&!isFinishing()&&!isDestroyed()){
+            if(screenTicket==0)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            screenTicket=ticket;
+            ui.removeCallbacks(screenExpiry);ui.postDelayed(screenExpiry,15000);
+        }else clearPracticeScreen();
+        post(data("activityScreen","id",ticket,"active",screenTicket==ticket));
+    }
     private TextToSpeech speech;
     private boolean ttsReady;
+    private long cueUntil, cueGeneration;
+    private AudioFocusRequest speechFocus;
+    private String activeCue;
+    // Compare the available outputs; Android also reports existing devices at registration.
+    private Set<Integer> outputIDs;
+    private final AudioDeviceCallback audioOutput=new AudioDeviceCallback(){
+        @Override public void onAudioDevicesAdded(AudioDeviceInfo[] added){syncOutputs();}
+        @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] removed){syncOutputs();}
+    };
+    private void syncOutputs(){
+        if(!foreground||isDestroyed())return;
+        try{
+            Set<Integer> next=new HashSet<>();
+            for(AudioDeviceInfo audio:getSystemService(AudioManager.class).getDevices(AudioManager.GET_DEVICES_OUTPUTS))next.add(audio.getId());
+            if(outputIDs!=null&&!outputIDs.equals(next))interrupted();
+            outputIDs=next;
+        }catch(RuntimeException ignored){outputIDs=null;}
+    }
     private JSONObject openRequest;
     private long channelSequence;
     private JSONObject deferredResult;
@@ -102,6 +152,7 @@ public final class MainActivity extends Activity {
         if(view!=page)return;removePage();errorPage();
     }
     void closeBridge(){
+        clearPracticeScreen();
         channelSequence++;
         if(channel!=null)try{channel.close();}catch(RuntimeException ignored){}
         channel=null;
@@ -135,6 +186,8 @@ public final class MainActivity extends Activity {
     private void status(String type){
         AlarmPlan.Clock now=AlarmReceiver.clock(this);
         post(data(type,"platform","android","notifications",AlarmReceiver.channelEnabled(this,true),
+            "activityVoice",true,"activityScreen",true,"appAllowed",AlarmReceiver.notifyEnabled(this),
+            "soundAllowed",AlarmReceiver.soundAllowed(this),"exactControl",Build.VERSION.SDK_INT>=31,
             "quiet",AlarmReceiver.channelEnabled(this,false),"exact",AlarmReceiver.exact(this),
             "now",now.wall,"elapsed",now.elapsed,"boot",now.boot));
     }
@@ -150,6 +203,11 @@ public final class MainActivity extends Activity {
                 case "schedule":
                     AlarmReceiver.refresh(this,message.getJSONArray("alarms"),null,0);break;
                 case "permission":if(foreground)permission();break;
+                case "channel":
+                    if(foreground&&AlarmReceiver.notifyEnabled(this))
+                        startActivity(AlarmReceiver.channelSettings(this,message.optBoolean("sound",true)));
+                    break;
+                case "activityScreen":practiceScreen(message);break;
                 case "exact":if(foreground)exactSettings();break;
                 case "test":
                     if(!foreground)break;
@@ -157,7 +215,11 @@ public final class MainActivity extends Activity {
                         AlarmReceiver.test(this,english,message.optBoolean("sound",true));
                     else error("请先允许系统通知。","Allow system notifications first.");
                     break;
-                case "speak":if(foreground)say(message.getString("text"));break;
+                case "speak":if(foreground)say(message.getString("text"),false);break;
+                case "activityCue":
+                    String cue=message.optString("text","");
+                    if(foreground&&hasWindowFocus()&&TrainingCues.allowed(cue))say(cue,true);
+                    break;
                 case "stopSpeak":stopVoice();break;
                 case "import":case "export":if(foreground)document(message);break;
                 default:break;
@@ -192,7 +254,7 @@ public final class MainActivity extends Activity {
         catch(RuntimeException|JSONException failed){error("系统提醒需要重新安排。","System reminders need rescheduling.");}
     }
     private void document(JSONObject message)throws JSONException{
-        if(loadingFiles||requestPending)return;
+        if(loadingFiles||requestPending){error("请先完成当前系统操作。","Finish the current system action first.");return;}
         boolean write=message.getString("type").equals("export");
         Intent intent=new Intent(write?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
         if(write){
@@ -244,7 +306,11 @@ public final class MainActivity extends Activity {
                         if(out==null)throw new IOException();
                         out.write(bytes);out.flush();
                     }
-                    documentResult(data("export","ok",true,"name",name));
+                    String check;
+                    try(InputStream in=getContentResolver().openInputStream(uri)){
+                        check=ExportCheck.matches(in,bytes)?"verified":"mismatch";
+                    }catch(IOException|RuntimeException cannotRead){check="unavailable";}
+                    documentResult(data("export","ok",!"mismatch".equals(check),"check",check));
                 }else{
                     byte[] bytes;
                     try(InputStream in=getContentResolver().openInputStream(uri)){bytes=LocalPage.read(in,MAX_FILE);}
@@ -265,13 +331,42 @@ public final class MainActivity extends Activity {
             if(channel!=null)post(result);else deferredResult=result;
         });
     }
-    private void say(String text){
+    private void releaseFocus(){
+        activeCue=null;
+        AudioFocusRequest request=speechFocus;speechFocus=null;
+        if(request!=null)try{getSystemService(AudioManager.class).abandonAudioFocusRequest(request);}catch(RuntimeException ignored){}
+    }
+    private void interrupted(){
+        clearPracticeScreen();
+        stopVoice();post(data("interrupt"));
+    }
+    private boolean getFocus(){
+        releaseFocus();
+        final long marker=++cueGeneration;
+        AudioFocusRequest request=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            .setAudioAttributes(new AudioAttributes.Builder().setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+              .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE).build())
+            .setOnAudioFocusChangeListener(change->{if(change<0&&marker==cueGeneration&&speechFocus!=null)interrupted();},ui)
+            .setWillPauseWhenDucked(true).build();
+        if(getSystemService(AudioManager.class).requestAudioFocus(request)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED)return false;
+        speechFocus=request;activeCue="movement-"+marker;
+        ui.postDelayed(()->{if(marker==cueGeneration)releaseFocus();},8000);
+        return true;
+    }
+    private void say(String text,boolean motion){
         if(text.trim().isEmpty()||text.length()>300)return;
+        stopVoice();cueUntil=motion?SystemClock.elapsedRealtime()+850:0;
         latestSpeech=text;
         if(speech==null){
             speech=new TextToSpeech(this,status->ui.post(()->{
                 if(speech==null||isDestroyed())return;
                 if(status!=TextToSpeech.SUCCESS){unavailable();return;}
+                speech.setOnUtteranceProgressListener(new UtteranceProgressListener(){
+                    @Override public void onStart(String id){}
+                    @Override public void onDone(String id){ui.post(()->{if(id!=null&&id.equals(activeCue))releaseFocus();});}
+                    @Override public void onError(String id){onDone(id);}
+                    @Override public void onStop(String id,boolean interrupted){onDone(id);}
+                });
                 ttsReady=true;playSpeech();
             }));
         }else if(ttsReady)playSpeech();
@@ -279,6 +374,8 @@ public final class MainActivity extends Activity {
     private void playSpeech(){
         if(!foreground||latestSpeech==null||speech==null)return;
         String phrase=latestSpeech;latestSpeech=null;
+        boolean motion=cueUntil>0;
+        if(motion&&(SystemClock.elapsedRealtime()>cueUntil||!hasWindowFocus()))return;
         try{
             String tag=phrase.matches("(?s).*[\\u3400-\\u9fff].*")?"zh":"en";
             Voice choice=null;
@@ -289,17 +386,25 @@ public final class MainActivity extends Activity {
                 if(features!=null&&features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED))continue;
                 if(choice==null||v.getQuality()>choice.getQuality())choice=v;
             }
-            if(choice!=null&&speech.setVoice(choice)==TextToSpeech.SUCCESS&&
-               speech.speak(phrase,TextToSpeech.QUEUE_FLUSH,null,"forest-cue")==TextToSpeech.SUCCESS)return;
+            if(choice!=null&&speech.setVoice(choice)==TextToSpeech.SUCCESS){
+               if(motion&&!getFocus()){interrupted();return;}
+               if(speech.speak(phrase,TextToSpeech.QUEUE_FLUSH,null,motion?activeCue:"forest-cue")==TextToSpeech.SUCCESS)return;
+            }
         }catch(RuntimeException engineUnavailable){}
         unavailable();
     }
     private void unavailable(){
+        releaseFocus();
+        if(cueUntil>0)post(data("activityVoice","available",false));
         if(speech!=null){speech.shutdown();speech=null;}
         ttsReady=false;latestSpeech=null;
         error("请先安装对应语言的离线系统语音。","Install an offline voice for this language first.");
     }
-    private void stopVoice(){latestSpeech=null;if(speech!=null)speech.stop();}
+    private void stopVoice(){latestSpeech=null;cueUntil=0;releaseFocus();if(speech!=null)speech.stop();}
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        if(!focused&&foreground)interrupted();
+    }
     private void checkIntent(Intent intent){
         if(intent==null||!"cn.forestime.community.mobile.SHOW".equals(intent.getAction()))return;
         String id=intent.getStringExtra("id"),kind=intent.getStringExtra("kind");
@@ -312,10 +417,16 @@ public final class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);checkIntent(intent);deliverOpen();}
     @Override protected void onResume(){
         super.onResume();foreground=true;active=new WeakReference<>(this);
+        syncOutputs();
+        try{getSystemService(AudioManager.class).registerAudioDeviceCallback(audioOutput,ui);}catch(RuntimeException ignored){}
         if(page!=null){page.resumeTimers();page.onResume();}
         refresh();status("resume");status("status");deliverOpen();
     }
     @Override protected void onPause(){
+        clearPracticeScreen();
+        post(data("interrupt"));
+        try{getSystemService(AudioManager.class).unregisterAudioDeviceCallback(audioOutput);}catch(RuntimeException ignored){}
+        outputIDs=null;
         foreground=false;if(active.get()==this)active.clear();
         stopVoice();if(page!=null)page.onPause();super.onPause();
     }

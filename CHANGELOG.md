@@ -1,4 +1,18 @@
-# Forestime Community 更新记录
+# Forestime Community · 更新记录
+
+## [v2.0.0](https://github.com/laginae/forestime-community/releases/tag/community-v2.0.0) · 正式版 / Stable release
+
+[Windows](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-Windows.zip) · [完整源码 / Source](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-source.zip) · [SHA-256](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/SHA256SUMS.txt)
+
+- 新增 OpenRouter 三种文本模型，流式回复兼容空白用量尾帧。切换后请重新核对自动报告和正文授权。新增社区实验室与移动端部署指引。
+- Choose among three OpenRouter text models. The app now recognizes empty usage events after streamed replies and resets automatic sharing when switching services. See Community labs and the mobile deployment guide.
+
+- 日周月季年计划与甘特图可启动计时，日历可比较原计划和实际工作。支持继续专注、长休周期、声景与远眺。
+- 增加未来林地、项目纪念林、康德与星穹书斋。高分屏布局、飞行资源调度和远景林冠更新。
+- 增加数据恢复预演、加密迁移、流式完整性校验、DeepSeek 和 OpenRouter 文本服务。说明实验跟练与柔光的边界。
+- 移动网页增加手工计划与训练交换。没有新增自动跨设备同步。
+- Five planning horizons, Gantt chart, calendar comparisons, overtime and break controls. Explore the future grove and the fifth residence. New restore checks, optional text providers, manual phone exchange and experimental movement and display tools.
+
 
 ## [v1.44.0 正式版](https://github.com/laginae/forestime-community/releases/tag/community-v1.44.0) · MPL 2.0
 
@@ -14,7 +28,7 @@
 - 林间问道增加四处居所。每累计 12、36、72、120 棵获得一枚木签，顺序任选，回访不扣树。西院禅壁和竹林石刻可直接阅读，室内还有阳明七笺及两套哲学摘句。
 - Windows 可选 MiMo 问答、录音转写、分角色朗读和固定提示离线包。可单独配置 OpenRouter。默认不共享其他应用的密钥。
 - 移动工程提供独立的 Android、iOS 与离线网页实现。Android 包为测试签名。iOS 需用 Xcode 构建，暂未提供 IPA。
-- 继续支持本地 JSON 地图、桌宠外观及离线[扩展工坊](tools/扩展工坊.html)。
+- 继续支持本地 JSON 地图、桌宠外观及离线扩展工坊（见源码包 `tools/扩展工坊.html`）。
 
 ### 升级注意
 

@@ -38,8 +38,7 @@ namespace Forestime
             bool inMini = host == mini;
             if (inMini && miniIdeaOpen) return;
             Border card;
-            using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Forestime.RestWorkEditor.xaml"))
-                card = (Border)XamlReader.Load(stream);
+            card = DesktopViews.Load<Border>("RestWorkEditor");
             card.Resources.MergedDictionaries.Add(window.Resources);
             var name = (TextBox)card.FindName("DraftName");
             var plan = (TextBox)card.FindName("DraftPlan");
@@ -178,8 +177,7 @@ namespace Forestime
                 return;
             }
             Border card;
-            using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Forestime.RestWorkEditor.xaml"))
-                card = (Border)XamlReader.Load(stream);
+            card = DesktopViews.Load<Border>("RestWorkEditor");
             card.Resources.MergedDictionaries.Add(window.Resources);
 
             var name = (TextBox)card.FindName("DraftName");
@@ -273,6 +271,7 @@ namespace Forestime
             if (owner != null && owner.IsVisible) host.Owner = owner;
             else if (window.IsVisible) host.Owner = window;
             host.Resources.MergedDictionaries.Add(window.Resources);
+            WindowLifetime.Attach(host.Owner ?? window, host);
 
             EventHandler closed = delegate { restEditorHost = null; dismissRestEditor = null; };
             Action close = delegate

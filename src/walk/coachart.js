@@ -35,22 +35,145 @@ function seam(parent,mat,r,points){
   const curve=new T.CatmullRomCurve3(points.map(a=>new T.Vector3(...a)));
   return shape(parent,new T.TubeGeometry(curve,Math.max(10,points.length*4),r,6,false),mat);
 }
+
+// 掌缘在指根处略宽，掌根向前臂收圆。局部 +Z 为掌面，最突出处始终为 19 mm。
+export function handSurface(wrist,skin,trim){
+  shape(wrist,loft([
+    [-.085,.016,.006,.002],[-.080,.028,.010,.001],[-.072,.035,.012],
+    [-.060,.037,.014],[-.043,.035,.017],[-.029,.033,.019],
+    [-.015,.029,.018],[-.005,.025,.018],[.004,.021,.017],[.011,.017,.013]
+  ],24),skin);
+  // 掌根的圆角贴入前臂，手腕外翻时也保持连接。
+  ell(wrist,skin,0,.0008,-.003,.023,.021,.0155);
+  // 腕带应环绕前臂。屈腕时不跟随手掌转向，避免掌撑时被墙面切去半圈。
+  const cuff=group(wrist);
+  shape(cuff,loft([[-.012,.027],[-.010,.031],[-.007,.0315],[.005,.032],[.009,.0325],[.012,.028]],24),trim);
+  return cuff;
+}
+
+// 大腿和脚踝环带共用衣裤的径向截面，不单独猜测衣物厚度。
+const legContour=[[-.10,.26],[-.055,.9],[.03,1.08],[.15,1.16],[.35,1.11],[.62,.98],[.82,.91],[.91,.89],[.96,.87],[1,.86],[1.04,.84],[1.09,.845],[1.16,.86],[1.32,.885],[1.47,.82],[1.7,.705],[1.9,.64],[2,.61],[2.04,.33]];
+export function legProfile(at){
+  for(let i=1;i<legContour.length;i++){
+    const [b,s]=legContour[i];
+    if(at<=b){
+      const [a,r]=legContour[i-1];
+      return r+(s-r)*(at-a)/(b-a);
+    }
+  }
+  return legContour.at(-1)[1];
+}
 function group(parent){const obj=new T.Group();parent.add(obj);return obj}
+// 沿整条肢体构造一层连续表面。肘、膝处按骨骼的局部夹角连续旋转截面，
+// 不靠两个圆柱与一个球重叠，伸屈时不会出现端盖或深色接缝。
+function contour(parent,mat,leg){
+  const rings=leg?legContour:
+    [[-.04,.72],[.12,1.10],[.33,1.07],[.53,.97],[.72,.94],[.85,.90],[.91,.855],[.96,.827],[1,.815],[1.04,.814],[1.09,.84],[1.16,.88],[1.3,.90],[1.47,.827],[1.67,.71],[1.87,.605],[2,.54],[2.035,.28]];
+  const n=16,g=new T.BufferGeometry(),idx=[],cs=[],ss=[];
+  for(let j=0;j<n;j++){cs.push(Math.cos(j*tau/n));ss.push(Math.sin(j*tau/n));}
+  for(let i=1;i<rings.length;i++)for(let j=0;j<n;j++){
+    const a=(i-1)*n+j,b=(i-1)*n+(j+1)%n;
+    idx.push(a,a+n,b,b,a+n,b+n);
+  }
+  g.setIndex(idx);
+  const coords=new T.BufferAttribute(new Float32Array(rings.length*n*3),3).setUsage(T.DynamicDrawUsage);
+  const normals=new T.BufferAttribute(new Float32Array(rings.length*n*3),3).setUsage(T.DynamicDrawUsage);
+  g.setAttribute('position',coords);g.setAttribute('normal',normals);
+  const skin=shape(parent,g,mat);
+  skin.frustumCulled=false;
+  const u=new T.Vector3(),v=u.clone(),p=u.clone(),q=u.clone(),r=u.clone(),c=u.clone(),normal=u.clone(),axis=u.clone(),tangent=u.clone();
+  let lastRadius;
+  return (a,b,d,radius)=>{
+    // 手臂运动时双腿常保持不变，直接复用上次的曲面和显存。关节须完全相同。
+    if(lastRadius===radius && p.x===a[0] && p.y===a[1] && p.z===a[2] &&
+       q.x===b[0] && q.y===b[1] && q.z===b[2] && r.x===d[0] && r.y===d[1] && r.z===d[2])return;
+    lastRadius=radius;
+    p.fromArray(a);q.fromArray(b);r.fromArray(d);
+    u.subVectors(q,p).normalize();v.subVectors(r,q).normalize();
+    axis.crossVectors(u,v);
+    if(axis.lengthSq()<.0001)axis.crossVectors(u,Math.abs(u.z)<.80?axis.set(0,0,1):axis.set(1,0,0));
+    axis.normalize();
+    const bend=Math.min(1,Math.max(0,(1-u.dot(v))*.5));
+    for(let i=0;i<rings.length;i++){
+      const [f,rw]=rings[i];
+      if(f<1)c.lerpVectors(p,q,f);else c.lerpVectors(q,r,f-1);
+      const m=Math.max(0,Math.min(1,(f-.86)/.28));
+      tangent.lerpVectors(u,v,m*m*(3-2*m)).normalize();
+      normal.crossVectors(axis,tangent).normalize();
+      const rad=rw*radius,weight=bend*Math.max(0,1-Math.abs(f-1)*5);
+      // 关节内侧压缩、外侧保留圆弧，避免弯折时内侧鼓成硬球。
+      const [fa,ra]=rings[Math.max(0,i-1)],[fb,rb]=rings[Math.min(rings.length-1,i+1)];
+      const slope=-(rb-ra)/(fb-fa)*(leg?.15:.16);
+      for(let j=0;j<n;j++){
+        const x=cs[j],y=ss[j],h=y*rad*(1+weight*(y>0?-.28:.035));
+        const h1=axis.x*x,h2=axis.y*x,h3=axis.z*x,k=i*n+j;
+        coords.setXYZ(k,c.x+h1*rad+normal.x*h,c.y+h2*rad+normal.y*h,c.z+h3*rad+normal.z*h);
+        normals.setXYZ(k,h1+normal.x*y+tangent.x*slope,h2+normal.y*y+tangent.y*slope,h3+normal.z*y+tangent.z*slope);
+      }
+    }
+    coords.needsUpdate=normals.needsUpdate=true;
+  };
+}
+
+// 只合并同一骨骼上的固定饰件。保留原始三角形和共享材质，换装、眼神、指节和转动独立。
+// 不跨骨骼合并，也不碰带 UV 的贴图、透明物、动态属性或需要单独显隐的物件。
+export function batchCoachDetails(parent){
+  const sets=new Map();
+  for(const mesh of parent.children){
+    if(!mesh.isMesh || mesh.children.length || mesh.name || !mesh.visible || !mesh.castShadow || !mesh.receiveShadow)continue;
+    const mat=mesh.material,geo=mesh.geometry;
+    if(!mat.isMeshPhongMaterial || mat.transparent || mat.map || mat.normalMap || mat.vertexColors ||
+       !geo.index || !geo.attributes.normal || geo.attributes.position.usage!==T.StaticDrawUsage)continue;
+    if(!sets.has(mat))sets.set(mat,[]);
+    sets.get(mat).push(mesh);
+  }
+  const point=new T.Vector3(),normalMatrix=new T.Matrix3();
+  for(const [material,meshes] of sets){
+    if(meshes.length<2)continue;
+    const count=meshes.reduce((n,m)=>n+m.geometry.attributes.position.count,0);
+    const indices=meshes.reduce((n,m)=>n+m.geometry.index.count,0);
+    const positions=new Float32Array(count*3),normals=new Float32Array(count*3);
+    const index=count<65535?new Uint16Array(indices):new Uint32Array(indices);
+    let offset=0,at=0;
+    for(const mesh of meshes){
+      mesh.updateMatrix();
+      normalMatrix.getNormalMatrix(mesh.matrix);
+      const g=mesh.geometry,{position:p,normal:n}=g.attributes;
+      for(let v=0;v<p.count;v++){
+        point.fromBufferAttribute(p,v).applyMatrix4(mesh.matrix).toArray(positions,3*(offset+v));
+        point.fromBufferAttribute(n,v).applyNormalMatrix(normalMatrix).toArray(normals,3*(offset+v));
+      }
+      for(let i=0;i<g.index.count;i++)index[at++]=offset+g.index.getX(i);
+      offset+=p.count;
+      parent.remove(mesh);
+      g.dispose();
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.BufferAttribute(positions,3));
+    geo.setAttribute('normal',new T.BufferAttribute(normals,3));
+    geo.setIndex(new T.BufferAttribute(index,1));
+    shape(parent,geo,material);
+  }
+}
 export function makeOutfit(rig){
   const {root,skinMat:skin,hairMat:hair,hairHighlightMat:gloss,eyeDarkMat:ink,eyeWhiteMat:ivory,cheekMat:rose,topMat:cloth,trimMat:gold,pantsMat:pants}=rig;
   const waist=rig.pelvisNode=group(root),top=rig.torsoNode=group(root),head=rig.headNode=group(root);
   const accent=rig._trackMat(new T.MeshPhongMaterial({color:'#182f39',shininess:8}));
   const blush=rig._trackMat(new T.MeshPhongMaterial({color:'#ed8f79',transparent:true,opacity:.46,depthWrite:false}));
-  shape(waist,loft([[-.085,.114,.075],[-.065,.158,.111],[-.02,.174,.132],[.008,.175,.131],[.04,.156,.111],[.105,.136,.091]]),pants);
-  shape(top,loft([[.397,.084,.074],[.47,.069,.064],[.528,.054,.053],[.62,.06,.063]]),skin);
+  // 在髋上保留连续裤腰面，向腿根收成柔和弧线。
+  shape(waist,loft([[-.085,.068,.062],[-.068,.122,.085],[-.032,.159,.112],[.009,.171,.124],[.04,.154,.115],[.102,.136,.092]],36),pants);
+  shape(top,loft([[.399,.098,.073],[.482,.089,.075],[.528,.065,.061,-.003],[.567,.063,.061,-.005],[.631,.069,.066,-.008]],32),skin);
   // 轻运动半拉链上衣，圆肩、侧缝、双层领边、下摆及一枚小树叶。
-  shape(top,loft([[-.013,.17,.125],[.01,.174,.127],[.056,.168,.125],[.123,.151,.116],[.192,.15,.113],
+  shape(top,loft([[-.022,.162,.122],[-.014,.179,.131],[.003,.182,.137],[.032,.18,.132],[.061,.17,.126],[.123,.151,.116],[.192,.15,.113],
     [.289,.171,.13,-.004],[.36,.19,.134,-.005],[.415,.216,.116],[.45,.218,.094],[.474,.195,.082],[.496,.112,.071],[.51,.076,.068]]),cloth);
-  shape(top,loft([[.009,.175,.129],[.031,.174,.128],[.038,.172,.127]]),accent);
-  shape(top,loft([[.037,.173,.128],[.044,.172,.127]]),gold);
-  shape(top,loft([[.484,.119,.077],[.51,.088,.076],[.531,.081,.071]]),accent);
-  shape(top,loft([[.525,.084,.074],[.533,.082,.073]]),gold);
-  seam(top,accent,.005,[[0,.527,-.075],[0,.477,-.091],[0,.426,-.113],[0,.369,-.14],[0,.32,-.14]]);
+  const hem=loft([[-.035,.169,.128],[-.029,.18,.135],[-.015,.183,.136],[.009,.184,.139]],36);
+  const y=hem.attributes.position;
+  for(let i=0;i<y.count;i++)y.setY(i,y.getY(i)-.018*(1-Math.abs(y.getX(i))/.184));
+  hem.computeVertexNormals();shape(top,hem,accent);
+  shape(top,loft([[.007,.184,.139],[.013,.183,.138]],36),gold);
+  shape(top,loft([[.464,.153,.078],[.485,.12,.086],[.509,.085,.077],[.522,.077,.072]],32),cloth);
+  shape(top,loft([[.515,.081,.076],[.521,.079,.074]],32),gold);
+  seam(top,accent,.004,[[0,.517,-.075],[0,.477,-.091],[0,.426,-.113],[0,.369,-.14],[0,.32,-.14]]);
   ell(top,gold,0,.432,-.119,.008,.017,.004);
   for(const s of [-1,1]){
     seam(top,gold,.0042,[[s*.076,.495,-.058],[s*.13,.48,-.068],[s*.168,.462,-.069],[s*.207,.43,-.054]]);
@@ -90,14 +213,18 @@ export function makeOutfit(rig){
   ell(head,hair,-.074,.079,-.083,.047,.033,.04,.69);
   seam(head,gloss,.0028,[[-.028,.125,-.1],[.012,.111,-.135],[.064,.088,-.14],[.103,.059,-.106]]);
   seam(head,gloss,.0023,[[-.036,.123,-.109],[-.068,.099,-.119],[-.097,.06,-.111]]);
-  rig.eyeGroups=[];
+  rig.eyeGroups=[];rig.gazes=[];
+  const irisTint=rig._trackMat(new T.MeshPhongMaterial({color:'#673d2c',shininess:16}));
   for(const s of [-1,1]){
     const eye=group(head);
     eye.position.set(.046*s,-.012,-.119);eye.rotation.y=-.36*s;
     rig.eyeGroups.push(eye);
     ell(eye,ivory,0,0,0,.022,.016,.005);
-    ell(eye,ink,0,.0005,-.004,.013,.016,.005);
-    ell(eye,ivory,.004,.006,-.01,.004,.004,.002);
+    const iris=group(eye);rig.gazes.push(iris);
+    ell(iris,irisTint,0,.001,-.004,.013,.015,.005);
+    ell(iris,ink,.0002,.002,-.007,.009,.011,.004);
+    ell(iris,ivory,.004,.006,-.011,.0038,.0036,.0016);
+    ell(iris,ivory,-.004,-.003,-.011,.0016,.0014,.001);
     seam(eye,hair,.0025,[[-.023,.003,-.001],[-.013,.014,-.004],[0,.017,-.005],[.014,.014,-.004],[.023,.005,-.001]]);
     seam(head,hair,.004,[[.023*s,.025,-.124],[.048*s,.033,-.116],[.073*s,.026,-.101]]);
     ell(head,blush,.068*s,-.046,-.104,.021,.009,.003).rotation.y=-s*.62;
@@ -105,21 +232,23 @@ export function makeOutfit(rig){
   ell(head,skin,0,-.043,-.124,.012,.012,.012);
   seam(head,rose,.0038,[[-.023,-.072,-.115],[0,-.08,-.114],[.023,-.071,-.115]]);
   // 局部截面按解析骨骼长度缩放，沿身体方向渐细。端部重叠消除关节的缝隙。
-  function limb(name,rows,mat,jointMat,trim){
-    const mesh=shape(root,loft(rows,18),mat);
-    const joint=ell(root,jointMat,0,0,0,1,1,1);
-    mesh.name=name;
+  function limb(mat,trim){
+    const mesh=group(root),joint=mat?ell(root,mat,0,0,0,1,1,1):group(root);
     if(trim)shape(mesh,loft(trim,18),gold);
     return {mesh,joint};
   }
-  for (const side of ['L','R']){
-    rig['thigh'+side]=limb('thigh',[[-.61,.7],[-.53,1.06],[-.36,1.16],[-.15,1.07],[.12,.94],[.38,.89],[.5,.86]],pants,pants);
-    rig['shin'+side]=limb('shin',[[-.5,1.12],[-.36,1.09],[-.18,1.16],[.02,1.08],[.24,.89],[.41,.82],[.45,.86],[.5,.79]],pants,pants,[[.38,.85],[.4,.855]]);
-    rig['upperArm'+side]=limb('sleeve',[[-.51,.79],[-.32,1.08],[-.1,.99],[.031,.92],[.069,.88],[.34,.90],[.5,.80]],skin,cloth);
+  for(const side of ['L','R']){
+    rig['legShape'+side]=contour(root,pants,true);
+    rig['armShape'+side]=contour(root,skin,false);
+    rig['thigh'+side]=limb(null);
+    rig['shin'+side]=limb(pants,[[.38,.883],[.4,.887]]);
+    rig['upperArm'+side]=limb(cloth);
     const sleeve=rig['upperArm'+side].mesh;
-    shape(sleeve,loft([[-.555,1.03],[-.495,1.213],[-.39,1.32],[-.26,1.33],[-.1,1.21],[.036,1.18],[.061,1.18]],20),cloth);
-    shape(sleeve,loft([[.01,1.207],[.038,1.206]],20),gold);
-    rig['forearm'+side]=limb('forearm',[[-.5,1.03],[-.38,1.11],[-.21,1.14],[.031,1.01],[.35,.777],[.51,.71]],skin,skin);
+    // 袖山收进肩面，抬臂时延续到腋下的曲面。袖口留一道细折边。
+    shape(sleeve,loft([[-.607,.16],[-.583,.618],[-.538,.969],[-.472,1.18],[-.398,1.27],[-.276,1.30],
+      [-.16,1.26],[-.062,1.193],[-.025,1.228],[.005,1.178],[.048,1.203],[.063,1.161],[.066,1.048]],24),cloth);
+    shape(sleeve,loft([[.004,1.197],[.018,1.216],[.034,1.208]],24),gold);
+    rig['forearm'+side]=limb(null);
   }
 }
 
@@ -130,10 +259,14 @@ export function sneaker(side,upper,sole,trim){
   shape(ankle,loft([[-.116,.049,.118,-.044],[-.108,.055,.118,-.044],[-.092,.055,.118,-.044]]),sole);
   shape(ankle,loft([[-.092,.054,.116,-.043],[-.077,.053,.116,-.043],[-.062,.05,.105,-.037],[-.04,.045,.069,-.004],[-.026,.043,.047,0]]),upper);
   shape(ankle,loft([[-.034,.046,.049],[-.021,.045,.047],[-.013,.044,.045]]),trim);
-  for(let i=0;i<3;i++){
-    const z=-.053-i*.017, y=-.027-i*.009;
-    seam(ankle,sole,.003,[[-.028,y-.011,z],[0,y-.005,z],[.028,y-.011,z]]);
-  }
+  // 依鞋楦曲面取鞋孔与鞋带中点，避免鞋带陷入鞋面只露出几截。
+  const lace=(x,t)=>{
+    const rx=.045+.005*t,rz=.069+.036*t,z=-.004-.033*t;
+    return [x,-.04-.022*t,z-rz*Math.sqrt(1-(x/rx)**2)-.003];
+  };
+  for(const [a,b] of [[.015,.458],[.46,.905]])for(const s of [-1,1])
+    seam(ankle,sole,.0021,[lace(s*.021,a),lace(s*.012,.74*a+.26*b),lace(0,(a+b)/2),lace(-s*.012,.26*a+.74*b),lace(-s*.021,b)]);
+  seam(ankle,trim,.002,[[side*.051,-.068,-.046],[side*.054,-.078,-.015],[side*.047,-.074,.017],[side*.038,-.066,.035]]);
   return ankle;
 }
 
@@ -272,4 +405,10 @@ export function porch(stage){
   stage.contactShadow=shape(group,radial,shadowMat(),0,.002,0);
   stage.contactShadow.rotation.x=-Math.PI/2;
   stage.footShadows=[0,1].map(()=>{const m=shape(group,radial,shadowMat(),0,.0025,0);m.rotation.x=-Math.PI/2;m.scale.set(.28,.42,1);return m});
+  // 手掌的接触阴影只落在真正接触的支撑面上，不能反过来投影到手指。
+  stage.handShadows=[0,1].map(()=>{
+    const m=shape(group,radial,shadowMat(),0,0,0);
+    m.visible=m.castShadow=m.receiveShadow=false;return m;
+  });
+  for(const m of [stage.contactShadow,...stage.footShadows])m.castShadow=m.receiveShadow=false;
 }

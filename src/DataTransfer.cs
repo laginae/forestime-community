@@ -16,6 +16,7 @@ namespace Forestime
         [DataMember] public string App = "Forestime";
         [DataMember] public int Format = 1;
         [DataMember] public string ExportedUtc = "";
+        [DataMember(EmitDefaultValue=false)] public string StateDigest, DiaryDigest, HomeDigest;
         [DataMember] public int Trees;
         [DataMember] public int Tasks;
         [DataMember] public int DiaryDays;
@@ -32,8 +33,14 @@ namespace Forestime
 
     internal sealed class BackupPreview
     {
+        internal MigrationCheck Check;
         internal int Trees;
         internal int Tasks;
+        internal int Plans, Links, MissingLinks, Ideas, Reports;
+        internal long WorkTicks, RestTicks;
+        internal string FirstDiary, LastDiary, ExportedUtc;
+        internal string PreviewStamp {get;set;}
+        internal bool HashesChecked;
         internal int DiaryDays;
         internal int Places;
         internal int Keepsakes;
@@ -46,7 +53,7 @@ namespace Forestime
         internal int ReadingReviews;
         internal int ReadingCustomCards;
         internal int LeisureFieldGuide;
-        internal bool FutureProjectSchema;
+        internal bool FutureProjectSchema, FutureWorkflow;
         internal bool FutureHomeSchema;
         internal string ProjectLossWarning = "";
         internal string HomeImportWarning = "";
@@ -90,28 +97,37 @@ namespace Forestime
         const int MaxStateBytes = 32 * 1024 * 1024;
         const int MaxDiaryBytes = 16 * 1024 * 1024;
 
-        // 迁移的是用户选择的历史和偏好。云端副本可能含邮箱、设备名、冲突旧值或已删除记录。
-        // 在导出副本和导入预览两个方向都清理，绝不把来源设备的授权视为新设备的授权。
-        static void DetachDevice(SavedState state)
+        // 压缩包、独立 JSON、相邻日志和输出目标使用同样的路径检查。
+        internal static void RegularPath(string file)
         {
-            state.Cloud = new SyncOptions();
-            state.DiaryForAi = state.ShareDiary = false;
-            if (state.Digests != null)
-                state.Digests.Automatic = state.Digests.Weekly = state.Digests.Monthly = false;
-            if (state.ProjectBook != null && state.ProjectBook.Flags != null)
-                state.ProjectBook.Flags.CoachPreviewUnreviewed = false;
-            var rules = state.Reminders == null ? null : state.Reminders.Rules;
-            state.Reminders = new ReminderBook();
-            if (rules != null)
-                foreach (var item in rules)
+            string path=Path.GetFullPath(file);
+            if(path.IndexOf(':',2)>=0)throw new IOException("请选择普通文件。");
+            var parts=new Stack<string>();
+            while(!String.IsNullOrEmpty(path))
+            {
+                parts.Push(path);
+                path=Path.GetDirectoryName(path);
+            }
+            while(parts.Count>0)
+            {
+                try
                 {
-                    var rule = item.Value;
-                    if (rule == null || String.IsNullOrWhiteSpace(rule.Id) || rule.Id != item.Key) continue;
-                    rule.Enabled = false;
-                    rule.Token = Guid.NewGuid().ToString("N");
-                    state.Reminders.Rules.Add(item.Key, rule);
+                    if((File.GetAttributes(parts.Pop())&FileAttributes.ReparsePoint)!=0)
+                        throw new IOException("存档路径含链接或重定向，请选择本机普通目录。");
                 }
-            state.PendingReminder = state.PendingBreakOffer = false;
+                catch(FileNotFoundException){}
+                catch(DirectoryNotFoundException){}
+            }
+        }
+
+        internal static void CheckCapacity(string state,string diary,string home)
+        {
+            if(LocalFiles.Utf8.GetByteCount(state)>MaxStateBytes)
+                throw new InvalidDataException("主数据超过迁移包 32 MiB 上限，本机数据不变。请先复制完整数据目录，再分别导出工作记录。");
+            if(diary!=null && LocalFiles.Utf8.GetByteCount(diary)>MaxDiaryBytes)
+                throw new InvalidDataException("三行日志超过 16 MiB 上限，本机数据不变。可按日期分批导出日志。");
+            if(home!=null && LocalFiles.Utf8.GetByteCount(home)>HomeStateStore.MaxFileBytes)
+                throw new InvalidDataException("林地记录超过 8 MiB 上限，本机数据不变。请先单独备份林地存档。");
         }
 
         // 默认迁移包不包含本机私有项目资料与木屋本地扩展（T05 / V15）；仅当用户显式勾选时才携带。
@@ -128,25 +144,48 @@ namespace Forestime
         internal static BackupPreview ExportPackage(string destinationZip, SavedState state, DiaryBook diary, bool diaryBroken, string diaryPath, bool includeProjects, string homeStateDir, bool includeLocalExtensions)
         {
             if (String.IsNullOrWhiteSpace(destinationZip)) throw new ArgumentException("请选择保存路径。");
-            var cleanState = LocalFiles.Parse<SavedState>(LocalFiles.Json(state ?? new SavedState()));
-            DetachDevice(cleanState);
-            if (cleanState.Timer != null && cleanState.Timer.State == (int)RunState.Running)
-            {
-                cleanState.Timer.State = (int)RunState.Idle;
-                cleanState.Timer.IsBreak = false;
-                cleanState.Timer.IsLongBreak = false;
-                cleanState.Timer.IsBreakDelay = false;
-                cleanState.Timer.IsReminderDelay = false;
+            RegularPath(destinationZip);
+            if(!destinationZip.EndsWith(".zip",StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("保存目标必须是 .zip 文件。");
+            return WriteBackup(destinationZip,null,state,diary,diaryBroken,diaryPath,includeProjects,homeStateDir,includeLocalExtensions);
+        }
+
+        // 密码迁移仅在内存中使用同一份白名单与迁移包校验，避免生成临时明文 ZIP。
+        internal static byte[] PortableWork(SavedState state, DiaryBook diary, bool projects, string root, bool home)
+        {
+            using(var buffer=new MemoryStream()){
+                try{
+                    WriteBackup(null,buffer,state,diary,false,null,projects,root,home);
+                    var bytes=buffer.ToArray();
+                    var verified=InspectPortable(bytes);
+                    if(!verified.HashesChecked||verified.HasDiary!=(diary!=null))throw new InvalidDataException();
+                    return bytes;
+                }finally{Array.Clear(buffer.GetBuffer(),0,(int)buffer.Length);}
             }
-            // 本机专用外观、收藏视角与飞行模式偏好不写入离线迁移包，与文档隐私边界保持一致
-            cleanState.TravelerStyle = null;
-            cleanState.TreePin = null;
-            cleanState.TreeRoundSession = null;
-            cleanState.FavoriteWalkSpot = null;
-            cleanState.WalkFlightMode = null;
+        }
+
+        internal static BackupPreview InspectPortable(byte[] bytes)
+        {
+            if(bytes==null||bytes.Length<1||bytes.Length>MaxArchiveBytes)throw new InvalidDataException();
+            var result=ReadBackup(null,bytes);
+            if(!result.HashesChecked)throw new InvalidDataException();
+            return result;
+        }
+
+        static BackupPreview WriteBackup(string destinationZip,MemoryStream buffer,SavedState state,DiaryBook diary,bool diaryBroken,string diaryPath,bool includeProjects,string homeStateDir,bool includeLocalExtensions)
+        {
+            var cleanState = LocalFiles.Parse<SavedState>(LocalFiles.Json(state ?? new SavedState()));
+            StripDeviceState(cleanState);
+            if(buffer!=null&&diary==null&&cleanState.Digests!=null&&cleanState.Digests.Reports!=null){
+                var reports=cleanState.Digests.Reports;
+                foreach(var k in reports.Where(x=>x.Value!=null&&(x.Value.UsesDiary||x.Value.ActionUsesDiary)).Select(x=>x.Key).ToArray())
+                    reports.Remove(k);
+            }
             if (!includeProjects)
             {
                 cleanState.ProjectBook = null;
+                if (cleanState.Planner != null)
+                    foreach (var plan in cleanState.Planner.Items.Values) plan.ProjectId = null;
                 cleanState.DraftProjectChoice = null;
                 if (cleanState.NextWork != null) cleanState.NextWork.ProjectChoice = null;
                 if (cleanState.Digests != null && cleanState.Digests.Reports != null)
@@ -170,6 +209,7 @@ namespace Forestime
             }
             else if (diaryBroken && !String.IsNullOrEmpty(diaryPath) && File.Exists(diaryPath))
             {
+                RegularPath(diaryPath);
                 diaryJson = File.ReadAllText(diaryPath, LocalFiles.Utf8);
             }
 
@@ -181,6 +221,7 @@ namespace Forestime
             bool exportedHome = false;
             if (includeLocalExtensions && !String.IsNullOrWhiteSpace(homeStateDir))
             {
+                RegularPath(Path.Combine(homeStateDir,HomeStateStore.FileName));
                 var hs = new HomeStateStore(homeStateDir);
                 var env = hs.Load();
                 if (!String.IsNullOrEmpty(hs.WriteBlockReason) || hs.WasRecoveredFromCorruption)
@@ -202,6 +243,7 @@ namespace Forestime
                 }
             }
 
+            CheckCapacity(stateJson,diaryJson,homeJson);
             var preview = Summarize(cleanState, diaryBroken ? null : diary, stateJson, diaryJson, includeProjects);
             if (diaryBroken && diaryJson != null) preview.HasDiary = true;
             preview.IncludesLocalExtensions = exportedHome;
@@ -213,6 +255,9 @@ namespace Forestime
 
             var manifest = new BackupManifest {
                 ExportedUtc = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture),
+                StateDigest = LocalFiles.Hash(stateJson),
+                DiaryDigest = diaryJson==null ? null : LocalFiles.Hash(diaryJson),
+                HomeDigest = homeJson==null ? null : LocalFiles.Hash(homeJson),
                 Trees = preview.Trees,
                 Tasks = preview.Tasks,
                 DiaryDays = preview.DiaryDays > 0 ? preview.DiaryDays : diaryCount,
@@ -227,12 +272,15 @@ namespace Forestime
                 LeisureFieldGuide = leisureGuideCount
             };
 
-            string fullPath = Path.GetFullPath(destinationZip);
-            Directory.CreateDirectory(Path.GetDirectoryName(fullPath));
-            string temp = fullPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            preview.ExportedUtc=manifest.ExportedUtc;
+            string fullPath = buffer==null?Path.GetFullPath(destinationZip):null;
+            if(buffer==null)Directory.CreateDirectory(Path.GetDirectoryName(fullPath));
+            string temp = buffer==null?fullPath + "." + Guid.NewGuid().ToString("N") + ".tmp.zip":null;
             try
             {
-                using (var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                using (var output = buffer==null?new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None):null)
+                {
+                Stream fs=buffer??(Stream)output;
                 using (var archive = new ZipArchive(fs, ZipArchiveMode.Create, true, Encoding.UTF8))
                 {
                     WriteEntry(archive, "manifest.json", LocalFiles.Json(manifest));
@@ -240,6 +288,17 @@ namespace Forestime
                     if (diaryJson != null) WriteEntry(archive, "three-lines.json", diaryJson);
                     if (exportedHome && homeJson != null) WriteEntry(archive, HomeStateStore.FileName, homeJson);
                 }
+                }
+                if(buffer!=null)return preview;
+                if(new FileInfo(temp).Length>MaxArchiveBytes || LocalFiles.Utf8.GetByteCount(stateJson)>MaxStateBytes ||
+                    (diaryJson!=null&&LocalFiles.Utf8.GetByteCount(diaryJson)>MaxDiaryBytes))
+                    throw new InvalidDataException("备份超过可恢复的大小限制，未替换原文件。");
+                // 替换同名旧备份前，用与导入相同的读取链验证整包。失败保留旧包。
+                var check=InspectPackage(temp);
+                if(!check.HashesChecked||check.HasDiary!=(diaryJson!=null)||check.IncludesLocalExtensions!=exportedHome)
+                    throw new InvalidDataException("导出校验失败，已保留原备份。");
+                preview.HashesChecked=true;
+                RegularPath(fullPath);
                 if (File.Exists(fullPath)) LocalFiles.Replace(temp, fullPath, null);
                 else File.Move(temp, fullPath);
             }
@@ -250,23 +309,45 @@ namespace Forestime
             return preview;
         }
 
-        internal static BackupPreview InspectPackage(string sourcePath)
+        internal static BackupPreview InspectPackage(string sourcePath) { return Inspect(sourcePath,false,false); }
+
+        // Only RestoreJournal may supply the extra parts it just materialised and hash-checked.
+        internal static BackupPreview VerifyStagedParts(string sourcePath,bool diary,bool home) { return Inspect(sourcePath,diary,home); }
+        static BackupPreview Inspect(string sourcePath,bool stagedDiary,bool stagedHome)
         {
+            try{return ReadBackup(sourcePath,null,stagedDiary,stagedHome);}
+            catch(Exception ex)
+            {
+                if(!(ex is ArgumentException||ex is SerializationException||ex is NotSupportedException||ex is NullReferenceException||
+                    ex is OverflowException||ex is InvalidOperationException||ex is FormatException||ex is System.Xml.XmlException))
+                    throw;
+                throw new InvalidDataException("导入数据格式或数值无效，原档保持不变。",ex);
+            }
+        }
+
+        static BackupPreview ReadBackup(string sourcePath,byte[] memory=null,bool stagedDiary=false,bool stagedHome=false)
+        {
+            FileInfo info=null;
+            if(memory==null){
             if (String.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath))
                 throw new FileNotFoundException("未找到指定的备份文件。");
-            var info = new FileInfo(sourcePath);
+            RegularPath(sourcePath);
+            info = new FileInfo(sourcePath);
             if (info.Length <= 0 || info.Length > MaxArchiveBytes)
                 throw new InvalidDataException("备份文件大小超出允许范围（最大 64 MB）。");
 
+            }
             string stateRaw = null;
             string diaryRaw = null;
             string homeRaw = null;
+            BackupManifest manifest=null;
 
-            if (sourcePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            if (memory!=null||sourcePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             {
-                using (var fs = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                using (Stream fs = memory!=null?(Stream)new MemoryStream(memory,false):new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read))
                 using (var archive = new ZipArchive(fs, ZipArchiveMode.Read, false, Encoding.UTF8))
                 {
+                    if(archive.Entries.Count>1024)throw new InvalidDataException("迁移包内的条目过多。");
                     var stateEntry = FindEntry(archive, "state.json");
                     if (stateEntry == null) throw new InvalidDataException("压缩包内未找到 state.json。");
                     stateRaw = ReadEntryText(stateEntry, MaxStateBytes);
@@ -274,13 +355,36 @@ namespace Forestime
                     if (diaryEntry != null) diaryRaw = ReadEntryText(diaryEntry, MaxDiaryBytes);
                     var homeEntry = FindEntry(archive, HomeStateStore.FileName);
                     if (homeEntry != null) homeRaw = ReadEntryText(homeEntry, HomeStateStore.MaxFileBytes);
+                    var meta=FindEntry(archive,"manifest.json");
+                    string parent=Path.GetDirectoryName(stateEntry.FullName.Replace('/','\\'));
+                    foreach(var entry in new[]{meta,diaryEntry,homeEntry})
+                        if(entry!=null && !String.Equals(parent,Path.GetDirectoryName(entry.FullName.Replace('/','\\')),StringComparison.OrdinalIgnoreCase))
+                            throw new InvalidDataException("迁移包中的记录不在同一目录。");
+                    if(meta!=null)
+                    {
+                        try{manifest=LocalFiles.Parse<BackupManifest>(ReadEntryText(meta,65536));}
+                        catch(SerializationException ex){throw new InvalidDataException("迁移包说明无效。",ex);}
+                        if(manifest==null||manifest.App!="Forestime"||manifest.Format!=1)
+                            throw new InvalidDataException("迁移包版本不兼容，请使用相应版本的森时打开。");
+                        if(manifest.StateDigest!=null)
+                        {
+                            VerifyPart(stateRaw,manifest.StateDigest,"state.json");
+                            VerifyPart(diaryRaw,manifest.DiaryDigest,"three-lines.json");
+                            VerifyPart(homeRaw,manifest.HomeDigest,HomeStateStore.FileName);
+                        }
+                    }
                 }
             }
             else if (sourcePath.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
             {
                 if (info.Length > MaxStateBytes) throw new InvalidDataException("状态文件过大。");
                 stateRaw = File.ReadAllText(sourcePath, LocalFiles.Utf8);
-                // 单文件只读取用户点选的内容。附带日志或家园必须明确选择完整迁移包。
+                // Reading a standalone JSON never grants permission to read its siblings.
+                if(stagedDiary||stagedHome){
+                    var folder=Path.GetDirectoryName(Path.GetFullPath(sourcePath));
+                    if(stagedDiary) diaryRaw=LocalFiles.Utf8.GetString(LocalFiles.ReadPrivate(Path.Combine(folder,"three-lines.json"),MaxDiaryBytes));
+                    if(stagedHome) homeRaw=LocalFiles.Utf8.GetString(LocalFiles.ReadPrivate(Path.Combine(folder,HomeStateStore.FileName),HomeStateStore.MaxFileBytes));
+                }
             }
             else
             {
@@ -290,43 +394,22 @@ namespace Forestime
             if (String.IsNullOrWhiteSpace(stateRaw))
                 throw new InvalidDataException("备份中的 state.json 内容为空。");
 
-            // 通过独立临时 StateStore 走一遍完整的加载校验与字段白名单标准化
-            string probeDir = Path.Combine(Path.GetTempPath(), "forestime-community-import-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(probeDir);
+            // 迁移只做严格校验，不触发启动时的容错预览或任何临时写盘。
             SavedState validatedState;
-            try
-            {
-                string probeFile = Path.Combine(probeDir, "state.json");
-                File.WriteAllText(probeFile, stateRaw, LocalFiles.Utf8);
-                var probeStore = new StateStore(probeDir);
-                validatedState = probeStore.Load();
-                if (!String.IsNullOrEmpty(probeStore.LastError))
-                    throw new InvalidDataException("备份状态文件格式无法解析：" + probeStore.LastError);
-            }
-            finally
-            {
-                try { Directory.Delete(probeDir, true); } catch { }
-            }
+            using(var stream=new MemoryStream(LocalFiles.Utf8.GetBytes(stateRaw),false))
+                validatedState=StateStore.ReadValidated(stream);
 
-            validatedState.TreePin = null;
-            validatedState.TreeRoundSession = null;
-            DetachDevice(validatedState);
-            if (validatedState.Timer != null && validatedState.Timer.State == (int)RunState.Running)
-            {
-                validatedState.Timer.State = (int)RunState.Idle;
-                validatedState.Timer.IsBreak = false;
-                validatedState.Timer.IsLongBreak = false;
-                validatedState.Timer.IsBreakDelay = false;
-                validatedState.Timer.IsReminderDelay = false;
-            }
+            StripDeviceState(validatedState);
 
             DiaryBook validatedDiary = null;
             string cleanDiaryJson = null;
+            if(diaryRaw!=null&&String.IsNullOrWhiteSpace(diaryRaw))throw new InvalidDataException("迁移包中的日志文件为空。");
             if (!String.IsNullOrWhiteSpace(diaryRaw))
             {
                 try
                 {
                     validatedDiary = LocalFiles.Parse<DiaryBook>(diaryRaw);
+                    if(validatedDiary==null)throw new InvalidDataException("日志内容无效。");
                     if (validatedDiary != null)
                     {
                         var cleanEntries = new Dictionary<string, DiaryEntry>(StringComparer.Ordinal);
@@ -357,6 +440,9 @@ namespace Forestime
                  (validatedState.ProjectBook.SessionToProject != null && validatedState.ProjectBook.SessionToProject.Count > 0) ||
                  (validatedState.ProjectBook.LegacyTaskToProject != null && validatedState.ProjectBook.LegacyTaskToProject.Count > 0));
             var preview = Summarize(validatedState, validatedDiary, cleanStateJson, cleanDiaryJson, hasProjects);
+            preview.ExportedUtc=manifest==null?null:manifest.ExportedUtc;
+            preview.FutureWorkflow=validatedState.WorkflowVersion>1;
+            preview.HashesChecked=manifest!=null&&manifest.StateDigest!=null;
             if (validatedState.ProjectBook != null && validatedState.ProjectBook.IsFutureSchemaReadOnly)
             {
                 preview.FutureProjectSchema = true;
@@ -393,60 +479,64 @@ namespace Forestime
 
         internal static string ApplyPackage(BackupPreview preview, string targetDataDir)
         {
-            if (preview == null || String.IsNullOrWhiteSpace(preview.ValidatedStateJson))
-                throw new ArgumentException("没有可导入的已校验数据。");
-            Directory.CreateDirectory(targetDataDir);
+            if(preview==null||String.IsNullOrWhiteSpace(preview.ValidatedStateJson))throw new InvalidDataException("请先校验备份。");
+            return RestoreJournal.Apply(preview,targetDataDir,null);
+        }
 
-            // 导入前自动保留本机当前数据快照，避免误覆写
-            string backupDir = Path.Combine(targetDataDir, "import-backups",
-                DateTime.Now.ToString("yyyyMMdd-HHmmssfff", CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N").Substring(0, 4));
-            Directory.CreateDirectory(backupDir);
-            string curState = Path.Combine(targetDataDir, "state.json");
-            string curDiary = Path.Combine(targetDataDir, "three-lines.json");
-            string curHome = Path.Combine(targetDataDir, HomeStateStore.FileName);
-            var paths = new[] { curState, curDiary, curHome };
-            var backed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var file in paths)
-            {
-                try
+        internal static void StripDeviceState(SavedState state)
+        {
+            // 不携带源电脑的地址、设备列表、历史修订、待合并的日记或编辑权限。
+            state.Cloud=new SyncOptions();
+            var rules = state.Reminders == null ? null : state.Reminders.Rules;
+            state.Reminders = new ReminderBook();
+            if (rules != null)
+                foreach (var item in rules)
                 {
-                    File.Copy(file, Path.Combine(backupDir, Path.GetFileName(file)), false);
-                    backed.Add(file);
+                    var rule = item.Value;
+                    if (rule == null || String.IsNullOrWhiteSpace(rule.Id) || rule.Id != item.Key) continue;
+                    rule.Enabled = false;
+                    rule.Token = Guid.NewGuid().ToString("N");
+                    state.Reminders.Rules.Add(item.Key, rule);
                 }
-                catch (FileNotFoundException) { } // 初次导入可能尚无本机文件。其他读取错误必须中止。
-            }
-            var written = new List<string>();
-            try
+            state.PendingReminder = state.PendingBreakOffer = false;
+
+            if(state.Notebook!=null&&state.Notebook.Entries!=null)
+                foreach(var note in state.Notebook.Entries)if(note!=null)note.PlanLinkOmitted=false;
+            state.SyncPlanner=state.ShareDiary=state.DiaryForAi=false;
+            if (state.ProjectBook!=null && state.ProjectBook.Flags!=null) state.ProjectBook.Flags.IncludeProjectsInAiReport=false;
+            state.StickyWindow=state.IdeaEditorWindow=state.MiniNoteWindow=null;
+            state.MiniWidgetPositioned=state.MiniWidgetVisible=false;
+            state.MiniWidgetLeft=state.MiniWidgetTop=0;
+            state.TreePin=null;state.TreeRoundSession=null;
+            // 不向备份或换机包复制接续文字、正在计时的身份或会主动发声/静音的本机开关。
+            state.ReturnStep=state.ReturnStepOwner=state.OpenFocusSession=null;
+            state.OpenFocusLongBreak=state.QuietFullscreen=state.ForestAudioDuringFocus=false;
+            state.MeetingUntil=0;state.DeskAudioVolume=state.DeskAudioPreset=0;
+            state.TravelerStyle=state.FavoriteWalkSpot=state.WalkFlightMode=null;
+            if(state.ProjectBook!=null&&state.ProjectBook.Flags!=null)
+                state.ProjectBook.Flags.CoachPreviewUnreviewed=false;
+            if(state.Digests!=null)
             {
-                LocalFiles.Atomic(curState, LocalFiles.Utf8.GetBytes(preview.ValidatedStateJson));
-                written.Add(curState);
-                if (preview.HasDiary && !String.IsNullOrEmpty(preview.ValidatedDiaryJson))
-                {
-                    LocalFiles.Atomic(curDiary, LocalFiles.Utf8.GetBytes(preview.ValidatedDiaryJson));
-                    written.Add(curDiary);
-                }
-                if (!String.IsNullOrEmpty(preview.ValidatedHomeJson))
-                    HomeStateStore.ApplyOptInJson(targetDataDir, preview.ValidatedHomeJson, null);
+                state.Digests.TextProvider=null;
+                state.Digests.NumbersOnly=true;
+                if(state.Digests.Reports!=null)foreach(var report in state.Digests.Reports.Values)
+                    if(report!=null)report.RetryUtc=0;
+                state.Digests.Automatic=state.Digests.Weekly=state.Digests.Monthly=false;
             }
-            catch (Exception failure)
-            {
-                var failed = new List<string>();
-                for (int i = written.Count - 1; i >= 0; i--)
-                {
-                    string file = written[i];
-                    try
-                    {
-                        if (backed.Contains(file))
-                            LocalFiles.Atomic(file, File.ReadAllBytes(Path.Combine(backupDir, Path.GetFileName(file))));
-                        else File.Delete(file);
-                    }
-                    catch (Exception) { failed.Add(Path.GetFileName(file)); }
-                }
-                if (failed.Count != 0)
-                    throw new IOException("导入中断，未能恢复 " + String.Join("、", failed) + "。请使用原档备份 " + backupDir, failure);
-                throw new IOException("导入未完成，已保留原数据。" + failure.Message, failure);
-            }
-            return backupDir;
+            // 文件只用于恢复工作记录，不允许导入源电脑的进行中、暂停或中断计时。
+            state.Timer=null;
+        }
+
+        internal static BackupPreview Current(SavedState state, DiaryBook diary)
+        {
+            return Summarize(state,diary,null,null,true);
+        }
+
+        static void VerifyPart(string value,string expected,string name)
+        {
+            if(expected==null&&value==null)return;
+            if(value==null||expected==null||LocalFiles.Hash(value)!=expected)
+                throw new InvalidDataException("备份校验失败，文件缺少或已变化："+name);
         }
 
         static BackupPreview Summarize(SavedState state, DiaryBook diary, string stateJson, string diaryJson, bool includeProjects)
@@ -458,7 +548,19 @@ namespace Forestime
                 if (state.ProjectBook.SessionToProject != null) assignCount += state.ProjectBook.SessionToProject.Count;
                 if (state.ProjectBook.LegacyTaskToProject != null) assignCount += state.ProjectBook.LegacyTaskToProject.Count;
             }
+            var dates=diary!=null&&diary.Entries!=null?diary.Entries.Where(p=>p.Value!=null&&p.Value.HasText)
+                .Select(p=>p.Key).OrderBy(k=>k,StringComparer.Ordinal).ToArray():new string[0];
+            var entries=state.Notebook==null||state.Notebook.Entries==null?new List<TaskEntry>():state.Notebook.Entries;
+            var links=entries.Where(n=>n!=null&&!String.IsNullOrEmpty(n.PlannerId)).ToArray();
+            int missing=links.Count(n=>state.Planner==null||state.Planner.Find(n.PlannerId)==null);
+            var totals=new WorkStatistics(LocalFiles.Parse<WorkRecords>(LocalFiles.Json(state.Work??new WorkRecords())),TimeZoneInfo.Local,()=>-1);
             return new BackupPreview {
+                Check=MigrationCheck.Read(state),
+                Plans=state.Planner==null||state.Planner.Items==null?0:state.Planner.Items.Count,
+                Links=links.Length-missing,MissingLinks=missing,FirstDiary=dates.FirstOrDefault(),LastDiary=dates.LastOrDefault(),
+                WorkTicks=totals.TotalTicks,RestTicks=totals.TotalRestTicks,
+                Ideas=state.Ideas==null||state.Ideas.Entries==null?0:state.Ideas.Entries.Count,
+                Reports=state.Digests==null||state.Digests.Reports==null?0:state.Digests.Reports.Count,
                 Trees = state.Work != null && state.Work.Trees != null ? state.Work.Trees.Count : 0,
                 Tasks = state.Notebook != null && state.Notebook.Entries != null ? state.Notebook.Entries.Count : 0,
                 DiaryDays = diary != null && diary.Entries != null ? diary.Entries.Values.Count(e => e != null && e.HasText) : 0,
@@ -486,14 +588,21 @@ namespace Forestime
 
         static ZipArchiveEntry FindEntry(ZipArchive archive, string fileName)
         {
+            ZipArchiveEntry found=null;
             foreach (var e in archive.Entries)
             {
-                string norm = (e.FullName ?? "").Replace('\\', '/').TrimStart('/');
+                string norm = (e.FullName ?? "").Replace('\\', '/');
                 if (String.Equals(norm, fileName, StringComparison.OrdinalIgnoreCase) ||
                     norm.EndsWith("/" + fileName, StringComparison.OrdinalIgnoreCase))
-                    return e;
+                {
+                    var parts=norm.Split('/');
+                    if(parts.Length>2 || parts.Any(x=>String.IsNullOrWhiteSpace(x) || x=="." || x==".." || x.Contains(":")))
+                        throw new InvalidDataException("迁移包中的记录路径不明确，请使用根目录或单层目录。");
+                    if(found!=null)throw new InvalidDataException("迁移包内存在重复文件："+fileName);
+                    found=e;
+                }
             }
-            return null;
+            return found;
         }
 
         static string ReadEntryText(ZipArchiveEntry entry, int maxBytes)

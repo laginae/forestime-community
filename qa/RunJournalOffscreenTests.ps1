@@ -1,7 +1,9 @@
-# SPDX-License-Identifier: MPL-2.0
+﻿# SPDX-License-Identifier: MPL-2.0
 param(
     [string]$AppPath = (Join-Path $PSScriptRoot '..\release\Forestime.exe'),
     [switch]$UpgradeOnly,
+    [switch]$PlannerOnly,
+    [switch]$ReviewOnly,
     [string]$OutputDirectory = (Join-Path $PSScriptRoot ('journal-check-' + [Guid]::NewGuid().ToString('N')))
 )
 $ErrorActionPreference = 'Stop'
@@ -20,6 +22,8 @@ try {
   $arguments = @('/nologo','/target:exe','/platform:anycpu','/codepage:65001',('/out:' + $test),('/reference:' + $dependency))
   foreach ($ref in $refs) { $arguments += '/reference:' + (Join-Path $framework $ref) }
   $arguments += (Join-Path $PSScriptRoot 'JournalOffscreenTests.cs')
+  $arguments += (Join-Path $PSScriptRoot 'PlannerOffscreenTests.cs')
+  $arguments += (Join-Path $PSScriptRoot 'FutureOffscreenTests.cs')
   $arguments += (Join-Path $PSScriptRoot 'StickyNoteOffscreenTests.cs'),(Join-Path $PSScriptRoot 'FinishPlanOffscreenTests.cs')
   $arguments += (Join-Path $PSScriptRoot 'Release119OffscreenTests.cs')
   $arguments += (Join-Path $PSScriptRoot 'WalkOffscreenTests.cs')
@@ -32,10 +36,11 @@ try {
   $arguments += (Join-Path $PSScriptRoot 'BreakDelayOffscreenTests.cs'),(Join-Path $PSScriptRoot 'AutoBreakCenterOffscreenTests.cs')
   $arguments += (Join-Path $PSScriptRoot 'WorkClockOffscreenTests.cs')
   $arguments += (Join-Path $PSScriptRoot 'DiaryLibraryOffscreenTests.cs'),(Join-Path $PSScriptRoot 'DiaryClipboardOffscreenTests.cs')
+  $arguments += (Join-Path $PSScriptRoot 'ScopeOffscreenTests.cs')
   $arguments += (Join-Path $PSScriptRoot 'WorkflowOffscreenTests.cs'),(Join-Path $PSScriptRoot 'PracticeOffscreenTests.cs')
   & (Join-Path $framework 'csc.exe') @arguments
   if ($LASTEXITCODE -ne 0) { throw 'Journal test compilation failed.' }
-  if ($UpgradeOnly) { & $test $output 'upgrade' } else { & $test $output }
+  if ($PlannerOnly) { & $test $output 'planner' } elseif ($UpgradeOnly) { & $test $output 'upgrade' } elseif ($ReviewOnly) { & $test $output 'review' } else { & $test $output }
   if ($LASTEXITCODE -ne 0) { throw 'Journal test failed.' }
 } finally {
   foreach ($name in @('JournalOffscreenTests.exe','Forestime.exe')) {

@@ -45,6 +45,26 @@ namespace Forestime
         readonly Button[] workHourCells = new Button[24];
         readonly TextBlock[] workHourLabels = new TextBlock[24];
         int? selectedHour;
+        internal Func<DateTime,List<int>> ActivityHours;
+        internal Func<DateTime,List<ExerciseEntry>> ActivityEntries;
+        internal Action<string> ActivityOpen;
+        internal bool ClockEnglish;
+        int hourLayer;
+        string ClockLabel(string zh,string en){return ClockEnglish?en:zh;}
+        internal void EnableActivityVista(string label,Action show)
+        {
+            var b=Element<Button>("ExerciseVista");
+            b.Content=label;b.Click+=delegate{show();};
+            Action fit=delegate{b.Visibility=View.ActualWidth>=880?Visibility.Visible:Visibility.Collapsed;};
+            View.SizeChanged+=delegate{fit();};fit();
+        }
+        internal void EnableActivityLink(string label,Action<DateTime> open)
+        {
+            var trigger=Element<Button>("HoursActivity");
+            trigger.Visibility=Visibility.Visible;trigger.Content=ClockLabel("运动","Exercise");
+            var action=Element<Button>("ExerciseDay");action.Content=label;action.Visibility=Visibility.Visible;
+            action.Click+=delegate{open(selectedDay);};
+        }
         DateTime hourDay;
         string hourSignature;
         bool raised;
@@ -71,6 +91,7 @@ namespace Forestime
         public event Action ImportBackupRequested;
         public event Action OpenUpgradeSnapshotRequested;
         public event Action ClearTempRequested;
+        public event Action DataHealthRequested;
         public event Action ResetHistoryRequested;
         public event Action<DateTime> DigestRequested;
 
@@ -125,6 +146,7 @@ namespace Forestime
 
         internal void RefreshProjects()
         {
+            calendarChanged=true;
             SyncCalendarProjectBar();
             if (today != DateTime.MinValue)
             {
@@ -149,12 +171,17 @@ namespace Forestime
         {
             this.stats = stats;
             this.changeSpecies = changeSpecies;
-            using (Stream resource = Assembly.GetExecutingAssembly().GetManifestResourceStream("Forestime.JournalPages.xaml"))
-                View = (Grid)XamlReader.Load(resource);
+            View = DesktopViews.Load<Grid>("JournalPages");
             BuildWeeklyRows();
             BuildSpeciesSettings();
             BuildCalendar();
+            InitializeCalendarModes();
             BuildWorkHours();
+            int layerId=0;
+            foreach(string name in new[]{"HoursWork","HoursRest","HoursActivity"}){
+                int pick=layerId++;
+                Element<Button>(name).Click+=delegate{hourLayer=pick;hourSignature=null;DrawWorkHours();};
+            }
             WireScenery();
             Element<Button>("PrevWeek").Click += delegate { SelectWeek(-1); };
             Element<Button>("NextWeek").Click += delegate { SelectWeek(1); };
@@ -174,10 +201,14 @@ namespace Forestime
             Element<Button>("CloseHour").Click += delegate { selectedHour = null; DrawWorkHours(); };
             Element<Button>("SettingsButton").Click += delegate { settingsOpen = !settingsOpen; albumOpen = false; ShowForestSide(); };
             Element<Button>("AlbumButton").Click += delegate { albumOpen = !albumOpen; settingsOpen = false; ShowForestSide(); };
-            Element<Button>("PrevMonth").Click += delegate { SelectMonth(-1); };
-            Element<Button>("NextMonth").Click += delegate { SelectMonth(1); };
-            Element<Button>("ThisMonth").Click += delegate { CancelResetPrompt(); selectedDay = today; month = MonthOf(today); DrawCalendar(); };
-            Element<Button>("ReviewButton").Click += delegate { ShowReviewTools(Element<ScrollViewer>("ReviewTools").Visibility != Visibility.Visible); };
+            Element<Button>("PrevMonth").Click += delegate { AdvanceCalendar(-1); };
+            Element<Button>("NextMonth").Click += delegate { AdvanceCalendar(1); };
+            Element<Button>("ThisMonth").Click += delegate { SelectCalendarDate(today,false); };
+            Element<Button>("ReviewButton").Click += delegate {
+                if (calendarContent!=CalendarContent.Stats || calendarScale!=PlanScale.Month)
+                    SwitchCalendar(PlanScale.Month,CalendarContent.Stats);
+                ShowReviewTools(Element<ScrollViewer>("ReviewTools").Visibility != Visibility.Visible);
+            };
             Element<Button>("DayDigestButton").Click += delegate { if (DigestRequested != null) DigestRequested(selectedDay); };
             Element<Button>("EnterForestWalk").Click += delegate { if (WalkRequested != null) WalkRequested(); };
             var forestJump = Element<Button>("ForestJumpProjectWalk");
@@ -246,6 +277,12 @@ namespace Forestime
             Element<Button>("OpenReviewFolder").Click += delegate { if (OpenReviewFolderRequested != null) OpenReviewFolderRequested(); };
             Element<Button>("ExportBackup").Click += delegate { CancelResetPrompt(); if (ExportBackupRequested != null) ExportBackupRequested(); };
             Element<Button>("ImportBackup").Click += delegate { CancelResetPrompt(); if (ImportBackupRequested != null) ImportBackupRequested(); };
+            Element<Button>("DataHealth").Click += delegate { CancelResetPrompt(); if(DataHealthRequested!=null) DataHealthRequested(); };
+            if(DisplayLanguage.Enabled)
+            {
+                Element<Button>("DataHealth").Content="Local health & backups";
+                Element<TextBlock>("CacheScope").Text="Only leftover temporary files. Keeps records, backups and voices.";
+            }
             Element<Button>("OpenUpgradeSnapshot").Click += delegate { if (OpenUpgradeSnapshotRequested != null) OpenUpgradeSnapshotRequested(); };
             Element<Button>("ExportMonth").Click += delegate { if (ExportRequested != null) ExportRequested(month); };
             Element<Button>("ExportAll").Click += delegate { if (ExportRequested != null) ExportRequested(null); };
@@ -326,6 +363,7 @@ namespace Forestime
         }
         public void HistoryWasReset(DateTime localDay)
         {
+            calendarChanged=true;
             drawnPlot = -1; drawnCount = -1; reviewedPlot = null; reviewedTodayPlot = null; reviewedWeek = null;
             selectedDay = localDay.Date; month = MonthOf(selectedDay);
             lastSeconds = -1;
@@ -333,6 +371,7 @@ namespace Forestime
         }
         internal void RecordsChanged(DateTime localDay)
         {
+            calendarChanged=true;
             drawnPlot=-1; drawnCount=-1; lastSeconds=-1; lastRestSeconds=-1;
             Refresh(localDay);
         }
@@ -372,15 +411,19 @@ namespace Forestime
         public void Show(bool showCalendar, DateTime localDay)
         {
             calendar = showCalendar;
+            if(!calendar)CloseCalendarFocus();
+            if(!calendar)ClearReading();
             ShowReviewTools(false);
             Element<Grid>("ForestPage").Visibility = calendar ? Visibility.Collapsed : Visibility.Visible;
             Element<Grid>("CalendarPage").Visibility = calendar ? Visibility.Visible : Visibility.Collapsed;
             lastSeconds = -1;
+            calendarChanged=true;
             Refresh(localDay);
         }
 
         internal void RefreshCategories()
         {
+            calendarChanged=true;
             drawnPlot = -1; drawnCount = -1; lastSeconds = -1;
             Refresh(DateTime.Today);
         }
@@ -698,8 +741,13 @@ namespace Forestime
             }
         }
 
+        internal Func<DateTime,string,List<string>> PlansOnDay;
+        internal Action<DateTime,string> PlanDayRequested;
         void BuildCalendar()
         {
+            Element<Button>("DayPlanner").Click += delegate {
+                if (PlanDayRequested != null) PlanDayRequested(selectedDay,selectedProjectKey);
+            };
             UniformGrid headers = Element<UniformGrid>("Weekdays");
             foreach (string name in Weekdays)
             {
@@ -724,7 +772,7 @@ namespace Forestime
                 cell.Trees = Label("", 11, Faint); cell.Trees.Margin = new Thickness(3,0,0,0); planted.Children.Add(cell.Trees);
                 body.Children.Add(cell.Number); body.Children.Add(cell.Time); body.Children.Add(planted);
                 cell.Button.Content = body;
-                cell.Button.Click += delegate { selectedDay = (DateTime)cell.Button.Tag; ShowReviewTools(false); DrawCalendar(); };
+                cell.Button.Click += delegate { SelectCalendarDate((DateTime)cell.Button.Tag,false); };
                 host.Children.Add(cell.Button); cells[i] = cell;
             }
             for (int i = 0; i < categoryTimes.Length; i++)
@@ -775,14 +823,32 @@ namespace Forestime
         void DrawWorkHours()
         {
             DayWorkView view = stats.WorkOnClock(selectedDay);
+            var hours=ActivityHours==null?null:ActivityHours(selectedDay);
             if (hourDay != selectedDay) selectedHour = null;
+            var exercises=hourLayer==2&&ActivityEntries!=null?ActivityEntries(selectedDay):new List<ExerciseEntry>();
+            int layerId=0;
+            foreach(string name in new[]{"HoursWork","HoursRest","HoursActivity"}){
+                var x=Element<Button>(name);bool picked=hourLayer==layerId++;
+                x.Background=picked?UiTheme.Get("Selected"):Brushes.Transparent;
+                x.FontWeight=picked?FontWeights.SemiBold:FontWeights.Normal;
+            }
+            Element<TextBlock>("ClockLayerLabel").Text=ClockEnglish?"":"时段";
+            Element<Button>("HoursWork").Content=ClockLabel("工作","Work");
+            Element<Button>("HoursRest").Content=ClockLabel("休息","Breaks");
             for (int hour = 0; hour < workHourCells.Length; hour++)
             {
-                long ticks = view.Hours[hour];
+                int events=exercises.Count(x=>x.Start.Hour==hour);
+                long ticks=hourLayer==1?view.RestHours[hour]:hourLayer==2?0:view.Hours[hour];
                 int level = ticks == 0 ? 0 : 1 + Math.Min(3, (int)(ticks / (15L * TimeSpan.TicksPerMinute)));
+                if(hourLayer==2&&events>0)level=3;
                 workHourCells[hour].Background = Heat[level];
-                workHourLabels[hour].Foreground = UiTheme.Get(ticks > 0 ? "HeatInk" : "Muted");
+                workHourLabels[hour].Foreground = UiTheme.Get(level > 0 ? "HeatInk" : "Muted");
                 string description = hour.ToString("00") + ":00–" + (hour + 1).ToString("00") + ":00，已记录工作 " + Duration(ticks, false);
+                if(hourLayer==1)description=hour.ToString("00")+":00 · "+ClockLabel("休息 ","Breaks ")+Duration(ticks,false);
+                if(hourLayer==2)description=hour.ToString("00")+":00 · "+ClockLabel("确认练习开始 ","Exercise starts ")+events;
+                bool practice=hourLayer==2?events>0:hourLayer==0&&hours!=null&&hours.Contains(hour);
+                workHourLabels[hour].Text=hour.ToString("00")+(practice?" •":"");
+                if(practice)description+=" · 已确认有练习开始";
                 workHourCells[hour].ToolTip = description;
                 workHourCells[hour].BorderBrush = selectedHour == hour ? Ink : Brushes.Transparent;
                 AutomationProperties.SetName(workHourCells[hour], description);
@@ -790,8 +856,13 @@ namespace Forestime
             Element<TextBlock>("WorkHoursHint").Text = view.UnlocatedTicks > 0 ?
                 "色块越明显，工时越长。另有 " + Duration(view.UnlocatedTicks, false) + " 的旧记录缺少具体时段。" :
                 "点击小时可查看任务。";
+            if(hourLayer==1)Element<TextBlock>("WorkHoursHint").Text=ClockLabel("每格 1 小时 · 只显示可定位的休息","One hour per cell · timed breaks only")+
+                (view.UnlocatedRest>0?ClockLabel(" · 另有 "," · ")+Duration(view.UnlocatedRest,false)+ClockLabel(" 无时段"," unplaced"):"");
+            if(hourLayer==2)Element<TextBlock>("WorkHoursHint").Text=ClockLabel("圆点表示已确认练习的开始小时，不推算占用时段。","Dots mark confirmed starts, not duration.");
             DrawHourDetail(view);
             DrawDayLinks(view);
+            Element<Expander>("WorkPeriodsExpander").Visibility=hourLayer==0?Visibility.Visible:Visibility.Collapsed;
+            if(hourLayer!=0)return;
             var rows = Element<StackPanel>("WorkPeriods"); rows.Children.Clear();
             if (view.Periods.Count == 0)
             {
@@ -822,6 +893,30 @@ namespace Forestime
             int hour = selectedHour.Value;
             Element<TextBlock>("HourHeading").Text = hour.ToString("00") + ":00 · 工作 " + Duration(view.Hours[hour], false);
             var rows = Element<StackPanel>("HourRows");
+            if(hourLayer!=0){
+                hourSignature=null;rows.Children.Clear();
+                var heading=Element<TextBlock>("HourHeading");
+                if(hourLayer==1){
+                    heading.Text=hour.ToString("00")+":00 · "+ClockLabel("休息 ","Breaks ")+Duration(view.RestHours[hour],false);
+                    foreach(var part in view.BreakPeriods){
+                        var when=new DateTimeOffset(part.Start,TimeSpan.Zero).ToOffset(part.Offset);
+                        if(when.Hour!=hour)continue;
+                        var last=new DateTimeOffset(part.End,TimeSpan.Zero).ToOffset(part.Offset);
+                        rows.Children.Add(Label(when.ToString("HH:mm:ss")+" – "+(last.Date>when.Date?"24:00:00":last.ToString("HH:mm:ss")),12,Muted));
+                    }
+                }else{
+                    heading.Text=hour.ToString("00")+":00 · "+ClockLabel("练习开始","Exercise starts");
+                    if(ActivityEntries!=null)foreach(var e in ActivityEntries(selectedDay).Where(a=>a.Start.Hour==hour)){
+                        var id=e.Id;
+                        var button=new Button{Style=(Style)View.FindResource("JournalButton"),Content=e.Start.ToString("HH:mm")+"  "+
+                            ExerciseExport.Type(e.Kind,ClockEnglish)+" · "+ExerciseExport.Report(e.Outcome,ClockEnglish)+"  ›",HorizontalAlignment=HorizontalAlignment.Left};
+                        button.Click+=delegate{if(ActivityOpen!=null)ActivityOpen(id);};
+                        rows.Children.Add(button);
+                    }
+                }
+                if(rows.Children.Count==0)rows.Children.Add(Label(ClockLabel("此小时无记录","No entries this hour"),12,Muted));
+                return;
+            }
             var items = new List<KeyValuePair<string, TaskEntry>>();
             foreach (var period in view.Periods)
             {
@@ -861,6 +956,7 @@ namespace Forestime
 
         void DrawCalendar()
         {
+            if(ShowCalendarWorkspace())return;
             SyncCalendarProjectBar();
             var book = readProjectBook == null ? null : readProjectBook();
             var proj = (selectedProjectKey != null || (book != null && book.AllProjects().Count > 0)) && readProjection != null
@@ -868,8 +964,8 @@ namespace Forestime
             bool filteringProject = selectedProjectKey != null && proj != null;
 
             Element<TextBlock>("MonthTitle").Text = month.ToString("yyyy 年 M 月");
-            Element<Button>("PrevMonth").IsEnabled = month > DateTime.MinValue.Date;
-            Element<Button>("NextMonth").IsEnabled = month < MonthOf(today);
+            Element<Button>("PrevMonth").IsEnabled = month > PlanPeriod.First;
+            Element<Button>("NextMonth").IsEnabled = month < (PlansOnDay==null ? MonthOf(today) : MonthOf(PlanPeriod.Last));
             Element<Button>("ThisMonth").IsEnabled = selectedDay != today;
             Element<Button>("DayDigestButton").IsEnabled = selectedDay <= today;
             int firstSlot = WeekdayIndex(month), length = DateTime.DaysInMonth(month.Year, month.Month);
@@ -928,7 +1024,11 @@ namespace Forestime
                 var ink = UiTheme.Get("HeatInk");
                 cell.Number.Foreground = day > today ? Faint : ink;
                 cell.Time.Foreground = cell.Trees.Foreground = ink;
-                cell.Time.Text = ticks > 0 ? Duration(ticks, true) : "";
+                var planned=PlansOnDay==null?null:PlansOnDay(day,selectedProjectKey);
+                int pending=planned==null?0:planned.Count;
+                if(pending>0)cell.Number.Text+="  •";
+                cell.Time.Text = ticks > 0 ? Duration(ticks, true) : pending>0 ?
+                    (DisplayLanguage.Enabled?pending+" planned":"计划 "+pending+" 项") : "";
                 cell.Trees.Text = trees > 0 ? trees + " 棵" : "";
                 for (int species = 0; species < cell.Species.Length; species++)
                     cell.Species[species].Visibility = trees > 0 && speciesOnDay[species] > 0 ?
@@ -939,6 +1039,7 @@ namespace Forestime
                     ? day.ToString("M月d日") + "，" + ProjectProjection.DisplayLabel(book, selectedProjectKey) + " " +
                       Duration(ticks, false) + "，参与 " + trees + " 棵" + (coTrees > 0 ? "（共同培育 " + coTrees + " 棵）" : "")
                     : day.ToString("M月d日") + "，工作 " + Duration(ticks, false) + "，休息 " + restText + "，种下 " + trees + " 棵";
+                if(pending>0)summary+="\n"+String.Join("\n",planned.Take(5));
                 AutomationProperties.SetName(cell.Button, summary);
                 cell.Button.ToolTip = summary;
             }
@@ -978,9 +1079,22 @@ namespace Forestime
             }
 
             Element<TextBlock>("DayHeading").Text = selectedDay.ToString("M月d日") + " · " + Weekdays[WeekdayIndex(selectedDay)];
+            var planning=Element<Button>("DayPlanner");
+            var names=Element<TextBlock>("DayPlannerNames");
+            planning.Visibility=PlansOnDay!=null && selectedDay>=PlanPeriod.First && selectedDay<=PlanPeriod.Last ? Visibility.Visible:Visibility.Collapsed;
+            if (planning.Visibility==Visibility.Visible)
+            {
+                var due=PlansOnDay(selectedDay,selectedProjectKey);
+                planning.Content=DisplayLanguage.Enabled?"Plans  ›":due.Count==0?"＋ 计划":"计划 "+due.Count+"  ›";
+                names.Visibility=due.Count>0?Visibility.Visible:Visibility.Collapsed;
+                names.Text=String.Join("\n",due.Take(3).Select(s=>"·  "+s));
+                names.ToolTip=String.Join("\n",due.Take(12));
+            }
+            else names.Visibility=Visibility.Collapsed;
             Element<TextBlock>("DayHours").Text = "工作 " + Duration(stats.OnDay(selectedDay), false);
             Element<TextBlock>("DayRest").Text = selectedDay > today ? "休息 —" : stats.HasRestCoverage(selectedDay) ?
                 "已记录休息 " + Duration(stats.RestOnDay(selectedDay), false) : "休息时长未记录";
+            ArrangeCalendarStats();
 
             DrawSelectedDayProjectCard(book, proj, filteringProject);
             DrawWorkHours();

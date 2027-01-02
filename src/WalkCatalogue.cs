@@ -770,7 +770,7 @@ namespace Forestime
             };
         }
 
-        internal object Atlas(SavedState s, string mode)
+        internal object Atlas(SavedState s, string mode, string renderPolicy = "balanced", bool steadyFlight = false)
         {
             DateTime today = DateTime.Today;
             int totalSeconds;
@@ -783,7 +783,7 @@ namespace Forestime
             if (!TryParseFlightMode(s.WalkFlightMode, out flightMode)) flightMode = "free";
             return new {
                 kind = "atlas", revision = Revision, statsVersion = 1, total = count, today = LocalFiles.Day(today),
-                treeEdit = true, sageHost = true,
+                treeEdit = true, sageHost = true, futureHost = true,
                 mode = mode, season = s.GroveSeason, light = s.GroveLight, soft = s.ReduceMotion,
                 sound = s.WalkSound, level = s.WalkVolume == 0 ? 32 : s.WalkVolume - 1,
                 preset = s.SoundPreset, mixes = s.SoundMixes, first = s.WalkFirstPerson, wings = s.GoldenTrail,
@@ -796,7 +796,7 @@ namespace Forestime
                 flightMode = flightMode,
                 rares = rares.ToArray(),
                 look = new { hair=s.Hair, skin=s.Skin, outfit=s.Outfit },
-                quality = s.WalkQuality, names = WorkStatistics.SpeciesNames, categories = WorkStatistics.CategoryNames,
+                quality = s.WalkQuality, renderPolicy = renderPolicy, steadyFlight=steadyFlight, names = WorkStatistics.SpeciesNames, categories = WorkStatistics.CategoryNames,
                 featureFlags = (s.ProjectBook != null && s.ProjectBook.Flags != null ? s.ProjectBook.Flags : new ProjectFeatureFlags()).ToWalkObject(),
                 recentTotalSeconds = totalSeconds,
                 recentDays = recentDays,

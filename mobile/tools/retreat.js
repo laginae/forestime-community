@@ -4,7 +4,15 @@ import {SageArt} from '../../src/walk/sageart.js';
 import {JOY_LINES,JOY_SOURCE,JOY_EN,DESK_QUOTES} from '../../src/walk/sagereadings.js';
 import {PRAJNA_VERSE,PRAJNA_SOURCE} from '../../src/walk/sagewall.js';
 import {verseMeaning} from '../../src/walk/versegloss.js';
-export function start(root,{en,soft,trees,visited,tokens,choose,exit,toast,speak,stop}){
+// 每次点按时读取最新的本机语音列表。没有可用音色时保留文字，不调用浏览器默认音色。
+export function readingVoice(voices,english){
+ const preferred=english?'en-us':'zh-cn',lang=preferred.slice(0,2);
+ const tag=v=>String(v.lang||'').toLowerCase().replaceAll('_','-');
+ const local=voices.filter(v=>v.localService===true);
+ return local.find(v=>tag(v)===preferred)||local.find(v=>tag(v)===lang||tag(v).startsWith(lang+'-'));
+}
+export function start(root,{en,soft,trees,visited,tokens,choose,exit,toast,speak,stop:stopNative}){
+ const stop=()=>{stopNative();try{window.speechSynthesis?.cancel()}catch{}};
  const l=(zh,eng)=>en?eng:zh;
  const people=l(['惠能','王阳明','斯宾诺莎','罗素'],['Huineng','Wang','Spinoza','Russell']);
  const sites=l(['松月禅院','竹影书斋','磨镜小屋','海崖书房'],['Moonpine Temple','Bamboo Studio','Lens Workshop','Cliffside Study']);
@@ -51,11 +59,16 @@ export function start(root,{en,soft,trees,visited,tokens,choose,exit,toast,speak
      btn(ops,'‹',()=>move(-1));
      if(id<2)btn(ops,hidden?l('揭晓','Reveal'):l('背诵','Hide'),()=>{hidden=!hidden;render()});
      btn(ops,l('朗读','Listen'),()=>{
-       const useEnglish=id>1&&en;
-       if(speak(texts[index],useEnglish))return;
-       const voice=window.speechSynthesis?.getVoices().find(v=>v.localService&&v.lang.toLowerCase().startsWith(useEnglish?'en':'zh'));
-       if(!voice){toast(l('未找到可用的本机语音。','An offline voice is unavailable.'));return}
-       const u=new SpeechSynthesisUtterance(texts[index]);u.lang=voice.lang;u.voice=voice;speechSynthesis.cancel();speechSynthesis.speak(u);
+       const readEnglish=id>1&&!!en;
+       if(speak(texts[index],readEnglish))return;
+       try{
+         const engine=window.speechSynthesis,voice=readingVoice(engine?.getVoices()||[],readEnglish);
+         if(voice){
+           const u=new SpeechSynthesisUtterance(texts[index]);
+           u.voice=voice;u.lang=voice.lang;engine.cancel();engine.speak(u);return;
+         }
+       }catch{}
+       toast(l('暂无对应的本机音色，可稍后重试或安装系统语音。','No local voice yet. Try later or install a voice.'));
      });btn(ops,'›',()=>move(1));
    }else{
      const list=create(page,'div','pills tight');
@@ -101,5 +114,5 @@ export function start(root,{en,soft,trees,visited,tokens,choose,exit,toast,speak
   catch{exit();toast(l('绘制已中止，可继续二维计时。','The forest view closed. Your timer is still running.'))}
  }
  render();frame=requestAnimationFrame(draw);
- return {time(text){timeLabel.hidden=!text;timeLabel.textContent=text},dispose(){dead=true;cancelAnimationFrame(frame);observer.disconnect();if('speechSynthesis' in window)speechSynthesis.cancel();art.dispose();renderer.dispose();renderer.forceContextLoss()}};
+ return {time(text){timeLabel.hidden=!text;timeLabel.textContent=text},dispose(){dead=true;cancelAnimationFrame(frame);observer.disconnect();stop();art.dispose();renderer.dispose();renderer.forceContextLoss()}};
 }

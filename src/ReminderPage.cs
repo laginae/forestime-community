@@ -13,6 +13,7 @@ namespace Forestime
         ToolPane reminderPane, duePane;
         Action refreshReminders;
         Action<string, bool> stageIdeaReminder;
+        Action<string, DateTime?, bool> stagePlanReminder;
         ListBox dueList;
         string dueSignature;
         bool needOccurrenceCommit;
@@ -210,21 +211,38 @@ namespace Forestime
             };
             var manage = ToolPane.Row(pane.Body);
             string proposedText = null;
+            DateTime? proposedDue = null;
+            bool fromPlan = false;
             Action useIdea = delegate {
                 selected = null; loadedForm = null; refreshReminders();
                 int length = Math.Min(proposedText.Length, title.MaxLength);
                 if (length > 0 && Char.IsHighSurrogate(proposedText[length - 1])) length--;
                 title.Text = proposedText.Substring(0, length).Replace("\r\n", " ").Replace('\n', ' ');
-                mode.SelectedIndex = (int)ReminderRepeat.AfterMinutes;
-                pane.Status.Text = "已带入随手记，选好时间后保存提醒。";
+                if (fromPlan && proposedDue > DateTime.Today)
+                {
+                    mode.SelectedIndex = (int)ReminderRepeat.AtDate;
+                    date.SelectedDate = proposedDue;
+                    at.Text = "09:00";
+                }
+                else mode.SelectedIndex = (int)ReminderRepeat.AfterMinutes;
+                pane.Status.Text = fromPlan ? L("保存后会生成独立提醒，后续改期请单独调整。","This is a separate reminder. Update it separately if dates change.") :
+                    "已带入随手记，选好时间后保存提醒。";
             };
             Button replace = null;
             replace = pane.Button(manage, "用随手记替换编辑草稿", delegate { useIdea(); replace.Visibility = Visibility.Collapsed; }, false);
             replace.Visibility = Visibility.Collapsed;
             stageIdeaReminder = delegate(string text, bool fresh) {
+                fromPlan = false;
+                replace.Content = "用随手记替换编辑草稿";
                 proposedText = text;
                 if (fresh || loadedForm == formValue()) { useIdea(); replace.Visibility = Visibility.Collapsed; }
                 else { replace.Visibility = Visibility.Visible; pane.Status.Text = "有尚未保存的提醒编辑，可先保存或替换草稿。"; }
+            };
+            stagePlanReminder = delegate(string text, DateTime? due, bool fresh) {
+                fromPlan = true; proposedDue=due; proposedText=text;
+                replace.Content = L("用计划替换提醒草稿","Replace with plan");
+                if(fresh || loadedForm==formValue()) { useIdea();replace.Visibility=Visibility.Collapsed; }
+                else {replace.Visibility=Visibility.Visible;pane.Status.Text=L("已保留正在编辑的提醒。","Your unsaved reminder is preserved.");}
             };
             pane.Button(manage, "新建", delegate
             {
@@ -308,6 +326,7 @@ namespace Forestime
                 reminderPane = null;
                 refreshReminders = null;
                 stageIdeaReminder = null;
+                stagePlanReminder = null;
             };
             refreshReminders();
             ShowTool(pane, false);
@@ -333,6 +352,7 @@ namespace Forestime
                 needOccurrenceCommit = false;
             }
 
+            if(MeetingQuiet)return;
             var pending = book.Due(deviceId, utc);
             string diaryDue = settings.HideDiaryPrompt || diaryBroken || diaryPane != null ? null : diary.NextDue(utc, VisibleDiaryDay);
             if (reminder != null)
@@ -369,6 +389,7 @@ namespace Forestime
             if (duePane == null)
             {
                 var pane = duePane = new ToolPane(window, "到期提醒", 430, 335);
+                SyncMovementHold();
                 dueList = new ListBox
                 {
                     MinHeight = 82,
@@ -402,6 +423,7 @@ namespace Forestime
                 {
                     duePane = null;
                     dueSignature = null;
+                    SyncMovementHold();
                     if (!exiting && !disposed)
                         Save();
                 };

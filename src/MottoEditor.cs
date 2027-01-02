@@ -32,8 +32,7 @@ namespace Forestime
         {
             draft = original.Copy();
             this.taskCaption = taskCaption; this.automaticCaption = automaticCaption; this.save = save;
-            using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Forestime.MottoWindow.xaml"))
-                View = (Window)XamlReader.Load(stream);
+            View = DesktopViews.Load<Window>("MottoWindow");
             View.Resources.MergedDictionaries.Add(main.Resources);
             View.SourceInitialized += delegate { UiTheme.PolishWindow(View); };
             View.Icon = main.Icon;

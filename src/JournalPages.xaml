@@ -19,13 +19,14 @@
       <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
     </Style>
     <Style x:Key="JournalButton" TargetType="Button">
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
       <Setter Property="Padding" Value="10,6"/><Setter Property="Foreground" Value="{DynamicResource FT.Text}"/>
       <Setter Property="Background" Value="{DynamicResource FT.Soft}"/><Setter Property="BorderBrush" Value="Transparent"/>
       <Setter Property="BorderThickness" Value="1"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value><ControlTemplate TargetType="Button">
           <Border x:Name="Face" CornerRadius="8" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
-            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource FT.Edge}"/></Trigger>
@@ -95,9 +96,9 @@
 
   <Grid x:Name="ForestPage" AutomationProperties.Name="工作森林">
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="16"/><RowDefinition Height="Auto"/><RowDefinition Height="16"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-    <Grid>
+    <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-        <TextBlock Text="工作森林" FontSize="27" FontWeight="SemiBold"/>
+        <TextBlock x:Name="ForestTitle" Text="工作森林" FontSize="27" FontWeight="SemiBold"/>
         <Button x:Name="EnterForestWalk" Style="{DynamicResource PrimaryButton}" VerticalAlignment="Center" Height="33"
                 Margin="16,2,0,0" Padding="13,4" FontSize="13" AutomationProperties.Name="林间漫步"
                 ToolTip="走进三维林地，沿路看自己种下的树">
@@ -107,8 +108,9 @@
             <TextBlock Text="林间漫步" Margin="6,0,0,0" VerticalAlignment="Center"/>
           </StackPanel>
         </Button>
+        <Button x:Name="ExerciseVista" Visibility="Collapsed" Style="{DynamicResource SoftButton}" Padding="9,5" Margin="7,2,0,0" FontSize="12"/>
       </StackPanel>
-      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+      <StackPanel x:Name="ForestToolbar" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
         <TextBlock x:Name="ForestDate" VerticalAlignment="Center" Style="{StaticResource Label}" Margin="0,0,16,0"/>
         <TextBlock Text="林间景色" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,7,0"/>
         <ComboBox x:Name="GroveSeason" Style="{DynamicResource WorkPicker}" Width="109" Height="30" AutomationProperties.Name="季节"/>
@@ -120,12 +122,12 @@
       <Border Grid.Column="2" Style="{StaticResource Card}" Padding="20,13"><StackPanel><TextBlock Text="本周工作" Style="{StaticResource Label}"/><Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left"><TextBlock x:Name="WeekValue" Style="{StaticResource Metric}"/></Viewbox></StackPanel></Border>
       <Border Grid.Column="4" Style="{StaticResource Card}" Background="{DynamicResource FT.Soft}" Padding="20,13"><StackPanel><TextBlock Text="累计工作" Style="{StaticResource Label}"/><Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left"><TextBlock x:Name="TotalValue" Style="{StaticResource Metric}"/></Viewbox></StackPanel></Border>
     </Grid>
-    <Grid Grid.Row="4"><Grid.ColumnDefinitions><ColumnDefinition Width="1.55*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
-      <Border Style="{StaticResource Card}" Padding="18">
+    <Grid x:Name="ForestCards" Grid.Row="4"><Grid.ColumnDefinitions><ColumnDefinition Width="1.55*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
+      <Border x:Name="GroveCard" Style="{StaticResource Card}" Padding="18">
         <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <StackPanel VerticalAlignment="Center"><TextBlock Text="我的林地" Style="{StaticResource Section}"/>
-              <TextBlock x:Name="PlantedCount" Margin="1,3,0,0" FontSize="12" Foreground="{DynamicResource FT.Text}"/></StackPanel>
+            <StackPanel VerticalAlignment="Center"><TextBlock Text="我的林地" TextWrapping="Wrap" Style="{StaticResource Section}"/>
+              <TextBlock x:Name="PlantedCount" TextWrapping="Wrap" Margin="1,3,0,0" FontSize="12" Foreground="{DynamicResource FT.Text}"/></StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
               <Button x:Name="AllGrove" Content="全部" Style="{StaticResource JournalButton}" FontSize="12" Padding="9,4" ToolTip="查看全部已种的树"/>
               <Button x:Name="TodayGrove" Content="今日" Style="{StaticResource JournalButton}" FontSize="12" Padding="9,4" Margin="4,0,0,0" ToolTip="只看今天种下的树"/>
@@ -169,9 +171,9 @@
                         ToolTip="在三维林地中按所选项目高亮并回看生长过程"/>
                 <Button x:Name="EditTodayTrees" Content="调整树牌" Style="{StaticResource JournalButton}" FontSize="11.5" Padding="8,2" Margin="0,0,8,0" Visibility="Collapsed"
                         ToolTip="查看今天种下的树，修改工作名称、类型和项目"/>
-                <TextBlock x:Name="TreeClickHint" Text="点树回看当天工作" Style="{StaticResource Label}" VerticalAlignment="Center"/>
+                <TextBlock x:Name="TreeClickHint" TextTrimming="CharacterEllipsis" MaxWidth="130" Text="点树回看当天工作" Style="{StaticResource Label}" VerticalAlignment="Center"/>
               </StackPanel>
-              <TextBlock x:Name="SceneLabel" Style="{StaticResource Label}" VerticalAlignment="Center"/>
+              <TextBlock x:Name="SceneLabel" TextTrimming="CharacterEllipsis" Style="{StaticResource Label}" VerticalAlignment="Center"/>
             </DockPanel>
           </Grid>
           <Grid x:Name="PlotNavigation" Grid.Row="2" HorizontalAlignment="Center" Margin="0,0,0,7"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -190,12 +192,12 @@
           </StackPanel></Grid></Border>
         </Grid>
       </Border>
-      <Border Grid.Column="2" Style="{StaticResource Card}" Padding="18">
+      <Border x:Name="WeekCard" Grid.Column="2" Style="{StaticResource Card}" Padding="18">
         <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
           <DockPanel><StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
             <Button x:Name="AlbumButton" Content="林地图鉴" Style="{StaticResource JournalButton}" FontSize="12" Margin="0,0,5,0"/>
             <Button x:Name="SettingsButton" Content="树种设置" VerticalAlignment="Center" Style="{StaticResource JournalButton}" FontSize="12"/>
-          </StackPanel><TextBlock x:Name="WeekPanelTitle" Text="每周记录" VerticalAlignment="Center" Style="{StaticResource Section}"/></DockPanel>
+          </StackPanel><TextBlock x:Name="WeekPanelTitle" TextWrapping="Wrap" Text="每周记录" VerticalAlignment="Center" Style="{StaticResource Section}"/></DockPanel>
           <Grid x:Name="WeekPanel" Grid.Row="1" Margin="0,14,0,0"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
               <Button x:Name="PrevWeek" Content="‹" Style="{StaticResource JournalButton}" AutomationProperties.Name="上一周"/>
@@ -225,8 +227,8 @@
   </Grid>
 
   <Grid x:Name="CalendarPage" Visibility="Collapsed" AutomationProperties.Name="工作月历">
-    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="14"/><RowDefinition/></Grid.RowDefinitions>
-    <Grid><TextBlock Text="工作月历" FontSize="27" FontWeight="SemiBold"/><StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+    <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><TextBlock x:Name="CalendarTitle" Text="工作月历" FontSize="27" FontWeight="SemiBold"/><StackPanel x:Name="CalendarToolbar" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
       <Button x:Name="PrevMonth" Content="‹" Style="{StaticResource JournalButton}" AutomationProperties.Name="上个月"/>
       <TextBlock x:Name="MonthTitle" MinWidth="122" TextAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="16"/>
       <Button x:Name="NextMonth" Content="›" Style="{StaticResource JournalButton}" AutomationProperties.Name="下个月"/>
@@ -254,11 +256,39 @@
         </WrapPanel>
       </DockPanel>
     </Border>
-    <Grid Grid.Row="3"><Grid.ColumnDefinitions><ColumnDefinition Width="2.5*"/><ColumnDefinition Width="15"/><ColumnDefinition/></Grid.ColumnDefinitions>
-      <Border Style="{StaticResource Card}" Padding="11,15,11,11"><Grid><Grid.RowDefinitions><RowDefinition Height="28"/><RowDefinition/><RowDefinition Height="32"/></Grid.RowDefinitions>
+    <DockPanel x:Name="CalendarModes" Grid.Row="2" Margin="0,9,0,9" LastChildFill="True">
+      <Button x:Name="CalendarExpand" DockPanel.Dock="Right" Style="{StaticResource JournalButton}" Padding="10,5" Margin="6,0,0,0" AutomationProperties.AcceleratorKey="F11"/>
+      <WrapPanel VerticalAlignment="Center">
+        <Border Background="{DynamicResource FT.Soft}" CornerRadius="11" Padding="3" Margin="0,0,8,0">
+          <StackPanel x:Name="CalendarScopes" Orientation="Horizontal"/>
+        </Border>
+        <Border Background="{DynamicResource FT.Soft}" CornerRadius="11" Padding="3">
+          <StackPanel x:Name="CalendarContents" Orientation="Horizontal"/>
+        </Border>
+      </WrapPanel>
+    </DockPanel>
+    <Grid x:Name="ReadingCalendar" Grid.Row="3" Visibility="Collapsed">
+      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition Width=".42*"/></Grid.ColumnDefinitions>
+      <Border x:Name="ReadingPrimary" Style="{StaticResource Card}" Padding="12">
+        <Grid>
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+          <StackPanel x:Name="ReadingHeading"/>
+          <ScrollViewer x:Name="ReadingScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Focusable="False">
+            <StackPanel x:Name="ReadingRows"/>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+      <Border x:Name="ReadingAside" Grid.Column="2" Style="{StaticResource Card}" Padding="14" Background="{DynamicResource FT.Panel}">
+        <ScrollViewer x:Name="ReadingDetailScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Focusable="False">
+          <StackPanel x:Name="ReadingDetails"/>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+    <Grid x:Name="CalendarCards" Grid.Row="3"><Grid.ColumnDefinitions><ColumnDefinition Width="2.5*"/><ColumnDefinition Width="15"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <Border x:Name="MonthBoard" Style="{StaticResource Card}" Padding="10,8"><Grid><Grid.RowDefinitions><RowDefinition Height="23"/><RowDefinition/><RowDefinition Height="27"/></Grid.RowDefinitions>
         <UniformGrid x:Name="Weekdays" Rows="1" Columns="7"/>
         <UniformGrid x:Name="MonthDays" Grid.Row="1" Columns="7" Rows="6"/>
-        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,9,0,0">
+        <Viewbox Grid.Row="2" Stretch="Uniform" StretchDirection="DownOnly"><StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,9,0,0">
           <TextBlock Text="每日工时" Style="{StaticResource Label}" Margin="0,0,10,0"/>
           <Border Background="{DynamicResource FT.Heat1}" CornerRadius="4" Width="19" Height="13"/>
           <TextBlock Text="有记录" Style="{StaticResource Label}" Margin="5,0,16,0"/>
@@ -268,19 +298,24 @@
           <TextBlock Text="90 分起" Style="{StaticResource Label}" Margin="5,0,16,0"/>
           <Border Background="{DynamicResource FT.Heat4}" CornerRadius="4" Width="19" Height="13"/>
           <TextBlock Text="3 小时起" Style="{StaticResource Label}" Margin="5,0,0,0"/>
-        </StackPanel>
+        </StackPanel></Viewbox>
       </Grid></Border>
-      <Border Grid.Column="2" Style="{StaticResource Card}" Background="{DynamicResource FT.Panel}" Padding="18,19">
+      <Border x:Name="MonthDetailCard" Grid.Column="2" Style="{StaticResource Card}" Background="{DynamicResource FT.Panel}" Padding="18,19">
         <Grid>
         <ScrollViewer x:Name="DayDetails" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
-          <TextBlock Text="当月合计" Style="{StaticResource Label}"/>
+          <TextBlock x:Name="MonthSummaryLabel" Text="当月合计" Style="{StaticResource Label}"/>
           <TextBlock x:Name="MonthHours" Style="{StaticResource Metric}" FontSize="25" TextWrapping="Wrap"/>
           <TextBlock x:Name="MonthRest" Foreground="{DynamicResource FT.Muted}" Margin="0,3,0,0" TextWrapping="Wrap"/>
           <TextBlock x:Name="MonthTrees" Foreground="{DynamicResource FT.Muted}" Margin="0,4,0,14"/>
-          <Border Height="1" Background="{DynamicResource FT.Line}" Margin="0,0,0,16"/>
-          <TextBlock x:Name="DayHeading" Style="{StaticResource Section}" FontSize="17"/>
+          <Border x:Name="MonthDivider" Height="1" Background="{DynamicResource FT.Line}" Margin="0,0,0,16"/>
+          <DockPanel>
+            <Button x:Name="DayPlanner" DockPanel.Dock="Right" Content="安排计划" Visibility="Collapsed" Style="{StaticResource JournalButton}" FontSize="12" Padding="6,3"/>
+            <TextBlock x:Name="DayHeading" Style="{StaticResource Section}" FontSize="15" TextWrapping="Wrap" Margin="0,0,5,0" VerticalAlignment="Center"/>
+          </DockPanel>
+          <TextBlock x:Name="DayPlannerNames" Foreground="{DynamicResource FT.Text}" TextWrapping="Wrap" Margin="0,6,0,3" Visibility="Collapsed"/>
           <TextBlock x:Name="DayHours" Foreground="{DynamicResource FT.Muted}" Margin="0,5,0,0"/>
           <TextBlock x:Name="DayRest" Foreground="{DynamicResource FT.Muted}" Margin="0,3,0,10" TextWrapping="Wrap"/>
+          <WrapPanel x:Name="DailyReviewActions" Margin="0,0,0,6"/>
           <Border x:Name="DayProjectCard" Visibility="Collapsed" Background="{DynamicResource FT.Soft}" BorderBrush="{DynamicResource FT.Line}" BorderThickness="1" CornerRadius="10" Padding="10,8" Margin="0,0,0,10">
             <StackPanel>
               <DockPanel>
@@ -294,8 +329,12 @@
           <Expander x:Name="ViewDayTasks" Header="当天工作记录" Foreground="{DynamicResource FT.Text}" FontSize="12" Margin="0,0,0,10">
             <StackPanel x:Name="DayTaskLinks" Margin="1,6,2,0"/>
           </Expander>
-          <Grid Margin="0,3,0,5"><TextBlock Text="工作时段" FontWeight="SemiBold"/>
-            <TextBlock Text="每格 1 小时" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource FT.Muted}"/></Grid>
+          <WrapPanel Margin="0,3,0,5" VerticalAlignment="Center">
+            <TextBlock x:Name="ClockLayerLabel" Text="时段" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <Button x:Name="HoursWork" Content="工作" Style="{StaticResource JournalButton}" Padding="8,3"/>
+            <Button x:Name="HoursRest" Content="休息" Style="{StaticResource JournalButton}" Padding="8,3" Margin="4,0"/>
+            <Button x:Name="HoursActivity" Content="运动" Style="{StaticResource JournalButton}" Padding="8,3" Visibility="Collapsed"/>
+          </WrapPanel>
           <Grid x:Name="WorkHoursChart" Margin="0,0,-2,0">
             <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
             <UniformGrid x:Name="WorkHourGroups" Rows="4" Columns="1">
@@ -306,7 +345,10 @@
             </UniformGrid>
             <UniformGrid x:Name="WorkHours" Grid.Column="1" Rows="4" Columns="6" Margin="-2,0,0,0"/>
           </Grid>
-          <TextBlock x:Name="WorkHoursHint" Foreground="{DynamicResource FT.Muted}" FontSize="12" TextWrapping="Wrap" LineHeight="15" Margin="0,5,0,0"/>
+          <DockPanel>
+            <Button x:Name="ExerciseDay" Visibility="Collapsed" DockPanel.Dock="Right" Style="{StaticResource JournalButton}" Padding="5,1" FontSize="11"/>
+            <TextBlock x:Name="WorkHoursHint" Foreground="{DynamicResource FT.Muted}" FontSize="12" TextWrapping="Wrap" LineHeight="15" Margin="0,5,0,0"/>
+          </DockPanel>
           <Border x:Name="HourDetail" Visibility="Collapsed" Background="{DynamicResource FT.Soft}" Padding="8" CornerRadius="8" Margin="0,5,0,2">
             <StackPanel><DockPanel>
               <Button x:Name="CloseHour" Content="×" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource JournalButton}" Padding="6,1" AutomationProperties.Name="收起小时明细"/>
@@ -338,13 +380,15 @@
           </Grid>
           <Border Height="1" Background="{DynamicResource FT.Line}" Margin="0,19,0,13"/>
           <TextBlock Text="数据管理" Style="{StaticResource Section}" FontSize="16"/>
+          <Button x:Name="DataHealth" Content="本机健康与备份" Style="{StaticResource JournalButton}" Margin="0,8,0,0" Padding="4,7" />
           <TextBlock Text="导出完整迁移包（.zip）可用于换电脑、升级或导入 Mac/Web 分享版，不含加密密码。" Style="{StaticResource Label}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap" LineHeight="18"/>
           <Grid Margin="0,8,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="6"/><ColumnDefinition/></Grid.ColumnDefinitions>
             <Button x:Name="ExportBackup" Content="导出迁移包" Style="{StaticResource JournalButton}" Padding="3,6" ToolTip="打包全部工时、树木、任务、日志、秘境与拾遗为 .zip"/>
             <Button x:Name="ImportBackup" Grid.Column="2" Content="导入数据…" Style="{StaticResource JournalButton}" Padding="3,6" ToolTip="从迁移包（.zip）或 state.json 一键导入历史数据"/>
           </Grid>
           <Button x:Name="OpenUpgradeSnapshot" Content="查看升级前快照" Style="{StaticResource JournalButton}" Margin="0,8,0,0"/>
-          <Button x:Name="ClearTemp" Content="清理临时文件" Style="{StaticResource JournalButton}" Margin="0,9,0,0" ToolTip="清理森时写入状态和日志时遗留的临时文件"/>
+          <TextBlock x:Name="CacheScope" Text="仅清理写入遗留的临时文件，保留记录、备份和语音。" Style="{StaticResource Label}" FontSize="12" Margin="0,9,0,0" TextWrapping="Wrap"/>
+          <Button x:Name="ClearTemp" Content="清理临时文件" Style="{StaticResource JournalButton}" Margin="0,5,0,0" ToolTip="清理森时写入状态和日志时遗留的临时文件"/>
           <Button x:Name="RequestReset" Content="仅重置本机历史…" Foreground="{DynamicResource FT.Alert}" Background="{DynamicResource FT.WarnSurface}" Style="{StaticResource JournalButton}" Margin="0,8,0,0"/>
           <Border x:Name="ResetPrompt" Background="{DynamicResource FT.WarnSurface}" CornerRadius="9" Padding="10" Margin="0,8,0,0" Visibility="Collapsed">
             <StackPanel><TextBlock Text="重置所有日期的历史？" FontWeight="SemiBold" Foreground="{DynamicResource FT.Alert}"/>

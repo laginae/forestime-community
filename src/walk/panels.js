@@ -731,13 +731,76 @@ export class Panels {
     heading('动态效果');
     tabs(['随风而动','减少动态'],park.soft?1:0,t=>{park.soft=!!t;this.app.saveScene();});
     p('与「外观」同步。减少动态会让枝叶、动物和天空静下来，仍可自由移动。');
+    const airRow=node('div','','row',content);
+    const steady=button('',()=>{
+      park.steadyFlight=!park.steadyFlight;
+      park.flight.turnVel=park.flight.tiltVel=0;
+      if(!this.app.preview){
+        this.app.source.steadyFlight=park.steadyFlight;
+        this.app.send('steadyFlight',park.steadyFlight?'1':'0');
+      }
+      park.markDirty();syncFlight();
+    },'',airRow);
+    const boost=button('',()=>{
+      park.airMotion.enabled=!park.airMotion.enabled;
+      park.airMotion.reset();park.airMotion.cooldown=0;syncFlight();
+    },'',airRow);
+    const lookFly=button('',()=>{
+      park.lookSteer=!park.lookSteer;
+      park.markDirty();syncFlight();
+    },'',airRow);
+    steady.dataset.flightView='steady';boost.dataset.flightView='boost';lookFly.dataset.flightView='lookSteer';
+    function syncFlight(){
+      steady.textContent=L('飞行稳镜','Steady camera')+' · '+(park.steadyFlight?L('开','On'):L('关','Off'));
+      boost.textContent=L('飞行提速','Flight FPS')+' · '+(park.airMotion.enabled?L('开','On'):L('关','Off'));
+      lookFly.textContent=L('朝向即航向','Look to fly')+' · '+(park.lookSteer?L('开','On'):L('关','Off'));
+      steady.setAttribute('aria-pressed',String(park.steadyFlight));
+      boost.setAttribute('aria-pressed',String(park.airMotion.enabled));
+      lookFly.setAttribute('aria-pressed',String(!!park.lookSteer));
+    }
+    syncFlight();
+    p(L('稳镜收起横滚和加速变焦，不改变航速。本次飞行提速仅在均衡档有余量时提高刷新率，耗电可能增加。','Steady camera removes roll and speed zoom without slowing you. Flight FPS increases refresh for this visit when Balanced has headroom. It may use more power.'),'weatherHint');
     heading('画质');
     const qRow=node('div','','row qualityRow');
     const qHint=p('','qualityHint');
+    const policy=node('details','','clarityOptions');
+    const summary=node('summary','','',policy);
+    const policies=[
+      ['balanced',L('自适应','Adaptive'),L('沿用原有的动态画质。忙碌时自动调整分辨率和远景。','Adjust resolution and distant scenery automatically.')],
+      ['quality',L('画质优先','Quality first'),L('保留模型和阴影。持续繁忙时，移动中最低为原宽的 95%。停下、着陆或留影时恢复。','Keeps models and shadows. Width may reach 95% during sustained load in motion. Full clarity returns at rest, landing and for photos.')],
+      ['fixed',L('固定清晰度','Fixed'),L('始终保持均衡档的原始清晰度与细节。如果画面不流畅，可改回自适应。','Always use the full Balanced resolution and detail. Choose Adaptive if motion stutters.')]
+    ];
+    const row=node('div','','row',policy);
+    const hint=p('','qualityHint',policy);
+    const syncPolicy=()=>{
+      for(const btn of row.children)btn.setAttribute('aria-pressed',String(btn.dataset.policy===park.renderPolicy));
+      const [,name,description]=policies.find(([key])=>key===park.renderPolicy);
+      summary.textContent=L('清晰度 · ','Clarity · ')+name;
+      hint.textContent=description;
+      if(park.quality===0){
+        qHint.textContent=park.renderPolicy==='balanced'?QUALITY_TIERS[0].shortDesc
+          :L('保留柔和阴影、倒影和林间细节。','Preserves soft shadows, reflections and forest details.');
+      }
+    };
+    for(const [key,label] of policies){
+      const btn=button(label,()=>{
+        if(park.renderPolicy===key)return;
+        park.setRenderPolicy(key);
+        if(!this.app.preview){
+          this.app.source.renderPolicy=key;
+          this.app.send('renderPolicy',key);
+        }
+        syncPolicy();
+      },'',row);
+      btn.dataset.policy=key;
+    }
+    syncPolicy();
     const syncQualityUI=cur=>{
       const active=normalizeQualityTier(cur);
+      policy.hidden=active!==0;
       for(const btn of qRow.children)btn.setAttribute('aria-pressed',btn.dataset.qualityTier===String(active)?'true':'false');
       qHint.textContent=QUALITY_TIERS[active].shortDesc;
+      syncPolicy();
     };
     for(const tid of QUALITY_UI_ORDER){
       const spec=QUALITY_TIERS[tid];
@@ -1227,6 +1290,7 @@ export class Panels {
       ['X','展开或收起 7 种林间互动动作（陶笛演奏中为商音）'],
       ['M','打开《森时山谷绘卷》大地图与风铃传送'],['1～6','提灯 / 罗盘 / 观景镜 / 陶笛 / 纸飞机 / 随地茶席'],
       ['Z X C V B','拿出陶笛吹奏五音（按 Esc 或 4 收起并恢复 V / B）'],['Shift + 移动','快走或飞行加速'],
+      ['N',L('切换奔跑或飞行加速。长按底部加速按钮前进，左右拖动转向。','Toggle fast movement. Hold Run or Boost to move forward and drag to steer.')],
       ['E 或单击','查看树牌、木屋纪念架、敲古钟、奏水晶、拾信物或静坐'],
       ['Q','轻晃树枝落花叶 / 溪湖边打水漂'],['L','黄昏与夜晚放河灯 / 孔明灯'],
       ['K / Shift+K','无界面留影 / 可选字段林间明信片'],
@@ -1260,6 +1324,7 @@ export class Panels {
     if(!action)return;
     if(this.app.replayCtrl?.isReplay&&!['tree','day','carry-pot'].includes(action.type))return;
     switch(action.type){
+      case 'future':return this.app.gardenAction?.(action);
       case 'joy-stele':{
         this.show(L('乐是心之本体','Joy and the heart'),'bamboo-reading');
         p(L(JOY_SOURCE,'Wang Yangming · Instructions for Practical Living, II · Reply to Lu Yuanjing'),'caption');

@@ -1,0 +1,207 @@
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Style TargetType="Button" x:Key="Button">
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Foreground" Value="{DynamicResource FTLight295348}"/>
+    <Setter Property="Background" Value="{DynamicResource FTLightECF1E9}"/>
+    <Setter Property="MinHeight" Value="31"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="BorderBrush" Value="Transparent"/>
+    <Setter Property="Padding" Value="12,4"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border x:Name="ring" BorderThickness="1" CornerRadius="10" BorderBrush="Transparent" Background="Transparent">
+            <Border x:Name="base" CornerRadius="9" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="False"/>
+            </Border>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="base" Property="BorderBrush" Value="{DynamicResource FTLight6F9988}"/>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="ring" Property="BorderBrush" Value="{DynamicResource FTLight246452}"/>
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+              <Setter TargetName="base" Property="Opacity" Value=".8"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="base" Property="Opacity" Value=".52"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style TargetType="Button" x:Key="Primary" BasedOn="{StaticResource Button}">
+    <Setter Property="Background" Value="{DynamicResource FTLight2F6251}"/>
+    <Setter Property="Foreground" Value="#FFFFFF"/>
+    <Setter Property="MinHeight" Value="40"/>
+    <Setter Property="FontSize" Value="14"/>
+  </Style>
+  <Style TargetType="Button" x:Key="Quiet" BasedOn="{StaticResource Button}">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="Padding" Value="8,4"/>
+    <Setter Property="FontWeight" Value="Normal"/>
+  </Style>
+  <Style TargetType="Button" x:Key="Choice" BasedOn="{StaticResource Button}">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="FontWeight" Value="Normal"/>
+    <Setter Property="Foreground" Value="{DynamicResource FTLight4D685F}"/>
+    <Setter Property="Padding" Value="4,4"/>
+  </Style>
+  <Style TargetType="Button" x:Key="Chosen" BasedOn="{StaticResource Choice}">
+    <Setter Property="Background" Value="{DynamicResource FTLightFCFDF9}"/>
+    <Setter Property="Foreground" Value="{DynamicResource FTLight204C3C}"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource FTLightC0D7C5}"/>
+  </Style>
+  <Style TargetType="Button" x:Key="Preset" BasedOn="{StaticResource Button}">
+    <Setter Property="Padding" Value="3,4"/>
+    <Setter Property="MinHeight" Value="29"/>
+    <Setter Property="FontSize" Value="12.5"/>
+    <Setter Property="FontWeight" Value="Normal"/>
+    <Setter Property="Margin" Value="2,0"/>
+    <Setter Property="Background" Value="{DynamicResource FTLightF3F6F0}"/>
+    <Setter Property="Foreground" Value="{DynamicResource FTLight335749}"/>
+  </Style>
+  <Style TargetType="Button" x:Key="Picked" BasedOn="{StaticResource Preset}">
+    <Setter Property="Background" Value="{DynamicResource FTLightDFEDE2}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource FTLight83A997}"/>
+  </Style>
+  <Style TargetType="TextBox" x:Key="Field">
+    <Setter Property="Background" Value="{DynamicResource FTLightF8F9F4}"/>
+    <Setter Property="Foreground" Value="{DynamicResource FTLight274A3D}"/>
+    <Setter Property="CaretBrush" Value="{DynamicResource FTLight274A3D}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource FTLightD5E1D8}"/>
+    <Setter Property="MinHeight" Value="29"/>
+    <Setter Property="Padding" Value="7,3"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="TextBox">
+          <Border x:Name="ring" BorderThickness="1" CornerRadius="7" BorderBrush="{TemplateBinding BorderBrush}" Background="{TemplateBinding Background}">
+            <ScrollViewer x:Name="PART_ContentHost" VerticalContentAlignment="Center" HorizontalScrollBarVisibility="Hidden"/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="ring" Property="BorderBrush" Value="{DynamicResource FTLight39765D}"/>
+              <Setter TargetName="ring" Property="Background" Value="{DynamicResource FTLightFCFDF9}"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="ring" Property="Opacity" Value=".6"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style TargetType="Slider" x:Key="Adjust">
+    <Setter Property="Height" Value="25"/>
+    <Setter Property="MinWidth" Value="96"/>
+    <Setter Property="IsMoveToPointEnabled" Value="True"/>
+    <Setter Property="IsSnapToTickEnabled" Value="True"/>
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Slider">
+          <Grid Background="Transparent" Cursor="Hand">
+            <Border x:Name="track" Background="{TemplateBinding Background}" Height="8" Margin="8,0" CornerRadius="4" VerticalAlignment="Center"/>
+            <Track x:Name="PART_Track">
+              <Track.DecreaseRepeatButton>
+                <RepeatButton IsTabStop="False" Opacity="0" Focusable="False" Command="Slider.DecreaseLarge"/>
+              </Track.DecreaseRepeatButton>
+              <Track.Thumb>
+                <Thumb x:Name="handle" Width="21" Height="21" Background="#FAFBF9" BorderBrush="{DynamicResource FTLight30654F}" Focusable="False">
+                  <Thumb.Template>
+                    <ControlTemplate TargetType="Thumb">
+                      <Grid Background="Transparent">
+                        <Ellipse Fill="{TemplateBinding BorderBrush}" Margin="1"/>
+                        <Ellipse Fill="{TemplateBinding Background}" Margin="3.5"/>
+                        <Ellipse Fill="{TemplateBinding BorderBrush}" Margin="7.5"/>
+                      </Grid>
+                    </ControlTemplate>
+                  </Thumb.Template>
+                </Thumb>
+              </Track.Thumb>
+              <Track.IncreaseRepeatButton>
+                <RepeatButton IsTabStop="False" Focusable="False" Opacity="0" Command="Slider.IncreaseLarge"/>
+              </Track.IncreaseRepeatButton>
+            </Track>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="handle" Property="Background" Value="#FADA8D"/><Setter TargetName="handle" Property="BorderBrush" Value="{DynamicResource FTLight164634}"/></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="track" Property="Height" Value="10"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="track" Property="Opacity" Value=".6"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style TargetType="CheckBox" x:Key="Switch">
+    <Setter Property="Foreground" Value="{DynamicResource FTLight2B5144}"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="MinHeight" Value="28"/>
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="CheckBox">
+          <Border x:Name="focus" Padding="2" CornerRadius="8" Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
+            <DockPanel>
+              <Border DockPanel.Dock="Right" VerticalAlignment="Center" Width="34" Height="19" CornerRadius="10" Background="{DynamicResource FTLight84968C}" x:Name="base" Margin="8,0,0,0">
+                <Ellipse Width="13" Height="13" Fill="White" HorizontalAlignment="Left" Margin="3,0" x:Name="knob"/>
+              </Border>
+              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Left"/>
+            </DockPanel>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="base" Property="Background" Value="{DynamicResource FTLight386C55}"/>
+              <Setter TargetName="knob" Property="HorizontalAlignment" Value="Right"/>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="focus" Property="BorderBrush" Value="{DynamicResource FTLight2F6651}"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="focus" Property="Opacity" Value=".58"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style TargetType="ComboBox" x:Key="Monitor">
+    <Setter Property="Foreground" Value="{DynamicResource FTLight204538}"/>
+    <Setter Property="Background" Value="{DynamicResource FTLightFCFDF9}"/>
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource FTLightDCE4DB}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ComboBox">
+          <Grid MinHeight="35">
+            <ToggleButton x:Name="open" Focusable="False" IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" ClickMode="Press" Cursor="Hand" BorderBrush="{TemplateBinding BorderBrush}">
+              <ToggleButton.Template>
+                <ControlTemplate TargetType="ToggleButton">
+                  <Border CornerRadius="10" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Background="{DynamicResource FTLightFCFDF9}">
+                    <Path Margin="0,0,14,0" HorizontalAlignment="Right" VerticalAlignment="Center" Stroke="{DynamicResource FTLight456357}" StrokeThickness="1.35" Data="M0,0L4,4 8,0" />
+                  </Border>
+                </ControlTemplate>
+              </ToggleButton.Template>
+            </ToggleButton>
+            <TextBlock Margin="12,3,32,3" IsHitTestVisible="False" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding SelectedItem,RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"/>
+            <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Focusable="False" Placement="Bottom">
+              <Border CornerRadius="8" BorderThickness="1" BorderBrush="{DynamicResource FTLightC0D5C7}" Background="{DynamicResource FTLightFCFDF9}" MinWidth="{TemplateBinding ActualWidth}" Padding="5,5">
+                <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer>
+              </Border>
+            </Popup>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="open" Property="BorderBrush" Value="{DynamicResource FTLight326D58}"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="open" Property="Opacity" Value=".62"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+</ResourceDictionary>

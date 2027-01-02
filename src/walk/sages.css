@@ -37,7 +37,7 @@ body.atPortal :is(#photo,#clean,#postcard,#restore,#notice,#guide,#interact){vis
 .sageMeasure .sageRow b{font-size:15px}
 .sageLayer .sageMeasure .sageWood{font-size:14px;color:#875625}
 .sageMarks{display:flex;gap:6px;margin:13px 0 6px}
-.sageLayer .sageSheet .sageMarks span{flex:1;border-top:3px solid #d7dace;padding:5px 0;font:14px/1.2 Georgia,serif;color:#667266}
+.sageLayer .sageSheet .sageMarks span{flex:1;min-width:0;border-top:3px solid #d7dace;padding:5px 0;font:14px/1.2 Georgia,serif;color:#667266;white-space:nowrap}
 .sageLayer .sageSheet .sageMarks .unsealed{border-color:#628965;color:#38674b}
 .sageSheet button{color:var(--teal);border:1px solid transparent;background:none;font-size:14px;padding:8px 11px;min-height:35px}
 .sageSheet button:hover:enabled{background:#edf0e5}
@@ -116,6 +116,42 @@ body.atPortal :is(#photo,#clean,#postcard,#restore,#notice,#guide,#interact){vis
 .sageLayer[data-page=reading] .sageRibbon{display:none}
 .sageLayer[data-page=reading] .sagePlayback{bottom:16px}
 .sageLayer .sageSheet .sageSteleLink,.sageLayer .sageSheet .sagePaperLink{background:#e7ecde;border-color:#c9d3bf;color:#305642}
+.sageLayer[data-host="4"]{--clay:#875328;--teal:#285159}
+.sageLayer .sageSheet .sagePerson:last-child[aria-pressed=true]{background:#e4eeea;border-color:#9bb4ad}
+.sageLayer .sageSheet .sagePerson:last-child[aria-pressed=true] .sageSeal{background:#244952;color:#fbe3ac;border-color:#375958}
+.sageLayer .sageSheet .sageStarLink{background:#f6ecd6;border-color:#dfc899;color:#765023;gap:7px}
+.sageLayer .sageSheet .sageStarLink::before{content:"✧";font:21px/1 Georgia,serif}
+.sageLayer .sageSheet .sageStarChoices{display:grid;gap:7px;counter-reset:question}
+.sageLayer .sageSheet .sageStarChoices button{margin:0;justify-content:flex-start;counter-increment:question;gap:13px}
+.sageLayer .sageSheet .sageStarChoices button::before{content:counter(question,upper-roman);width:22px;text-align:center;font:italic 15px/1 Georgia,serif;color:#895828}
+.sageLayer .sageSheet .sageStarChoices [aria-pressed=true]{background:#244952;color:#fffdf5;border-color:#1a3438}
+.sageLayer .sageSheet .sageStarChoices [aria-pressed=true]::before{color:#ffe3a7}
+.sageLayer .sageSheet .sageLetterNote{margin:17px 0;user-select:text;padding:14px 15px;border-block:1px solid #d8c9a4;background:linear-gradient(140deg,#f6ecd8,#fffaed)}
+.sageLayer .sageSheet .sageLetterNote span,.sageLayer .sageSheet .sageReadingCard .sageGerman{display:block;color:#7b5429;font:italic 16px/1.52 Georgia,"Times New Roman",serif}
+.sageLayer .sageSheet .sageLetterNote p{margin:8px 0;font:16px/1.8 var(--serif);color:#31423a}
+.sageLayer .sageSheet .sageLetterNote small{color:#806649;font-size:12px}
+.sageLayer .sageSheet .sageStarChoices button:focus-visible,.sageLayer .sageSheet .sagePerson:focus-visible{outline:2px solid #967039;outline-offset:-2px}
+@media(max-height:780px) and (min-height:531px) and (orientation:landscape){
+ .sageLayer[data-page=menu] .sageSheet{padding-block:12px;gap:7px}
+ .sageLayer[data-page=menu] .sageSheet .sagePerson{padding-block:5px;min-height:52px}
+ .sageLayer[data-page=menu] .sageMarks{margin:7px 0 2px}
+ .sageLayer[data-page=menu] .sageList{gap:4px;margin-bottom:7px}
+ .sageLayer[data-page=menu] .sageMeasure{margin-bottom:8px;padding-bottom:6px}
+ .sageLayer[data-page=menu] .sageSheet h1{margin:4px 0 8px}
+}
+@media(max-height:560px) and (orientation:landscape),(max-width:680px) and (orientation:portrait){
+ .sageLayer[data-page=menu] .sageList{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:5px 0}
+ .sageLayer[data-page=menu] .sageList .sagePerson{padding:4px 5px;min-height:36px;gap:4px;justify-content:center;white-space:normal;overflow-wrap:anywhere}
+ .sageLayer[data-page=menu] .sageList .sagePerson:last-child{grid-column:span 2}
+ .sageLayer[data-page=menu] .sageList .sageSeal,.sageLayer[data-page=menu] .sageList .sageState{display:none}
+ .sageLayer[data-page=menu] .sageList .sagePerson:not(:last-child) small{display:none}
+ .sageLayer[data-page=menu] .sageList .sagePerson b{font-size:15px;line-height:1.2}
+ .sageLayer[data-page=menu] .sageList .sagePerson[data-claimed="true"] b::after{content:" ✓";font-size:11px}
+ .sageLayer[data-page=menu] .sageList .sagePerson>span:nth-child(2){max-width:100%;text-align:center}
+ .sageLayer[data-page=menu] .sageSheet .sageMarks span{font-size:12px}
+ .sageLayer[data-page=stars] .sageSheet .sageStarChoices button{padding-block:6px;min-height:34px}
+ .sageLayer[data-page=stars] .sageSheet .sageLetterNote{padding:8px 10px;margin:8px 0}
+}
 .sageLayer .sageSheet .sageLetterLink{background:#f4ead2;border:1px solid #d6bf91;color:#764327}
 .sageLayer .sageSheet .sageLetterLink::before{content:"";display:block;width:16px;height:11px;border:1px solid currentColor;border-radius:2px;flex:none;background:linear-gradient(35deg,transparent 47%,currentColor 49% 53%,transparent 55%) left top/50% 63% no-repeat,linear-gradient(-35deg,transparent 47%,currentColor 49% 53%,transparent 55%) right top/50% 63% no-repeat}
 .sageLayer .sageSheet .sageReadingCard{margin-top:12px;padding:17px 18px 15px;user-select:text;cursor:text;border-radius:5px 11px 11px 5px;border:1px solid #d8ccad;border-left:4px solid #b98b54;box-shadow:0 3px 0 #e4dac2;background:linear-gradient(143deg,#fffbef,#f6ebd2)}

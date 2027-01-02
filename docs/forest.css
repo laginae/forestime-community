@@ -111,3 +111,20 @@ footer small{display:block;max-width:57ch;line-height:1.65;margin-top:4px}
  .builds a{padding:15px 0}.builds small{font-size:13px}.builds strong{gap:5px;font-size:12px}.builds b{font-size:16px}
 }
 @media(prefers-reduced-motion:reduce){:root{scroll-behavior:auto}}
+
+.rc h2{max-width:20em;margin-top:14px}
+.rcgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3%;margin-top:32px}
+.rcgrid article{border-top:1px solid var(--line);padding:20px 0}
+.rcgrid b{font-size:19px;color:var(--green)}
+.rcgrid p,.copy .releaseNote{color:var(--type);line-height:1.75;font-size:15px;margin-top:12px}
+.builds a[aria-disabled=true]{cursor:default}
+@media(max-width:800px){.rcgrid{grid-template-columns:1fr;gap:0}.rcgrid article{padding:16px 0}}
+.builds a>span{min-width:0;overflow-wrap:anywhere}
+.builds strong{white-space:nowrap;flex-shrink:0;font-variant-numeric:tabular-nums}
+@media(max-width:480px){
+  .builds a{gap:8px;padding-inline:0}
+  .builds b{font-size:16px}
+  .builds strong{font-size:12px}
+  .builds strong .ico{width:16px;height:16px}
+  .actions .primary{padding-inline:15px}
+}

@@ -4,6 +4,12 @@
 // CRITICAL SAFETY INVARIANT (V32): ALL clips ship with reviewStatus: "unreviewed" until a qualified
 // exercise clinician signs off and records approvedSignature === motionSignature.
 
+import { makeBrocade, fullBrocade, brocadePose } from './brocade.js';
+import { shapeTrack,formTrack,groundedAt,stepEdges,atTaiChi,softenHold } from './calmflow.js';
+import { makeShortLessons } from './coachshort.js';
+import { makeBandSeries } from './coachbands.js';
+import { makePracticeSeries, refreshPractice } from './coachpractice.js';
+
 export const COACH_SAFETY_NOTICE = Object.freeze({
   preStart: '周围留出空间，按舒适幅度活动，不必跟足次数。可以只休息。',
   chairWarning: '坐姿跟练需要稳固且不带轮子的椅子；若只有带轮办公椅，请直接选择普通休息或站起来走一走。',
@@ -47,7 +53,8 @@ export const COACH_CATEGORIES = Object.freeze({
   D_band:     Object.freeze({ id: 'D_band',     label: '弹力带（样片）', tier: 'prototype',  primary: false, requiresPerSessionConfirm: true  }),
   E_ring:     Object.freeze({ id: 'E_ring',     label: '握力圈（样片）', tier: 'prototype',  primary: false, requiresPerSessionConfirm: true  }),
   F_floor:    Object.freeze({ id: 'F_floor',    label: '地面俯卧撑（样片）', tier: 'prototype', primary: false, requiresPerSessionConfirm: true }),
-  G_calm:     Object.freeze({ id: 'G_calm',     label: '太极与站桩', tier: 'calm', primary: false, requiresPerSessionConfirm: true })
+  G_practice: Object.freeze({id:'G_practice',label:'徒手手选示意',tier:'prototype',primary:false,requiresPerSessionConfirm:true}),
+  G_calm:     Object.freeze({ id: 'G_calm',     label: '太极、八段锦与站桩', tier: 'calm', primary: false, requiresPerSessionConfirm: true })
 });
 
 // ============================================================================
@@ -889,7 +896,7 @@ const RAW_CLIPS = [
     prerequisites: [
       '仅面向坚固承重实心墙面（切勿用玻璃、推拉门或活动柜门）',
       '脚下干燥防滑，肩肘腕无近期疼痛',
-      '力量类练习须当次主动确认，回正站稳后再结束'
+      '每次先检查支撑条件，回正站稳后再结束'
     ],
     equipment: ['solid_wall'],
     equipmentChecks: [
@@ -1769,7 +1776,7 @@ function makeBandLesson(clipId,title,cue,form){
     sourceRef:{title:'Resistance band exercises',organization:'British Heart Foundation',
       url:'https://www.bhf.org.uk/informationsupport/heart-matters-magazine/activity/resistance-bands',
       note:'动作形式参考，节奏与幅度为本应用的短时演示。'},
-    reviewerRecord:defaultReviewerRecord('个人试用，未经专业复核。'),
+    reviewerRecord:defaultReviewerRecord('实验示范，未经专业复核。'),
     license:{kind:'original_procedural_animation',attribution:'Forestime v1.37',thirdPartyVideoOrLikeness:false},keyframes};
 }
 RAW_CLIPS.push(
@@ -1780,7 +1787,7 @@ RAW_CLIPS.push(
 
 
 // 舒缓示意：轨迹在肩带坐标中定义，镜像由 sampleClipAt 一次性变换。
-// 保留手法、重心和次序。转身与移步只表现方向，蹬脚只做低位短伸，不示范深蹲或高踢。
+// 保留手法、重心和次序。小步移动、浅蹲和低位短伸均为示意。
 const calmForms = [
   ['起势','双臂徐徐抬起，再轻轻按下','raise','press'],
   ['左右野马分鬃','抱球转身，两手一前一后分开','part','partR'],
@@ -1813,7 +1820,7 @@ function calmPose(name){
   const near=[-.245,-.46,.10,.34,.08], low=[-.34,-.415,.176,1.05,.25],
     high=[-.39,.205,.247,2.48,.12], arc=[-.575,-.12,.18,1.46,1.08],
     palm=[-.184,-.05,.49,2.49,.04], ball=[-.14,-.24,.355,1.5,-.60],
-    wide=[-.624,-.084,.129,1.35,1.21], rest=[-.244,-.513,.019,.08,.04],
+    wide=[-.727,-.053,.151,2.72,.974], rest=[-.244,-.513,.019,.08,.04],
     reflect=([x,y,z,a,b,c])=>[-x,y,z,a,-b,c];
   const poses={
     rest:[rest,reflect(rest)],raise:[[-.21,-.04,.492,1.25,.03],[.21,-.04,.492,1.25,-.03]],
@@ -1831,7 +1838,7 @@ function calmPose(name){
     cloud:[[-.328,.019,.338,2.68,-.21],[.054,-.361,.339,1.29,.81],-.086,.87,.335],
     high:[ball,[.12,.075,.44,2.26,.08],.068,.91,.1],
     cross:[[.084,-.049,.319,2.64,-.3],[-.06,-.118,.404,2.64,.33],0,.9],
-    kick:[wide,reflect(wide),.138,.921,.16,'left'],
+    kick:[wide,[.715,-.098,.14,2.67,-.834],.138,.921,.18,'left'],
     twin:[[-.116,.052,.436,1.93,-.3,.94],[.116,.052,.436,1.93,.3,.94],0,.887],
     low:[[-.44,-.32,.224,1.05,.7],[.559,-.032,.069,.39,-.54,.76],.094,.85,.29],
     balance:[low,[.235,.055,.309,2.79,.2],-.073,.932,.07],
@@ -1843,7 +1850,27 @@ function calmPose(name){
     pull:[[-.184,-.184,.272,2.36,.12],[.184,-.184,.272,2.36,-.12],0,.918],
     push:[palm,reflect(palm),0,.89],
     sphere:[[-.18,-.242,.35,1.5,-1.16],[.18,-.242,.35,1.5,1.16],0,.916],
-    breath:[[-.181,-.213,.377,1.575,-1.08],[.181,-.213,.377,1.575,1.08],0,.924]
+    breath:[[-.181,-.229,.362,1.55,-1.1],[.181,-.229,.362,1.55,1.1],0,.919],
+    float:[[-.24,-.108,.46,1.35,.06],[.24,-.108,.46,1.35,-.06],0,.925],
+    partWay:[[-.25,-.096,.382,1.61,.3],[.292,-.344,.198,1.18,-.12],-.036,.896,.14],
+    wing:[[-.193,-.284,.218,1.34,.47],[.272,.075,.302,2.08,.13],.02,.904,-.055],
+    wind:[[-.24,-.11,.347,1.5,.5],[.428,-.061,.092,2.16,-.55],.048,.91,-.231],
+    brushWay:[[-.316,-.313,.328,1.17,.59],[.253,.031,.239,2.51,.072],-.023,.893,.047],
+    draw:[[-.364,-.151,.257,1.61,.88],[.032,-.189,.31,2.08,.08],.063,.884,.32],
+    luteSoft:[[-.14,-.023,.425,2.5,-.14],[.044,-.235,.30,2.33,.42],.05,.895,.13],
+    rollWay:[[-.262,.014,.207,2.36,.018],[.219,-.108,.4,1.45,-.208],.016,.874,-.04],
+    join:[[-.062,-.086,.346,1.62,-1.02],[.09,-.142,.274,2.45,.556],-.033,.906,.26],
+    pushL:[[-.204,-.068,.456,2.51,.095],[.111,-.06,.459,2.49,.133],-.098,.879,.255],
+    openHook:[[-.203,-.091,.352,2.42,.077],[.659,-.02,.096,.95,-1.13,.72],-.019,.883,.06],
+    cloudIn:[[.037,-.077,.352,2.4,-.491],[-.019,-.339,.287,1.48,.425],-.004,.877,.013],
+    highWay:[[-.26,-.32,.17,1.14,.75],[.295,.094,.27,2.17,-.13],.033,.90,-.082],
+    kickPrep:[[-.413,-.129,.217,2.56,.576],[.421,-.144,.24,2.55,-.42],.085,.906,.136],
+    foldFist:[[-.271,-.278,.18,1.5,-.119,.8],[.271,-.278,.18,1.5,.119,.8],0,.883],
+    sweep:[[-.58,-.125,.223,1.9,-.6,.916],[.58,-.125,.223,1.9,.6,.916],0,.892],
+    balanceWay:[[-.219,-.275,.31,1.17,-.42],[.303,-.294,.198,1.49,-.21],-.031,.868,.166],
+    needleWay:[[-.314,-.277,.204,1.23,.34],[.178,-.017,.33,1.55,.03],.052,.894,.17],
+    bar:[[-.29,-.064,.40,2.49,.3],[.255,-.26,.142,1.64,-.19,.93],.022,.896,.065],
+    collect:[[-.362,-.317,.278,1.45,.426],[.362,-.317,.278,1.45,-.426],0,.879]
   };
   const mirrored=name.endsWith('R');
   let [l,r,x=0,y=.94,turn=0,foot,pitch=0]=poses[mirrored?name.slice(0,-1):name];
@@ -1858,9 +1885,9 @@ function calmPose(name){
     footL:step('left'),footR:step('right')});
 }
 
-function makeCalmLesson(tai){
-  const prepSec=tai?10:8,activeSec=tai?192:32,exitSec=tai?10:8,duration=prepSec+activeSec+exitSec;
-  const base=RAW_CLIPS.find(c=>c.clipId==='stand-gentle-march'),title=tai?'二十四式太极 · 示意':'站桩 · 松肩抱圆';
+function makeCalmLesson(tai,hold=26){
+  const prepSec=tai?10:8,activeSec=tai?192:hold+6,exitSec=tai?10:8,duration=prepSec+activeSec+exitSec;
+  const base=RAW_CLIPS.find(c=>c.clipId==='stand-gentle-march'),title=tai?'二十四式太极 · 示意':hold===26?'站桩 · 松肩抱圆':'站桩 · 抱圆保持 '+hold+' 秒';
   const keyframes=[],supportEvents=[];
   function add(t,name,caption,subCaption,step,index=-1){
     keyframes.push({t,phase:t<prepSec?'prep':t<prepSec+activeSec?'active':'exit',
@@ -1870,12 +1897,12 @@ function makeCalmLesson(tai){
   add(0,'rest','先看一遍，也可以只看','脚下平坦，双脚踩稳，周围留出空间','准备');
   if(tai){
     let previous='rest';
-    for(const [i,[name,desc,first,last]] of calmForms.entries()){
+    for(const [i,[name,desc]] of calmForms.entries()){
       const step=String(i+1).padStart(2,'0')+'　'+name,at=prepSec+i*8;
       add(at,previous,step,desc,step,i);
-      add(at+3.42,first,step,desc,step,i);
-      add(at+7.34,last,step,desc,step,i);
-      previous=last;
+      for(const [dt,pose] of formTrack(i)){
+        add(at+dt,pose,step,desc,step,i);previous=pose;
+      }
     }
     add(202,'rest','双脚站稳，慢慢放松','不用赶进度，也可以只休息','放松');
   }else{
@@ -1883,31 +1910,204 @@ function makeCalmLesson(tai){
     add(14,'sphere','像轻轻抱住一个球','肩肘放松，双手不必用力','抱圆');
     for(const [i,pose] of ['breath','sphere','breath','sphere'].entries()){
       const hint=['让呼吸自然流动','肩膀放松一些','保持舒适就好','累了先放下双手'][i];
-      add(19+5*i,pose,hint,'目视前方，不憋气，也不必跟随节拍','站稳');
+      // 头一个呼吸点固定，避免相邻插值斜率因保持长度而改变前 14 秒的抬手曲线。
+      add(14+(i?hold*(i+1)/5:5.2),pose,hint,'目视前方，不憋气，也不必跟随节拍','站稳');
     }
-    add(40,'sphere','慢慢放下双手','身体放松，双脚依然踩稳','收势');
+    add(14+hold,'sphere','慢慢放下双手','身体放松，双脚依然踩稳','收势');
   }
   add(duration,'rest','休息一会儿','按自己的节奏结束','结束');
-  for(let i=1;i<keyframes.length;i++){
-    const a=keyframes[i-1],b=keyframes[i],left=a.pose.footL.mode==='swing'||b.pose.footL.mode==='swing',right=a.pose.footR.mode==='swing'||b.pose.footR.mode==='swing';
-    supportEvents.push({startSec:a.t,endSec:b.t,leftFoot:left?'swing':'floor',rightFoot:right?'swing':'floor',
-      leftHand:'free',rightHand:'free',pelvis:'free',knees:'free',exceptions:left?['swing_left']:right?['swing_right']:[]});
+  const edges=tai?[0,...stepEdges(),duration]:[0,duration];
+  for(let i=1;i<edges.length;i++){
+    const startSec=edges[i-1],endSec=edges[i];
+    const [leftFoot,rightFoot]=tai?groundedAt((startSec+endSec)/2):['floor','floor'];
+    supportEvents.push({startSec,endSec,leftFoot,rightFoot,leftHand:'free',rightHand:'free',pelvis:'free',knees:'free',
+      exceptions:leftFoot==='swing'?['swing_left']:rightFoot==='swing'?['swing_right']:[]});
   }
-  return {...base,clipId:tai?'tai-chi-24':'standing-pole',version:'1.39.0',title,shortLabel:title,
+  if(tai)for(const frame of keyframes){
+    const pose=atTaiChi(frame.pose,frame.t);
+    frame.pose.footL=pose.footL;frame.pose.footR=pose.footR;
+    if(pose.footL.mode==='swing'||pose.footR.mode==='swing')frame.safeStop=false;
+  }
+  return {...base,clipId:tai?'tai-chi-24':hold===26?'standing-pole':'standing-pole-'+hold,version:'1.76.0',title,shortLabel:title,
+    holdSec:tai?undefined:hold,previewSec:tai?21.58:22,
     category:'G_calm',tier:'calm',cameraPreset:'front_calm',categoryLabel:tai?'原地缩幅 · 记忆示意':'原地站立 · 无器械',
     prepSec,activeSec,exitSec,minRestSec:duration,requiresPerSessionConfirm:true,watchFirstRecommended:true,
     equipmentChecks:['脚下平坦防滑，手臂周围没有障碍物','适合站立，头晕、疼痛或不舒服立即停下'],
     spaceHint:'双脚站稳，目视前方，放松肩膀',supportHint:tai?'先看动作轮廓，转身、独立与蹬脚经过简化，可全程双脚着地':'不必蹲低，不勉强延长时间，自然呼吸',
     sideLogic:{defaultMirrored:true,bilateralMode:'both',canonicalSideSequence:['both']},
     safeStopHints:'双脚踩稳，双臂慢慢放松。',supportEvents,keyframes,
-    jointRangesDeg:{abbreviated:true,lowFootLiftM:tai ? .089 : 0},
-    forms:tai?calmForms.map(f=>({name:f[0],tip:f[1]})):null,
+    jointRangesDeg:{abbreviated:true,lowFootLiftM:tai ? .093 : 0},
+    forms:tai?calmForms.map((f,i)=>({name:f[0],tip:f[1],at:10+8*i})):null,
     sourceRef:tai?{title:'二十四式太极拳动作名称',organization:'北京建筑大学体育部',url:'https://tyb.bucea.edu.cn/xzzq/09baebcc5a5149989ffee67e83e1b106.htm',note:'参考动作名称及次序，原创缩幅示意。'}:
       {title:'八段锦站桩',organization:'国家体育总局健身气功管理中心',url:'https://www.sport.gov.cn/qgzx/n5407/c28573025/content.html',note:'参考站姿与注意事项，原创短时示意。'},
-    reviewerRecord:defaultReviewerRecord('示意动作，个人试用。'),license:{kind:'original_procedural_animation',attribution:'Forestime v1.39',thirdPartyVideoOrLikeness:false}};
+    reviewerRecord:defaultReviewerRecord('示意动作，实验示范。'),license:{kind:'original_procedural_animation',attribution:'Forestime v1.39',thirdPartyVideoOrLikeness:false}};
 }
-RAW_CLIPS.push(makeCalmLesson(true), makeCalmLesson(false));
+RAW_CLIPS.push(makeCalmLesson(true),makeCalmLesson(false),makeCalmLesson(false,60),makeCalmLesson(false,90));
 
+// 短时徒手课。所有动作均从正中位出发并回到正中位，换侧、字幕和脚底接触共用时间轴。
+const sittingRef = {title:'Sitting exercises',organization:'NHS',url:'https://www.nhs.uk/live-well/exercise/sitting-exercises/'};
+const shoulderRef = {title:'Shoulder exercises',organization:'University Hospitals Sussex NHS Foundation Trust',
+  url:'https://www.uhsussex.nhs.uk/resources/shoulder-exercises-6-week-plan/'};
+function mobilityLesson({clipId,title,source,space,cue,release,tip,pose,ranges,camera,both=false,reps=6}){
+  const seated=clipId.startsWith('seated-');
+  const base=RAW_CLIPS.find(c=>c.clipId===(seated?'seated-chest-open':'stand-gentle-march'));
+  const prep=seated?'坐在稳固无轮椅上，双脚放平':'双脚站稳，膝盖放松';
+  const exit=seated?'双脚放平，双手自然放松':'回到正中，放松肩膀和双手';
+  const frame=(t,side,label,caption,subCaption,data,safeStop=true)=>({
+    t,phase:t<4?'prep':t<28?'active':'exit',userSide:side,safeStop,
+    staticStepTitle:label,caption,subCaption,audioCue:caption,
+    pose:makePose({...(seated?SEATED_BASE:{}),...data,handIKMode:camera==='seated_legs'?'thigh':'none'})
+  });
+  const keyframes=[frame(0,'both','准备',prep,space,{})], sides=['both'];
+  for(let i=0;i<reps;i++){
+    const t=4+i*24/reps,side=both?'both':i%2?'right':'left';
+    const prefix=both?'':side==='left'?'左侧 · ':'右侧 · ';
+    sides.push(side);
+    keyframes.push(frame(t,side,prefix+cue,cue,tip,pose(0)),
+      frame(t+12/reps,side,prefix+release,release,'保持自然呼吸，按自己的节奏来',pose(side==='right'?-1:1),false));
+  }
+  keyframes.push(frame(28,'both','收势',exit,'不必赶进度，感到不适就停下',pose(0)),
+    frame(32,'both','放松','轻松呼吸，休息一下',exit,{}));
+  const supportEvents=keyframes.slice(1).map((b,i)=>{
+    const a=keyframes[i];
+    const lift=f=>a.pose[f].mode==='swing'||b.pose[f].mode==='swing';
+    const l=lift('footL'),r=lift('footR');
+    return {startSec:a.t,endSec:b.t,leftFoot:l?'swing':'floor',rightFoot:r?'swing':'floor',
+      leftHand:'free',rightHand:'free',pelvis:seated?'chair_seat':'free',knees:'free',
+      exceptions:l?['swing_left']:r?['swing_right']:[]};
+  });
+  const checks=[seated?'椅子稳固，没有滚轮和扶手，双脚能平放在地面上':'脚下平坦防滑，站立平稳，周围有足够空间',
+    space+'，不舒服时可以直接休息'];
+  return {...base,clipId,title,shortLabel:title,version:'1.45.0',cameraPreset:camera||base.cameraPreset,
+    prepSec:4,activeSec:24,exitSec:4,minRestSec:32,spaceHint:space,supportHint:tip,
+    prerequisites:checks,equipmentChecks:checks,safeStopHints:exit,sideLogic:{defaultMirrored:true,
+      bilateralMode:both?'symmetric':'alternating',canonicalSideSequence:[...sides,'both']},
+    sourceRef:{...source,note:'参考动作方向。幅度、节奏和次数仅用于动画演示。'},
+    jointRangesDeg:ranges,reviewerRecord:defaultReviewerRecord('短时徒手示意，实验示范。'),
+    license:{kind:'original_procedural_animation',attribution:'Forestime v1.45',thirdPartyVideoOrLikeness:false},
+    supportEvents,keyframes};
+}
+function seatedLeg(side,extend){
+  const data={fingerCurlL:.08,fingerCurlR:.08};
+  if(side) data[side>0?'footL':'footR']={outX:.125,fwdZ:extend?-.66:-.40,liftY:extend?.14:.11,pitch:extend?.42:0,mode:'swing'};
+  return data;
+}
+RAW_CLIPS.push(
+  mobilityLesson({clipId:'seated-knee-extend',title:'坐姿交替伸膝',source:sittingRef,camera:'seated_legs',
+    space:'膝前留出伸腿空间',cue:'小腿缓缓向前伸',release:'收回小腿，脚掌放平',
+    tip:'大腿留在椅面，膝盖不锁死',pose:s=>seatedLeg(s,true),ranges:{anklePitchMax:25}}),
+  mobilityLesson({clipId:'seated-knee-lift',title:'坐姿交替抬膝',source:sittingRef,camera:'seated_legs',
+    space:'移开桌板和腿边的物品',cue:'屈膝，轻轻抬高',release:'脚落稳再换边',
+    tip:'上身坐直，不向后仰',pose:s=>seatedLeg(s,false),ranges:{lowFootLiftM:.11}}),
+  mobilityLesson({clipId:'seated-turn',title:'坐姿左右转体',source:sittingRef,reps:4,camera:'seated_turn',
+    space:'身体两侧留出转身空间',cue:'上身轻轻转向一侧',release:'缓慢转回正中',
+    tip:'臀部坐稳，头随上身自然转动',ranges:{torsoRotationMax:25},
+    pose:s=>({spineRot:[0,.18*s,0],chestRot:[0,.24*s,0],armL:[.33,-.42,-.08],armR:[.33,.42,.08],
+      elbowL:[1.48,0,0],elbowR:[1.48,0,0]})}),
+  mobilityLesson({clipId:'seated-hand-wave',title:'坐姿握拳展指',both:true,camera:'seated_hands',
+    source:{title:'Hand therapy active finger exercises',organization:'Cambridge University Hospitals NHS Foundation Trust',
+      url:'https://www.cuh.nhs.uk/patient-information/hand-therapy-active-finger-exercises/'},
+    space:'放下手中物品，手肘留有余地',cue:'轻轻握拳',release:'慢慢展开手指',
+    tip:'手腕放松，轻握即可',ranges:{elbowFlexMax:133},
+    pose:s=>({armL:[.24,0,-.14],armR:[.24,0,.14],elbowL:[2.30,0,0],elbowR:[2.30,0,0],
+      wristL:[.15,-.18,0],wristR:[.15,.18,0],fingerCurlL:.02+.9*s,fingerCurlR:.02+.9*s,
+      thumbOpposeL:.04+.68*s,thumbOpposeR:.04+.68*s})}),
+  mobilityLesson({clipId:'stand-elbow-curl',title:'站姿交替弯举',camera:'standing_oblique',
+    source:{title:'Chair exercises with seated arm exercises',organization:shoulderRef.organization,
+      url:'https://www.uhsussex.nhs.uk/resources/chair-exercises-with-seated-arm-exercises/'},
+    space:'双手空着，身前留空',cue:'弯曲手肘，轻抬前臂',release:'放下前臂',
+    tip:'上臂留在身侧，不摆动身体',ranges:{elbowFlexMax:125},
+    pose:s=>({armL:[.05,0,-.11],armR:[.05,0,.11],elbowL:[s>0?2.16:.24,0,0],elbowR:[s<0?2.16:.24,0,0]})}),
+  mobilityLesson({clipId:'stand-arm-lift',title:'站姿双臂前举',source:shoulderRef,both:true,camera:'standing_oblique',
+    space:'身前留出一臂距离',cue:'双手向前抬起',release:'双臂慢慢放回身侧',
+    tip:'手肘微弯，手低于肩，避免耸肩',ranges:{shoulderFlexMax:68},
+    pose:s=>({armL:[.04+1.13*s,0,-.06],armR:[.04+1.13*s,0,.06]})}),
+  mobilityLesson({clipId:'stand-side-reach',title:'站姿侧向展臂',source:shoulderRef,
+    space:'左右各留出一臂距离',cue:'一侧手臂向外展开',release:'手臂放回身侧',
+    tip:'手肘微弯，身体保持直立',ranges:{shoulderAbdMax:70},
+    pose:s=>({armL:[.04,0,s>0?-1.20:-.12],armR:[.04,0,s<0?1.20:.12]})}),
+  mobilityLesson({clipId:'stand-side-bend',title:'站姿左右侧屈',reps:4,
+    source:{title:'Flexibility exercises — Sideways bend',organization:'NHS',
+      url:'https://www.nhs.uk/live-well/exercise/flexibility-exercises/'},
+    space:'站稳后再侧屈，身体两侧留空',cue:'手沿腿侧轻轻下滑',release:'慢慢回正',
+    tip:'双脚不动，面朝前方，不扭转',ranges:{torsoBendMax:14},
+    pose:s=>({spineRot:[0,0,.23*s],armL:[0,0,-.09-.23*s],armR:[0,0,.09-.23*s]})})
+);
+
+// 点步先移重心再离地，落点和回程分别经过抬脚帧。静止侧的脚始终锁在地面。
+function tapLesson(heel){
+  const cue=heel?'脚跟向前轻点':'向侧方轻点脚尖', release='收回落稳，再换边';
+  const spec=mobilityLesson({
+    clipId:heel?'stand-heel-tap':'stand-side-tap',title:heel?'站姿交替点跟':'站姿交替侧点',
+    source:heel?{title:'Heel digs',organization:'NHS',url:'https://www.nhs.uk/live-well/exercise/how-to-warm-up-before-exercising/'}:
+      {title:'Side taps, warm-up',organization:'Royal Papworth Hospital NHS Foundation Trust',
+        url:'https://royalpapworth.nhs.uk/application/files/5817/1526/5730/PI-101-Physiotherapy-following-transplantation-v4.pdf'},
+    space:heel?'前方留出一步，保持平稳':'两侧留出一步，保持平稳',cue,release,
+    tip:'先站稳，再小幅点地。按自己的节奏，不必追赶示范',pose:()=>({}),
+    ranges:{anklePitchMax:14,lowFootLiftM:.046},camera:'standing_oblique'});
+  const frames=[spec.keyframes[0]];
+  for(let rep=0;rep<6;rep++){
+    const first=spec.keyframes[1+rep*2],last=spec.keyframes[2+rep*2],sign=rep%2?-1:1;
+    const phase=(seconds,weight,reach=0,up=0)=>{
+      const foot=heel?{outX:.115,fwdZ:-.184*reach,pitch:.225*reach}:
+        {outX:.115+.152*reach,fwdZ:-.018*reach,pitch:-.113*reach};
+      const shift=weight*sign, arm=shift*.32;
+      const pose=makePose({pelvisPos:[.074*shift,.945-.042*weight,.007*weight],spineRot:[0,0,-.04*shift],
+        chestRot:[0,.074*shift,0],armL:[.08-arm,0,-.15],armR:[.08+arm,0,.15],
+        elbowL:[.40-.18*shift,0,0],elbowR:[.40+.18*shift,0,0],
+        [sign>0?'footL':'footR']:{...foot,liftY:up,mode:reach?'swing':'floor'}});
+      frames.push({...(seconds<2?first:last),t:first.t+seconds,pose,safeStop:seconds===0,beat:seconds===0});
+    };
+    phase(0,0);phase(.52,.9);phase(1.17,1,.49,.046);phase(2,1,1);phase(2.83,1,.49,.046);phase(3.48,.9);
+  }
+  frames.push(...spec.keyframes.slice(-2));
+  const supportEvents=frames.slice(1).map((b,i)=>{
+    const a=frames[i],free=f=>a.pose[f].mode==='swing'||b.pose[f].mode==='swing';
+    const l=free('footL'),r=free('footR');
+    return {startSec:a.t,endSec:b.t,leftFoot:l?'swing':'floor',rightFoot:r?'swing':'floor',
+      leftHand:'free',rightHand:'free',pelvis:'free',knees:'free',exceptions:l?['swing_left']:r?['swing_right']:[]};
+  });
+  return {...spec,keyframes:frames,supportEvents};
+}
+const wristRef={title:'Wrist exercises',organization:'Leeds Teaching Hospitals NHS Trust',
+  url:'https://www.leedsth.nhs.uk/patients/resources/wrist-exercises/'};
+const deskArms={armL:[.18,0,-.115],armR:[.18,0,.115],elbowL:[1.46,0,0],elbowR:[1.46,0,0],
+  fingerCurlL:.07,fingerCurlR:.07};
+for(const lesson of [
+  tapLesson(false),tapLesson(true),
+  mobilityLesson({clipId:'seated-rhythm',title:'坐姿节奏踏步',camera:'seated_turn',
+    source:{title:'Seated marching',organization:'Gloucestershire Hospitals NHS Foundation Trust',
+      url:'https://www.gloshospitals.nhs.uk/your-visit/patient-information-leaflets/simple-exercises-encourage-weight-loss/'},
+    space:'膝前和手肘两侧留空',cue:'小步抬脚，对侧摆臂',release:'落稳后再换侧',
+    tip:'坐稳，不后仰，双手自然摆动',ranges:{lowFootLiftM:.075,shoulderSwingMax:33},
+    pose:s=>({...s?{[s>0?'footL':'footR']:{outX:.125,fwdZ:-.399,liftY:.075,mode:'swing'}}:{},
+      chestRot:[0,.1*s,0],armL:[.14-.41*s,0,-.145],armR:[.14+.41*s,0,.145],
+      elbowL:[1.02-.29*s,0,0],elbowR:[1.02+.29*s,0,0]})}),
+  mobilityLesson({clipId:'seated-wrist-flex',title:'坐姿手腕轻屈伸',camera:'seated_hands',source:wristRef,
+    space:'前臂前方留空，放下手中物品',cue:'轻轻抬起手背',release:'向下放松手腕',both:true,
+    tip:'前臂保持平稳，手指放松',ranges:{wristFlexMax:24},
+    pose:s=>({...deskArms,wristL:[-.39+.78*s,0,0],wristR:[-.39+.78*s,0,0]})}),
+  mobilityLesson({clipId:'stand-scapula',title:'站姿肩胛轻收',camera:'standing_oblique',both:true,
+    source:{title:'Shoulder blade squeeze',organization:'NHS DynamicHealth',
+      url:'https://www.dynamichealth.nhs.uk/help-and-advice/shoulder-pain'},
+    space:'手肘后方留空',cue:'肩胛轻轻向后靠拢',release:'放松肩膀，回到中间',
+    tip:'不要耸肩或向后仰',ranges:{shoulderExtMax:16},reps:4,
+    pose:s=>({armL:[.15-.42*s,.27*s,-.14],armR:[.15-.42*s,-.27*s,.14],
+      elbowL:[1.10+.2*s,0,0],elbowR:[1.10+.2*s,0,0],scapula:s})}),
+  mobilityLesson({clipId:'seated-forearm',title:'坐姿前臂翻转',camera:'seated_hands',source:wristRef,both:true,
+    space:'前臂两侧留空，双手放松',cue:'掌心慢慢转向上方',release:'掌心慢慢转回下方',
+    tip:'屈肘贴近身体，手腕保持平直',ranges:{forearmRotationMax:65},
+    pose:s=>({...deskArms,elbowL:[1.46,.44+2.26*s,0],elbowR:[1.46,-.44-2.26*s,0]})})
+]){
+  RAW_CLIPS.push({...lesson,version:'1.55.0',license:{...lesson.license,attribution:'Forestime v1.55'},
+    reviewerRecord:defaultReviewerRecord('新增实验示范示意，速度只影响动画，未经过运动专业人员审核。')});
+}
+RAW_CLIPS.push(makeBrocade(RAW_CLIPS.find(c=>c.clipId==='stand-gentle-march'),makePose,defaultReviewerRecord));
+RAW_CLIPS.push(fullBrocade(RAW_CLIPS.at(-1)));
+RAW_CLIPS.push(...makeShortLessons(RAW_CLIPS,makePose,SEATED_BASE,defaultReviewerRecord));
+RAW_CLIPS.push(...makeBandSeries(RAW_CLIPS,makePose,SEATED_BASE,defaultReviewerRecord));
+refreshPractice(RAW_CLIPS);
+RAW_CLIPS.push(...makePracticeSeries(RAW_CLIPS,makePose,SEATED_BASE,defaultReviewerRecord));
 export const COACH_CLIPS = Object.freeze(RAW_CLIPS.map(finalizeClip));
 export const COACH_CLIP_MAP = Object.freeze(Object.fromEntries(COACH_CLIPS.map(c => [c.clipId, c])));
 
@@ -2059,6 +2259,42 @@ function lerpFoot(fa, fb, t) {
   };
 }
 
+// 非均匀关键帧的保形切线。通过点保持速度，触地、停顿和换向时速度归零。
+function travel(keys,i,j,t,get){
+  const a=keys[i],b=keys[j],v=get(a.pose);
+  if(i===j)return v;
+  const dt=b.t-a.t,u=(t-a.t)/dt,w=get(b.pose),s=(w-v)/dt;
+  if(!s)return v;
+  const slope=d=>d*s>0?2*d*s/(d+s):0;
+  const p=keys[i-1],q=keys[j+1];
+  const m=p?slope((v-get(p.pose))/(a.t-p.t)):0,n=q?slope((get(q.pose)-w)/(q.t-b.t)):0;
+  return mix(v,w,smoothStep(u))+dt*u*(u-1)*((u-1)*m+u*n);
+}
+
+// 云手与开弓在相邻掌势同向时保留少量连续转腕速度。以短弧四元数切向量求值，
+// 反向与固定手势仍停稳，无欧拉角跨 ±π 时的反绕。
+function palmArc(keys,i,j,part,u,toQ){
+  const a=toQ(keys[i].pose[part]);
+  if(i===j)return a;
+  const b=toQ(keys[j].pose[part]);
+  const dot=(v,w)=>v[0]*w[0]+v[1]*w[1]+v[2]*w[2]+v[3]*w[3];
+  const dt=keys[j].t-keys[i].t;
+  const tangent=(k,p,q)=>{
+    if(!keys[k-1]||!keys[k+1])return 0;
+    const center=toQ(keys[k].pose[part]);
+    const before=toQ(keys[k-1].pose[part]),after=toQ(keys[k+1].pose[part]);
+    const x=dot(before,center),y=dot(after,center);
+    if(Math.abs(x)<.22||Math.abs(y)<.22)return 0;
+    const aLen=Math.sqrt(Math.max(0,1-x*x)),bLen=Math.sqrt(Math.max(0,1-y*y));
+    if(aLen*bLen<1e-7)return 0;
+    const align=clamp(Math.sign(x*y)*(x*y-dot(before,after))/(aLen*bLen),0,1);
+    const v0=aLen/(keys[k].t-keys[k-1].t),v1=bLen/(keys[k+1].t-keys[k].t);
+    return .86*align*Math.min(v0,v1)*dt/Math.max(1e-6,Math.sqrt(1-Math.min(1,dot(p,q)**2)));
+  };
+  const s=smoothStep(u)+u*(u-1)*((u-1)*tangent(i,a,b)+u*tangent(j,a,b));
+  return slerpQuat(a,b,s);
+}
+
 export function getSupportEventAt(clip, tSec) {
   const t = clamp(tSec, 0, clip.durationSec);
   for (let i = 0; i < clip.supportEvents.length; i++) {
@@ -2070,13 +2306,65 @@ export function getSupportEventAt(clip, tSec) {
   return clip.supportEvents[clip.supportEvents.length - 1] || null;
 }
 
+// 这几节旧课把动作说明写在到达目标姿态的帧上。字幕按开始移动的时点展示；
+// 保留准备提示，后续各段以起始帧为界。动作签名、骨架插值和接触事件仍按原帧计算。
+const approachAt = new Map([
+  ['seated-chest-open',4], ['seated-heel-toe',4], ['stand-gentle-march',5],
+  ['stand-shoulder-rolls',2], ['wall-pushup-proto',4],
+  ['band-low-pull-proto',10], ['ring-gentle-squeeze-proto',6]
+]);
+const cueTimelines = new WeakMap();
+function displayTimeline(clip) {
+  let rows = cueTimelines.get(clip);
+  if (rows) return rows;
+  const frames=clip.keyframes, opening=approachAt.get(clip.clipId);
+  if(clip.cameraPreset==='side_floor'){
+    // 地垫课只演示支撑位，不能把旧分镜里未实际演出的站起或落膝动作作为下步提示。
+    const support=frames.findIndex(k=>k.pose.handIKMode==='floor');
+    const indices=[support,frames.findIndex(k=>k.t===25),frames.findIndex(k=>k.t===36),support,frames.length-1];
+    rows=[[0,'先观察支撑位置'],[clip.prepSec,'缓慢下放'],[25,'平稳回到起始位'],
+      [36,'按自己的节奏放松'],[48,'示范结束，慢慢收势']].map(([at,caption],i)=>({
+        at,caption,staticStepTitle:caption,userSide:'both',subCaption:clip.safeStopHints,
+        audioCue:caption,index:Math.max(0,indices[i]),phase:i===0?'prep':i===4?'exit':'active'
+      }));
+  }else{
+    rows=[];
+    for(let i=0;i<frames.length;i++){
+      const f=frames[i], prev=frames[i-1];
+      // 点步的同一拍包含移重心、抬脚、落点三帧。只提示下一项不同的动作。
+      if(prev && prev.caption===f.caption && prev.userSide===f.userSide &&
+        prev.staticStepTitle===f.staticStepTitle && (!clip.forms||clip.cameraPreset==='brocade'||clip.clipId==='tai-chi-24'))continue;
+      const row={at:f.t,index:i,caption:f.caption,staticStepTitle:f.staticStepTitle,userSide:f.userSide,
+        subCaption:f.subCaption,audioCue:f.audioCue};
+      if(opening!==undefined && i>0){
+        row.at=i===1?opening:prev.t;
+        if(i===frames.length-1){
+          row.caption=row.staticStepTitle='按自己的节奏放松';
+          row.userSide='both';
+          row.audioCue='';
+        }else if(clip.clipId==='stand-gentle-march' && f.userSide==='both' && prev.userSide!=='both'){
+          row.userSide=prev.userSide;
+        }
+        // 抬跟、握圈在第一段已经开始左右计数，其他旧课先显示就位提示。
+        const preparing=i===1 && f.userSide==='both';
+        row.phase=i===frames.length-1?'exit':preparing?'prep':'active';
+      }
+      rows.push(row);
+    }
+  }
+  cueTimelines.set(clip,rows);
+  return rows;
+}
+
 /**
  * Sample a clip deterministically at absolute clip time `timeSec`.
  * Returns SLERP-interpolated quaternions mapped onto anatomical rig left/right
  * using the single `resolveSideState(userSide, mirrored)` variable!
  */
 export function sampleClipAt(clip, timeSec, opts = {}) {
-  const mirrored = opts.mirrored !== false;
+  // 扶墙侧点从背侧取景，随取景反向映射骨架，口令仍使用练习者的左右。
+  const rearView=clip.cameraPreset==='rear_tap'||clip.cameraPreset==='rear_hip';
+  const mirrored = rearView?opts.mirrored===false:opts.mirrored!==false;
   const t = clamp(Number.isFinite(timeSec) ? timeSec : 0, 0, clip.durationSec);
   const kfs = clip.keyframes;
   let i0 = 0;
@@ -2090,13 +2378,20 @@ export function sampleClipAt(clip, timeSec, opts = {}) {
   const k1 = kfs[i1];
   const span = Math.max(1e-6, k1.t - k0.t);
   const rawU = i0 === i1 ? 0 : clamp((t - k0.t) / span, 0, 1);
-  const u = smoothStep(rawU);
+  const tap=clip.clipId==='stand-heel-tap'||clip.clipId==='band-side-tap';
+  const pulling=clip.clipId==='band-curl'||clip.clipId==='band-seated-open';
+  // 第一圈肩展等到准备提示结束后再抬手。长带起落用五次曲线缓启、缓停。
+  const sweep=clip.clipId==='stand-shoulder-rolls'&&i0===0?clamp((t-2)/6,0,1):rawU;
+  const u=pulling?sweep**3*(10+sweep*(6*sweep-15)):smoothStep(sweep);
 
   const floorDemo = clip.cameraPreset === 'side_floor';
   // 地面课从支撑位示范，不让缺少下地动作的两个姿势在半途硬切。
   const startPose = floorDemo ? kfs.find(k=>k.pose.handIKMode==='floor').pose : null;
-  const p0 = floorDemo && (k0.phase==='exit'||k0.pose.handIKMode!=='floor') ? startPose : k0.pose;
-  const p1 = floorDemo && (k1.phase==='exit'||k1.pose.handIKMode!=='floor') ? startPose : k1.pose;
+  const brocade=clip.cameraPreset==='brocade'?brocadePose(kfs,i0,i1,t):null;
+  const calm=clip.cameraPreset==='front_calm'?shapeTrack(kfs,i0,i1,t):null;
+  const flowing=brocade||(calm&&(clip.clipId==='tai-chi-24'?atTaiChi(calm,t):softenHold(calm,t,clip.durationSec)));
+  const p0 = flowing||(floorDemo && (k0.phase==='exit'||k0.pose.handIKMode!=='floor') ? startPose : k0.pose);
+  const p1 = flowing||(floorDemo && (k1.phase==='exit'||k1.pose.handIKMode!=='floor') ? startPose : k1.pose);
 
   // Interpolate user-perspective pose via SLERP for all rotational joints
   const qPelvis = slerpEuler(p0.pelvisRot, p1.pelvisRot, u);
@@ -2110,14 +2405,32 @@ export function sampleClipAt(clip, timeSec, opts = {}) {
   // 抱圆和展臂时先抬掌再水平转向。沿前臂轴扭转无法改变指尖方向。
   const palmQ=([a,b,c])=>[Math.sin(a/2)*Math.cos((b-c)/2),Math.cos(a/2)*Math.sin((b+c)/2),
     -Math.sin(a/2)*Math.sin((b-c)/2),Math.cos(a/2)*Math.cos((b+c)/2)];
-  const wrist=(a,b)=>p0.handIKMode==='calm'?slerpQuat(palmQ(a),palmQ(b),u):slerpEuler(a,b,u);
-  const qUserWristL = wrist(p0.wristL,p1.wristL);
-  const qUserWristR = wrist(p0.wristR,p1.wristR);
+  const wrist=part=>flowing&&(brocade||clip.clipId==='tai-chi-24')?
+    palmArc(kfs,i0,i1,part,rawU,palmQ):
+    p0.handIKMode==='calm'?slerpQuat(palmQ(p0[part]),palmQ(flowing?k1.pose[part]:p1[part]),u):slerpEuler(p0[part],p1[part],u);
+  const qUserWristL=wrist('wristL'),qUserWristR=wrist('wristR');
 
   const pelvisPos = lerp3(p0.pelvisPos, p1.pelvisPos, u);
-  if(clip.clipId==='stand-gentle-march')pelvisPos[0]*=-1.55;
   const userFootL = lerpFoot(p0.footL, p1.footL, u);
   const userFootR = lerpFoot(p0.footR, p1.footR, u);
+  if(tap&&i0!==i1){
+    // 重心先走，活动脚沿单条弧线越过最高点。支撑脚不会因邻帧而滑动。
+    for(let n=0;n<3;n++)pelvisPos[n]=travel(kfs,i0,i1,t,p=>p.pelvisPos[n]);
+    for(const side of ['footL','footR']){
+      const f=side==='footL'?userFootL:userFootR;
+      if(f.mode==='swing')for(const axis of ['outX','fwdZ','pitch'])f[axis]=travel(kfs,i0,i1,t,p=>p[side][axis]);
+    }
+  }
+  if(clip.clipId==='stand-gentle-march'&&t>=8&&t<32){
+    // 抬脚慢于承重换边，回程则先落稳脚再收回重心。
+    const phase=(t-8)%6,sign=Math.floor((t-8)/6)%2?-1:1;
+    const rise=Math.min(phase,6-phase);
+    const weight=smoothStep(clamp(rise/2)),v=smoothStep(clamp((rise-.86)/2.14));
+    const center=t>=11&&t<=29?mix(weight,Math.sin(Math.min(1,rise/2)*Math.PI*.5),.48):weight;
+    pelvisPos[0]=.085*center*sign;
+    const f=sign>0?userFootL:userFootR;
+    f.mode=v>0?'swing':'floor';f.liftY=.118*v;f.fwdZ=-.079*v;f.pitch=-.094*v;
+  }
   const userFingerL = mix(p0.fingerCurlL, p1.fingerCurlL, u);
   const userFingerR = mix(p0.fingerCurlR, p1.fingerCurlR, u);
   const userThumbL = mix(p0.thumbOpposeL, p1.thumbOpposeL, u);
@@ -2149,8 +2462,15 @@ export function sampleClipAt(clip, timeSec, opts = {}) {
   const rigThumbL = mirrored ? userThumbR : userThumbL;
   const rigThumbR = mirrored ? userThumbL : userThumbR;
 
-  const activeUserSide = k0.userSide || 'both';
-  const sideState = resolveSideState(activeUserSide, mirrored);
+  const cues=displayTimeline(clip);
+  let ci=Math.min(i0,cues.length-1);
+  while(ci>0 && cues[ci].at>t)ci--;
+  while(ci+1<cues.length && cues[ci+1].at<=t)ci++;
+  const cue=cues[ci], nextCue=cues[ci+1];
+  const activeUserSide = cue.userSide || 'both';
+  const sideState = rearView?
+    {...resolveSideState(activeUserSide,opts.mirrored!==false),rigSide:resolveSideState(activeUserSide,mirrored).rigSide}:
+    resolveSideState(activeUserSide, mirrored);
 
   // Ring hand mapped via the EXACT SAME side resolver!
   const rawRingUser = u < 0.5 ? p0.ringHandUserSide : p1.ringHandUserSide;
@@ -2158,34 +2478,41 @@ export function sampleClipAt(clip, timeSec, opts = {}) {
     ? resolveSideState(rawRingUser, mirrored).rigSide
     : 'none';
 
-  const supportEvent = getSupportEventAt(clip, t);
+  // 侧面地垫课在准备和收势时也展示同一个支撑位，接触点必须与上方 startPose 一致。
+  const supportEvent = floorDemo ? {
+    leftFoot:'floor_toe',rightFoot:'floor_toe',leftHand:'floor',rightHand:'floor',
+    pelvis:'free',knees:clip.posture==='floor_knees'?'floor':'free',exceptions:[]
+  } : getSupportEventAt(clip, t);
   const rigSupportLeftFoot = supportEvent ? (mirrored ? supportEvent.rightFoot : supportEvent.leftFoot) : 'floor';
   const rigSupportRightFoot = supportEvent ? (mirrored ? supportEvent.leftFoot : supportEvent.rightFoot) : 'floor';
   const rigSupportLeftHand = supportEvent ? (mirrored ? supportEvent.rightHand : supportEvent.leftHand) : 'free';
   const rigSupportRightHand = supportEvent ? (mirrored ? supportEvent.leftHand : supportEvent.rightHand) : 'free';
 
-  const nextKf = kfs[Math.min(i0 + 1, kfs.length - 1)];
   const gesturing=p0.handIKMode==='calm';
   const gesture=(a,b)=>{
     const v=lerp3(a,b,u);
     if(mirrored)v[0]*=-1;
     return v;
   };
-  const nextForm=clip.forms&&k0.formIndex>=0?clip.forms[k0.formIndex+1]?.name||'放松':null;
+  const nextForm=clip.forms&&!brocade&&k0.formIndex>=0?clip.forms[k0.formIndex+1]?.name||'放松':null;
 
   return {
     clipId: clip.clipId,
     tSec: t,
     durationSec: clip.durationSec,
     progress: clip.durationSec > 0 ? t / clip.durationSec : 1,
-    phase: k0.phase,
-    safeStop: !!k0.safeStop,
+    phase: cue.phase||k0.phase,
+    safeStop: !!k0.safeStop&&(!flowing||(rigFootL.mode==='floor'&&rigFootR.mode==='floor')),
     keyframeIndex: i0,
-    caption: floorDemo?(t<clip.prepSec?'先观察支撑位置':t<25?'缓慢下放':t<36?'平稳回到起始位':t<48?'按自己的节奏放松':'示范结束，慢慢收势'):formatSideCaption(k0.caption, activeUserSide, mirrored),
-    subCaption: floorDemo?clip.safeStopHints:(k0.subCaption || ''),
-    audioCue: k0.audioCue || '',
+    cueFrameIndex:cue.index,
+    cueText:cue.caption,
+    caption: formatSideCaption(cue.caption, activeUserSide, opts.mirrored!==false),
+    subCaption: cue.subCaption || '',
+    audioCue: cue.audioCue || '',
     formIndex:k0.formIndex??-1,
-    nextLabel: nextForm||(nextKf && nextKf !== k0 ? nextKf.staticStepTitle : '示范即将结束'),
+    nextLabel: nextForm||nextCue?.staticStepTitle||'示范即将结束',
+    nextCueText:nextCue?.caption,
+    nextCueSide:nextCue?.userSide,
     side: sideState,
     posture: u < 0.5 ? p0.posture : p1.posture,
     rig: {
@@ -2193,6 +2520,10 @@ export function sampleClipAt(clip, timeSec, opts = {}) {
       pelvisQuat: rigPelvisQ,
       spineQuat: rigSpineQ,
       chestQuat: rigChestQ,
+      scapula: mix(p0.scapula||0,p1.scapula||0,u),
+      ...(brocade?{thigh:brocade.thigh,reach:brocade.reach,bow:brocade.bow,
+        indexOpenL:mirrored?brocade.indexOpenR:brocade.indexOpenL,
+        indexOpenR:mirrored?brocade.indexOpenL:brocade.indexOpenR}:{}),
       headQuat: rigHeadQ,
       armLQuat: rigArmLQ,
       armRQuat: rigArmRQ,
@@ -2215,6 +2546,8 @@ export function sampleClipAt(clip, timeSec, opts = {}) {
       handFloorSpread: mix(p0.handFloorSpread, p1.handFloorSpread, u),
       handFloorZ: mix(p0.handFloorZ, p1.handFloorZ, u),
       bandTension: mix(p0.bandTension, p1.bandTension, u),
+      pressLoad: mix(p0.pressLoad||0,p1.pressLoad||0,u),
+      pinShift: (mirrored?-1:1)*mix(p0.pinShift||0,p1.pinShift||0,u),
       ringSqueeze: mix(p0.ringSqueeze, p1.ringSqueeze, u),
       ringRigSide
     },

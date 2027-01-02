@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
+import { cloudChain, chainIslets, chainRings } from './outeranchors.js';
 import * as T from './three.module.min.js';
-import { Batch, TAU, rgb, tint, tone, buildTree, makeSign, disposeGroup, clearGroup } from './geometry.js';
+import { SceneBatch as Batch, TAU, rgb, tint, tone, buildTree, makeSign, disposeGroup, clearGroup, staticDrawBounds } from './geometry.js';
 import { clamp, smooth, mix, random, lakeY } from './atlas.js';
 import { haloMap } from './craft.js';
 import {SeasonalScene,LeafJourney} from './scenery.js';
@@ -355,6 +356,15 @@ function buildCoastTown(mgr, parent) {
   const evening = park.light >= 3, night = park.light === 4, winter = park.season === 4;
   const g = new T.Group(); g.name = 'RegionCoastTown'; parent.add(g);
   const bSolid = new Batch(1121), bDecor = new Batch(1122), lit = new Batch(1123), rand = bDecor.rand;
+  const split=park.streamOptions?.coast!==false;
+  // Preserve the order and random stream of every original face. Flushing the
+  // arrays without reseeding avoids a new variation of paint, snow or timber.
+  const flush=(b,name,mat=park.mat)=>{
+    if(!split||!b.p.length)return;
+    const mesh=b.mesh(g,mat,false,true);
+    mesh.name=name;markNoOcclude(mesh);
+    b.resetBuffers();
+  };
   for(const side of [-1,1])for(let j=0;j<7;j++){
     const x=119.4+j*.99,z=36.7-j*.23+side*(2.50+.28*Math.sin(j*3.61));
     const y=mgr.groundY(x,z);
@@ -383,7 +393,7 @@ function buildCoastTown(mgr, parent) {
   for (let i = 0; i < stripes; i++) {
     const t0 = i / stripes, t1 = (i + 1) / stripes;
     const rBot = mix(2.35, 1.38, t0), rTop = mix(2.35, 1.38, t1);
-    const col = i % 2 === 0 ? '#f4f1ea' : '#c93e32';
+    const col = i % 2 === 0 ? '#f5eedc' : '#b63727';
     bSolid.tube(lx, capeBaseY + segH * (i + 0.5), lz, rBot, segH + 0.03, rTop, col, 14);
   }
   // 灯塔圆窗、入口门与观景铁栏廊台
@@ -401,7 +411,11 @@ function buildCoastTown(mgr, parent) {
   }
   // 灯室玻璃笼、暖光菲涅尔灯芯与红顶铜尖
   const lampY = galleryY + 1.35;
-  lit.tube(lx, lampY, lz, 1.12, 1.65, 1.12, evening ? '#fff0a4' : '#fff8df', 12);
+  lit.tube(lx, lampY, lz, 1.12, 1.65, 1.12, evening ? '#ffdf75' : '#ffe8ad', 12);
+  // 细金属腰线与顶檐收口，沿用塔身批次。暖铜轮廓与冷色暮海分开。
+  bSolid.tube(lx,lampY+.80,lz,1.34,.085,1.37,'#bf8653',12);
+  bSolid.tube(lx,lampY-.75,lz,1.27,.09,1.25,'#513a31',12);
+  bSolid.tube(lx,lampY+1.88,lz,.18,.16,.125,'#e2b656',8);
   for (let i = 0; i < 6; i++) {
     const a = i * TAU / 6;
     bSolid.box(lx + Math.cos(a) * 1.18, lampY, lz + Math.sin(a) * 1.18, 0.09, 1.72, 0.09, '#2b3740');
@@ -415,37 +429,47 @@ function buildCoastTown(mgr, parent) {
   // 旋转暖光光束（双侧 56m 锥形光束 + 柔和距离衰减着色器，数百米外山巅与海面清晰可见！）
   const beamPivot = new T.Group(); beamPivot.name = 'LighthouseBeamPivot'; beamPivot.position.set(lx, lampY, lz); beamPivot.visible = evening || night; g.add(beamPivot);
   const beamMat = new T.ShaderMaterial({
-    transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending,
+    transparent: true, depthWrite: false, side: T.FrontSide, blending: T.AdditiveBlending,
     uniforms: {
-      col: { value: rgb(night ? '#ffe596' : '#ffcf76') },
-      uStrength: { value: night ? 0.56 : evening ? 0.42 : 0.0 }
+      col: { value: rgb(night ? '#ffdc87' : '#ffb961') },
+      uStrength: { value: night ? .42 : evening ? .31 : 0.0 }
     },
-    vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-    fragmentShader: `varying vec2 vUv; uniform vec3 col; uniform float uStrength;
+    // 由视线与光锥的夹角估计可见厚度。掠过薄边或近距离穿过时不再出现整块实色三角面。
+    vertexShader: `varying vec3 vBeam; void main(){
+      vec4 eye=modelViewMatrix*vec4(position,1.);
+      vBeam=vec3(uv.y,abs(dot(normalMatrix*normal,normalize(eye.xyz))),length(eye.xyz));
+      gl_Position=projectionMatrix*eye;
+    }`,
+    fragmentShader: `varying vec3 vBeam; uniform vec3 col; uniform float uStrength;
       void main(){
-        float along=smoothstep(0.,.06,vUv.y)*pow(max(0.,1.-vUv.y),1.35);
-        float soft=0.65+0.35*sin(vUv.x*3.14159);
-        gl_FragColor=vec4(col,along*soft*uStrength);
+        float along=smoothstep(.017,.046,vBeam.x)*pow(max(0.,1.-vBeam.x),1.68);
+        float soft=smoothstep(.04,.88,vBeam.y)*smoothstep(0.,2.6,vBeam.z);
+        gl_FragColor=vec4(col,along*soft*soft*uStrength);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
   });
   const beamLen = 58.0;
-  const beamGeo = new T.CylinderGeometry(5.8, 0.52, beamLen, 16, 1, true);
+  const beamGeo = new T.CylinderGeometry(4.6, 0.46, beamLen, 16, 5, true);
   beamGeo.translate(0, beamLen * 0.5, 0);
   for (const dir of [-1, 1]) {
     const cone = new T.Mesh(beamGeo, beamMat);
     cone.rotation.z = dir * Math.PI * 0.5;
-    cone.rotation.x = 0.08;
+    cone.rotation.z += dir * .055;
     cone.userData.ownMaterial = dir === 1;
     cone.userData.shared = dir !== 1;
     markNoOcclude(cone);
     beamPivot.add(cone);
   }
   mgr._lighthouseActive = true;
+  flush(bDecor,'CoastTower');
   mgr._addLoop((t, dt) => {
-    if (!park.soft && beamPivot.visible) beamPivot.rotation.y += dt * 0.44;
-    lhHalo.scale.setScalar((evening ? 11.2 : 5.0) + Math.sin(t * 2.2) * 0.55);
+    if (!park.soft && beamPivot.visible) beamPivot.rotation.y += dt * 0.39;
+    const rayFacing=beamPivot.rotation.y+Math.atan2(park.z-lz,park.x-lx);
+    const flare=park.soft?0:Math.pow(Math.abs(Math.cos(rayFacing)),12);
+    const wet=park.weatherChoice===2||park.weatherChoice===3;
+    lhHalo.scale.setScalar(evening?(9.5+3.7*flare+(wet?1.1:0)):4.65);
+    beamMat.uniforms.uStrength.value=night?(wet?.53:.40):evening?(wet?.41:.30):0;
   }, lx, lz, 180);
 
   // B. 三座精致临海彩顶木屋（基底取中心与四角地面最高值并下延至 -1.6m，杜绝上坡埋墙；添置门廊柱、木桶与救生圈）
@@ -463,7 +487,7 @@ function buildCoastTown(mgr, parent) {
       if (gy > cy) cy = gy;
       if (gy < cyMin) cyMin = gy;
     }
-    const cg = new T.Group(); cg.position.set(c.x, cy, c.z); cg.rotation.y = c.yaw; g.add(cg);
+    const cg = new T.Group();cg.name='CoastCottage'+i; cg.position.set(c.x, cy, c.z); cg.rotation.y = c.yaw; g.add(cg);
     const cb = new Batch(1130 + i * 11), clit = new Batch(1140 + i * 11);
     const plinthBot = Math.min(-1.6, (cyMin - cy) - 0.85);
     const plinthTop = 0.22;
@@ -543,6 +567,7 @@ function buildCoastTown(mgr, parent) {
   }
 
   // D. 伸入浪花的木质栈桥码头（严格匹配 openworld.js: [132,34]→[135.5,41]→[138,47.5]→[148,48], top y=+0.65）
+  flush(bDecor,'CoastWalkway');
   const pierY = 0.65;
   const pierPts = OPEN_WORLD_ROADS.find(r=>r.id==='coast_pier').points;
   const bridgeEndY = Math.max(0.32, mgr.groundY(132.0, 34.0));
@@ -582,11 +607,12 @@ function buildCoastTown(mgr, parent) {
     bDecor.tube(138.0 + sx, pierY - 1.5, 47.5 + sz, 0.15, 3.3, 0.14, '#593a26', 7);
   }
   addTimberBench(bDecor, 137.8, pierY, 46.2, 2.35, '#be8752', '#643f28');
-  // 码头尽头暖航标灯柱 (147.8, 48.0)
-  bDecor.tube(147.8, pierY + 1.15, 48.0, 0.10, 2.3, 0.08, '#4a3222', 6);
-  lit.tube(147.8, pierY + 2.38, 48.0, 0.18, 0.32, 0.16, evening ? '#ffdf86' : '#fff3d4', 6);
-  glowSprite(halo, 0xffc86a, evening ? 0.58 : 0.24, 2.6, 147.8, pierY + 2.38, 48.0, g);
-  mgr._addLamp(147.8, pierY + 2.4, 48.0, 2.1, '#ffc668', 0.06, true);
+  // 让出通往苗圃的桥心。
+  const buoyZ=park.atlas?.futureHost?46.88:48;
+  bDecor.tube(147.8, pierY + 1.15, buoyZ, 0.10, 2.3, 0.08, '#4a3222', 6);
+  lit.tube(147.8, pierY + 2.38, buoyZ, 0.18, 0.32, 0.16, evening ? '#ffdf86' : '#fff3d4', 6);
+  glowSprite(halo, 0xffc86a, evening ? 0.58 : 0.24, 2.6, 147.8, pierY + 2.38, buoyZ, g);
+  mgr._addLamp(147.8, pierY + 2.4, buoyZ, 2.1, '#ffc668', 0.06, true);
 
   // E. 船铃木架与可敲击黄铜船铃 (136.4, 44.6)
   const bellX = 136.4, bellZ = 44.6;
@@ -646,6 +672,17 @@ function buildCoastTown(mgr, parent) {
   mgr._addHit({ type: 'coast-sunset', title: '海滨栈桥看日落 · 听浪观海' }, 138.0, pierY + 0.75, 47.5, 1.95);
   mgr._addHit({ type: 'coast-bell', title: '轻敲船铃 · 唤起海鸥听潮声' }, bellX + 0.54, pierY + 1.45, bellZ, 1.55);
   addVistaSignpost(mgr, parent, 126.2, 43.2, ['海滨落日栈桥', '潮声灯塔 · 远眺山谷'], 'vista_coast', -0.82);
+  if(split){
+    g.updateWorldMatrix(true,true);
+    mgr.coastBounds=[];
+    g.traverse(o=>{
+      if(!o.isMesh||o.material?.transparent||o.parent===beamPivot)return;
+      o.geometry.computeBoundingBox();
+      const box=o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);
+      const margin=o.parent===boat||o.parent===shipBell?1.2:.65;
+      mgr.coastBounds.push({mesh:o,box:box.expandByScalar(margin)});
+    });
+  }
 }
 
 // =========================================================================
@@ -1671,11 +1708,11 @@ function buildDeepCavern(mgr, parent) {
 }
 
 // =========================================================================
-// 9. 云上群岛扩展：外围高空青石小浮岛链与穿云风环 (cloudchain: -66.0, 33.5, -72.0, sky:1)
+// 9. 云上群岛扩展：外围高空青石小浮岛链与穿云风环 (cloudchain，西北高地上空)
 // =========================================================================
 function buildCloudChain(mgr, parent) {
   const park = mgr.park, halo = mgr.halo;
-  const cx = -66.0, cy = 33.5, cz = -72.0;
+  const {x:cx,y:cy,z:cz} = cloudChain;
   const winter = park.season === 4, autumn = park.season === 3, night = park.light === 4;
   const g = new T.Group(); g.name = 'RegionCloudChain'; g.position.set(cx, cy, cz); parent.add(g);
   const b = new Batch(1281), lit = new Batch(1282), rand = b.rand;
@@ -1737,15 +1774,11 @@ function buildCloudChain(mgr, parent) {
   mgr._addLamp(cx - 3.6, cy + 2.74, cz + 3.8, 2.0, '#ffe082', 0.06, true);
 
   // 两座外围卫星青石小浮岛（形成高空浮岛链，修正锥体方向）
-  const sats = [
-    { x: -13.5, y: 2.4, z: 7.5, r: 3.9 },
-    { x: 13.0, y: -2.2, z: -10.5, r: 3.5 }
-  ];
-  for (const s of sats) {
-    b.tube(s.x, s.y - 0.22, s.z, s.r, 0.46, s.r, grass, 12);
-    b.tube(s.x, s.y - 2.1, s.z, 0.28, 3.5, s.r * 0.88, stone, 9);
-    lit.ell(s.x, s.y + 0.65, s.z, 0.32, 0.54, 0.32, '#9cf8ec');
-    glowSprite(halo, 0x9cf8ec, 0.38, 2.4, s.x, s.y + 0.65, s.z, g);
+  for (const {dx:x,dy:y,dz:z,r} of chainIslets) {
+    b.tube(x, y - 0.22, z, r, 0.46, r, grass, 12);
+    b.tube(x, y - 2.1, z, 0.28, 3.5, r * 0.88, stone, 9);
+    lit.ell(x, y + 0.65, z, 0.32, 0.54, 0.32, '#9cf8ec');
+    glowSprite(halo, 0x9cf8ec, 0.38, 2.4, x, y + 0.65, z, g);
   }
   markNoOcclude(b.mesh(g, park.mat, false, true));
   const lm = lit.mesh(g, new T.MeshBasicMaterial({ vertexColors: true }), false, false);
@@ -1794,10 +1827,7 @@ function buildCloudChain(mgr, parent) {
 
   // 两道凌空「穿云风环」（地面远望时淡化至 0.10 轻雾流光，飞行或近距 < 55m 时渐变至 0.78）
   const windRings = [];
-  const ringLocations = [
-    { x: -38.0, y: 31.5, z: -58.0, yaw: 1.05 },
-    { x: -53.5, y: 34.8, z: -66.0, yaw: 1.05 }
-  ];
+  const ringLocations = chainRings;
   const outerGeo = new T.TorusGeometry(3.8, 0.11, 8, 36);
   const innerGeo = new T.TorusGeometry(3.3, 0.24, 6, 32);
   const torusMat = new T.MeshBasicMaterial({ color: 0xffe494, transparent: true, opacity: 0.10 });
@@ -1913,6 +1943,24 @@ function buildOpenWorldUpdrafts(mgr, parent) {
 // =========================================================================
 // RegionWorldManager 主管理器（严格满足契约 3.2 全部接口与 0 泄漏规范）
 // =========================================================================
+// drawRange 属于几何体。即使另一个引用来自不参与裁剪的子组，也只能对整棵树做可见性判断。
+export function landmarkDrawBounds(root,material){
+  const owners=new Map(),bounds=[];
+  root.traverse(node=>{
+    const geo=node.geometry;
+    if(geo)owners.set(geo,(owners.get(geo)||0)+1);
+  });
+  // 仅收录八个区域直属的大块固定地景。浮动的船、钟、风筝和动物仍由原逻辑更新。
+  for(const group of root.children){
+    if(!group.isGroup||!group.name.startsWith('Region')||group.name==='RegionCoastTown')continue;
+    for(const mesh of group.children){
+      if(mesh.isMesh&&mesh.material===material&&mesh.geometry.attributes.position?.count>=1536)
+        bounds.push(staticDrawBounds(mesh,undefined,owners.get(mesh.geometry)===1));
+    }
+  }
+  return bounds;
+}
+
 export class RegionWorldManager {
   constructor(park) {
     this.park = park;
@@ -1979,6 +2027,7 @@ export class RegionWorldManager {
     buildAutumnRidge(this, this.root);
     buildDeepCavern(this, this.root);
     buildCloudChain(this, this.root);
+    this.landmarkBounds=landmarkDrawBounds(this.root,this.park.mat);
     this.scenery = new SeasonalScene(this);
     buildOpenWorldUpdrafts(this, this.root);
     addRegionalWildlife(
@@ -2207,8 +2256,8 @@ export class RegionWorldManager {
       }
       case 'cloudchain-tree': {
         const col = p.season === 4 ? '#eef8ff' : p.season === 3 ? '#ffd452' : '#ffb8d2';
-        p.delight?.burst(-66.0, 38.2, -75.2, col, 40, { radius: 2.2, height: 1.8, spread: 1.4, up: 0.7, gravity: 0.72, life: 3.8, size: 64, swirl: 1.3 });
-        p.delight?.burst(-66.0, 37.6, -75.2, '#fff2a8', 20, { radius: 1.8, height: 1.8, spread: 1.0, up: 1.2, gravity: 0.14, life: 2.6, size: 50, additive: true });
+        p.delight?.burst(cloudChain.x, cloudChain.y+4.7, cloudChain.z-3.2, col, 40, { radius: 2.2, height: 1.8, spread: 1.4, up: 0.7, gravity: 0.72, life: 3.8, size: 64, swirl: 1.3 });
+        p.delight?.burst(cloudChain.x, cloudChain.y+4.1, cloudChain.z-3.2, '#fff2a8', 20, { radius: 1.8, height: 1.8, spread: 1.0, up: 1.2, gravity: 0.14, life: 2.6, size: 50, additive: true });
         p.events?.sfx?.('note', 4);
         p.events?.notice?.('轻晃云海浮岛古树 · 花叶与星辉飘落十大区域云海');
         p.markDirty?.();
@@ -2216,6 +2265,17 @@ export class RegionWorldManager {
       }
       case 'vista-sign': {
         const msg = VISTA_QUOTES[action.vistaId] || '登高远眺 · 森时开放世界十大区域尽在眼前';
+        const vp = VISTA_POINTS.find(v => v.id === action.vistaId);
+        if (vp && Array.isArray(vp.lookAt)) {
+          const dx = vp.lookAt[0] - p.x;
+          const dz = vp.lookAt[2] - p.z;
+          const dy = vp.lookAt[1] - p.y;
+          const horiz = Math.max(0.01, Math.hypot(dx, dz));
+          p.flight?.resetOrbit?.();
+          const yaw=Math.atan2(dx,-dz),pitch=clamp(Math.atan2(dy,horiz),-.65,.42);
+          if(p.lookAtVista)p.lookAtVista(yaw,pitch);
+          else {p.yaw=yaw;p.pitch=pitch;p.markDirty?.();}
+        }
         p.events?.sfx?.('chime', 0);
         p.events?.notice?.(msg);
         return true;
@@ -2229,6 +2289,8 @@ export class RegionWorldManager {
     this.stopLeaf();
     this.scenery=null;
     clearGroup(this.root);
+    this.coastBounds=null;
+    this.landmarkBounds=null;
     this._hits = [];
     this._blocks = [];
     this._lamps = [];

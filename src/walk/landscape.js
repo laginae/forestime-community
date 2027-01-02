@@ -8,15 +8,18 @@ import {clamp, mix, smooth, random, dwellings} from './atlas.js';
 function escarpment(parent,park,p){
   const mountains=new Batch(487),rand=mountains.rand;
   const night=park.light===4,dusk=park.light===3;
-  const colors=night?['#4a5882','#364c6b','#223a52']:
-    dusk?['#b67c92','#88586c','#475361']:['#8bb0c9','#608fa0','#426a70'];
+  const colors=night?['#495687','#354b74','#112c46']:
+    dusk?['#ad7190','#794e71','#424962']:park.light===1?['#be9fa2','#7986a6','#465f74']:
+    park.season===4?['#99bbde','#769ec1','#4b7495']:park.season===3?['#b0a3ae','#8687a1','#475b66']:
+    park.season===2?['#669dc5','#487f99','#205b64']:['#86adc6','#66979a','#426a70'];
   const seaOpenFactor=a=>{
     const aa=a>Math.PI?a-TAU:a;
-    return smooth(-1.12,.25,aa)*(1-smooth(1.32,2.85,aa));
+    return smooth(-.28,.36,aa)*(1-smooth(1.42,2.18,aa));
   };
   const seaSmoothAtten=a=>{
     const aa=a>Math.PI?a-TAU:a;
-    return 1-smooth(-1.20,-.56,aa)*(1-smooth(2.24,2.88,aa));
+    // Preserve a scalloped headland instead of a straight wedge at each end of the sea.
+    return 1-.43*smooth(-.36,.15,aa)*(1-smooth(1.75,2.25,aa));
   };
   for(let layer=0;layer<3;layer++){
     const radius=[410,365,320][layer],steps=[156,136,112][layer];
@@ -32,7 +35,7 @@ function escarpment(parent,park,p){
     const left=[];
     for(let j=0;j<steps;j++){
       const a=j*TAU/steps;
-      const openK=seaOpenFactor(a);
+      const openK=seaOpenFactor(a+.045*Math.sin(12*a+shift)+.015*Math.cos(26*a+shift));
       const rawMax=Math.max(.036,altitude(a));
       const max=mix(rawMax,-.055,openK);
       const r=radius*(.99+rand()*.02);
@@ -93,9 +96,12 @@ export function makeHorizon(park,p,sunDir){
   const milkyVal=prof?(prof.milkyWay?(prof.tier>=3?1.28:1.0):0):(park.quality===1?0:1.0);
   const meteorVal=park.soft?0:prof?(prof.meteors?1:0):(park.quality===1?0:1);
   const dome=new T.Mesh(new T.SphereGeometry(450,48,32),
-    new T.ShaderMaterial({side:T.BackSide,depthWrite:false,fog:false,customProgramCacheKey:()=>'horizon-dome-v2',uniforms:{
+    new T.ShaderMaterial({side:T.BackSide,depthWrite:false,fog:false,customProgramCacheKey:()=>'horizon-dome-v4',
+      defines:park.streamOptions?.legacySea?{COAST_LEGACY:1}:{},uniforms:{
+      seaHaze:{value:rgb(p[2]).clone()},
       top:{value:rgb(p[0]).clone()},bottom:{value:rgb(p[1]).clone()},sun:{value:sunDir},sunColor:{value:rgb(p[5]).clone()},
       night:{value:night?1:0},winter:{value:park.season===4?1:0},
+      cloudShape:{value:[1,1.05,.81,1.32,1.56][park.season]||1},
       twilight:{value:park.light===3?1:park.light===1?.54:0},
       dusk:{value:park.light===3?1:0},
       time:park.soft?{value:0}:park.time,
@@ -108,9 +114,10 @@ export function makeHorizon(park,p,sunDir){
       void main(){
         dir=position;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        gl_Position.z=gl_Position.w;
       }`,fragmentShader:`
-      uniform vec3 top,bottom,sun,sunColor;
-      uniform float night,winter,twilight,dusk,time,detail,milkyWay,meteors,cloudCover;
+      uniform vec3 top,bottom,sun,sunColor,seaHaze;
+      uniform float night,winter,twilight,dusk,time,detail,milkyWay,meteors,cloudCover,cloudShape;
       varying vec3 dir;
       float hash(vec2 a){
         vec3 p=fract(a.xyx*vec3(.1031,.11369,.13787));
@@ -125,6 +132,7 @@ export function makeHorizon(park,p,sunDir){
       float starfield(vec2 pos,float threshold){
         vec2 c=floor(pos);
         float v=hash(c),rare=smoothstep(threshold,1.,v);
+        if(rare<=0.)return 0.;
         vec2 offset=fract(pos)-.5+vec2(hash(c*.741)-.5,hash(c*1.79)-.5)*.58;
         float light=1.-smoothstep(.014,.11+.05*rare,length(offset));
         return light*rare*(.88+.12*sin(1.8*time+412.*v));
@@ -168,103 +176,137 @@ export function makeHorizon(park,p,sunDir){
       void main(){
         vec3 d=normalize(dir);
         float height=max(d.y,0.);
+        #ifndef COAST_LEGACY
+          // 只在面向海面的窄角带里把 max(y,0) 换成端点斜率连续的正部近似。
+          // 避免后续的夜色 0.4 次幂把零高度处的折角放大成细横线。
+          float reach=clamp((cameraPosition.y+.52)/max(-d.y,.001),0.,380.);
+          vec2 seaXZ=cameraPosition.xz+d.xz*reach;
+          float coast=smoothstep(105.,205.,seaXZ.x);
+          coast=max(coast,smoothstep(112.,218.,seaXZ.y)*smoothstep(8.,95.,seaXZ.x));
+          const float band=.068;
+          float easeY=clamp(d.y+band,0.,2.*band);
+          height=mix(height,max(d.y-band,0.)+easeY*easeY/(4.*band),coast);
+        #endif
         float h=clamp(height*1.28,0.,1.);
-        vec3 sky=mix(bottom,top,pow(h,.613))*mix(1.06,1.,night);
+        vec3 sky=mix(bottom,top,pow(h,mix(.54,.40,night)))*mix(1.02,1.,night);
         float a=distance(d,sun);
         // 黄昏橙红落日霞光：太阳方位低空浓烈橙红与紫霞过渡
-        sky+=.24*twilight*vec3(.64,.085,.185)*exp(-abs(.31-height)*5.6);
+        sky+=.18*twilight*vec3(.64,.085,.185)*exp(-abs(.26-height)*6.8);
         if(dusk>.001){
           float sunSide=max(0.,dot(normalize(vec2(d.x,d.z)),normalize(vec2(sun.x,sun.z))));
           float sunsetBand=exp(-height*4.4)*pow(sunSide,1.75);
           sky+=vec3(1.0,.36,.12)*sunsetBand*.45*dusk;
           sky+=vec3(1.0,.62,.24)*exp(-a*2.8)*.27*dusk;
         }
-        sky+=sunColor*(.52*exp(-a*3.6)+.72*exp(-a*12.5)+.62*exp(-a*28.))*(1.-.90*night);
+        sky+=sunColor*(.27*exp(-a*4.2)+.60*exp(-a*13.)+.77*exp(-a*32.))*(1.-.94*night);
         float disc=1.-smoothstep(.035,.040,a);
         if(night>.001){
           vec3 daySky=sky;
           disc*=smoothstep(.04,.043,distance(d,normalize(sun+vec3(.025,.008,0.))));
           // 柔和月晕与大气冰环
           sky+=vec3(.20,.29,.44)*exp(-a*11.)*.74;
-          sky+=vec3(.13,.20,.34)*exp(-pow((a-.145)/.042,2.))*.26;
+          float ringDist=(a-.145)/.042;
+          sky+=vec3(.13,.20,.34)*exp(-ringDist*ringDist)*.17;
           sky+=vec3(.06,.11,.19)*exp(-a*3.6);
-          vec2 ss=(d.xz/max(.55,d.y+.41)+d.y*.4)*124.;
-          float stars=starfield(ss,.981)+.46*starfield(ss*1.95,.960);
-          // 观星台夜空西北方向可辨北斗七星小星群
-          float dipper=0.;
-          dipper+=exp(-pow(distance(d,normalize(vec3(-.56,.44,-.70)))*95.,2.));
-          dipper+=exp(-pow(distance(d,normalize(vec3(-.50,.47,-.73)))*95.,2.));
-          dipper+=exp(-pow(distance(d,normalize(vec3(-.44,.46,-.77)))*95.,2.));
-          dipper+=exp(-pow(distance(d,normalize(vec3(-.38,.43,-.82)))*95.,2.));
-          dipper+=exp(-pow(distance(d,normalize(vec3(-.36,.37,-.86)))*95.,2.));
-          dipper+=exp(-pow(distance(d,normalize(vec3(-.28,.36,-.89)))*95.,2.));
-          dipper+=exp(-pow(distance(d,normalize(vec3(-.28,.43,-.86)))*95.,2.));
-          // 璀璨斜跨夜空银河星带（从西南升起，横贯西湖、西北世界树与北林径上空，柔滑星云与细密微星海）
-          vec3 galN=normalize(vec3(.42,.80,.42));
-          float galCoord=dot(d,galN);
-          float galBand=exp(-galCoord*galCoord*16.)*smoothstep(.05,.26,d.y);
-          float galCore=exp(-galCoord*galCoord*54.)*smoothstep(.09,.32,d.y);
-          vec3 galU=normalize(cross(vec3(0.,1.,0.),galN));
-          vec3 galV=cross(galN,galU);
-          vec2 gUv=vec2(dot(d,galU)*3.4,galCoord*3.8+dot(d,galV)*.45);
-          float dustA=noise(gUv*1.8)*.55+noise(gUv*3.9+vec2(2.3,1.7))*.30+noise(gUv*8.2+vec2(6.1,3.4))*.15;
-          float dustB=noise(gUv*4.6+vec2(4.1,2.7))*.65+noise(gUv*10.4+vec2(1.2,7.3))*.35;
-          float rift=smoothstep(.35,.78,noise(vec2(gUv.x*2.6,gUv.y*5.2)+vec2(9.2,1.5)));
-          float mwCloud=smoothstep(.24,.82,dustA*.62+dustB*.38)*(1.-rift*.28);
-          float mwStars=(starfield(ss*2.25,.915)+.65*starfield(ss*3.45,.900))*galBand;
-          vec3 mwCol=mix(vec3(.24,.40,.78),vec3(.82,.89,1.0),galCore*.62+dustB*.38);
-          mwCol=mix(mwCol,vec3(.68,.54,.92),smoothstep(.44,.82,dustA)*.28);
-          sky+=mwCol*(galBand*mwCloud*.30+galCore*.16)*milkyWay;
-          sky+=vec3(.92,.96,1.)*(stars+mwStars*1.35*milkyWay)*smoothstep(.06,.24,d.y);
-          sky+=vec3(1.,.96,.84)*min(1.,dipper)*(.85+.15*sin(time*1.6));
-          if(meteors>.5){
-            sky+=vec3(1.,.96,.88)*shootingStar(d,time,10.5,0.)*1.45;
-            if(detail>1.5)sky+=vec3(.88,.95,1.)*shootingStar(d,time+4.7,14.2,37.)*1.25;
+          // 星空与银河从 .05 以上才有贡献。北斗最低仰角远高于此处，光斑已衰减到浮点零。
+          if(d.y>.05){
+            vec2 ss=(d.xz/max(.55,d.y+.41)+d.y*.4)*124.;
+            float stars=starfield(ss,.981)+.46*starfield(ss*1.95,.960);
+            // 观星台夜空西北方向可辨北斗七星小星群
+            float dipper=0.;
+            // 以七个星点单位方向的包围盒向每侧再放宽 .13；其外光斑指数项低于 exp(-152)。
+            if(d.x<-.14&&d.z<-.50&&d.y>.14&&d.y<.66){
+              dipper+=exp(-pow(distance(d,normalize(vec3(-.56,.44,-.70)))*95.,2.));
+              dipper+=exp(-pow(distance(d,normalize(vec3(-.50,.47,-.73)))*95.,2.));
+              dipper+=exp(-pow(distance(d,normalize(vec3(-.44,.46,-.77)))*95.,2.));
+              dipper+=exp(-pow(distance(d,normalize(vec3(-.38,.43,-.82)))*95.,2.));
+              dipper+=exp(-pow(distance(d,normalize(vec3(-.36,.37,-.86)))*95.,2.));
+              dipper+=exp(-pow(distance(d,normalize(vec3(-.28,.36,-.89)))*95.,2.));
+              dipper+=exp(-pow(distance(d,normalize(vec3(-.28,.43,-.86)))*95.,2.));
+            }
+            // 璀璨斜跨夜空银河星带（从西南升起，横贯西湖、西北世界树与北林径上空，柔滑星云与细密微星海）
+            vec3 galN=normalize(vec3(.42,.80,.42));
+            float galCoord=dot(d,galN);
+            float galBand=exp(-galCoord*galCoord*16.)*smoothstep(.05,.26,d.y);
+            float galCore=exp(-galCoord*galCoord*54.)*smoothstep(.09,.32,d.y);
+            vec3 galU=normalize(cross(vec3(0.,1.,0.),galN));
+            vec3 galV=cross(galN,galU);
+            vec2 gUv=vec2(dot(d,galU)*3.4,galCoord*3.8+dot(d,galV)*.45);
+            float dustA=noise(gUv*1.8)*.55+noise(gUv*3.9+vec2(2.3,1.7))*.30+noise(gUv*8.2+vec2(6.1,3.4))*.15;
+            float dustB=noise(gUv*4.6+vec2(4.1,2.7))*.65+noise(gUv*10.4+vec2(1.2,7.3))*.35;
+            float rift=smoothstep(.35,.78,noise(vec2(gUv.x*2.6,gUv.y*5.2)+vec2(9.2,1.5)));
+            float mwCloud=smoothstep(.24,.82,dustA*.62+dustB*.38)*(1.-rift*.28);
+            float mwStars=(starfield(ss*2.25,.915)+.65*starfield(ss*3.45,.900))*galBand;
+            vec3 mwCol=mix(vec3(.24,.40,.78),vec3(.82,.89,1.0),galCore*.62+dustB*.38);
+            mwCol=mix(mwCol,vec3(.68,.54,.92),smoothstep(.44,.82,dustA)*.28);
+            sky+=mwCol*(galBand*mwCloud*.30+galCore*.16)*milkyWay;
+            sky+=vec3(.92,.96,1.)*(stars+mwStars*1.35*milkyWay)*smoothstep(.06,.24,d.y);
+            sky+=vec3(1.,.96,.84)*min(1.,dipper)*(.85+.15*sin(time*1.6));
+            if(meteors>.5){
+              sky+=vec3(1.,.96,.88)*shootingStar(d,time,10.5,0.)*1.45;
+              if(detail>1.5)sky+=vec3(.88,.95,1.)*shootingStar(d,time+4.7,14.2,37.)*1.25;
+            }
+            if(detail>.5&&winter>.5)sky+=aurora(d,time);
           }
-          if(detail>.5&&winter>.5)sky+=aurora(d,time);
           sky=mix(daySky,sky,night);
         }
         sky=mix(sky,night>.5?vec3(1.,.985,.94):vec3(1.52,1.40,1.23),disc);
         // 在穹顶上绘制平缓飘动的云，晨昏增加橙红霞底与金边亮缘，保持低画质下的远山轮廓。
-        vec2 p=d.xz/max(.081,height+.115);
-        p+=vec2(.004,-.0024)*time;
-        float cloud=.596*noise(p*1.43)+.284*noise(p*3.42+1.9);
-        if(detail>.5)cloud+=.119*noise(p*9.+.009*time)+.048*noise(p*18.1);
-        else cloud+=.071;
-        float rim=smoothstep(.57,.64,cloud);
-        float cover=smoothstep(.56,.75,cloud)*.56+rim*.33;
-        cover*=smoothstep(.033,.205,d.y)*(1.-.786*night)*(1.-.68*exp(-a*6.7));
-        vec3 sunsetCloud=mix(vec3(1.,.54,.30),vec3(1.,.80,.52),rim);
-        vec3 white=mix(mix(bottom,top,.24),mix(vec3(1.),dusk>.5?sunsetCloud:sunColor,.45*twilight+.28*dusk),.66+.22*rim);
-        if(night>.5){
-          white=mix(top,bottom,.41)+vec3(.10,.15,.22)*exp(-a*4.5);
-        }else if(detail>.5){
-          vec2 sunStep=normalize(sun.xz+vec2(1e-4))*.16;
-          float cSun=.596*noise((p+sunStep)*1.43)+.284*noise((p+sunStep)*3.42+1.9);
-          float edgeLit=smoothstep(.0,.16,cloud-cSun)*smoothstep(.48,.66,cloud);
-          float sunProx=exp(-a*2.2);
-          vec3 silver=mix(vec3(1.,.98,.94),dusk>.5?vec3(1.15,.52,.22):sunColor*vec3(1.22,.96,.78),.38+.62*twilight);
-          white+=silver*edgeLit*(.24+.72*twilight)*(.32+.68*sunProx);
+        // 云层与阴云渐变的下界不同，均在其权重为零时略过噪声求值。
+        if(d.y>(cloudCover>.001?-.03:.033)){
+          vec2 p=d.xz/max(.081,height+.115);
+          p.y*=cloudShape;
+          p+=vec2(.004,-.0024)*time;
+          float cloud=.596*noise(p*1.43)+.284*noise(p*3.42+1.9);
+          if(detail>.5)cloud+=.119*noise(p*9.+.009*time)+.048*noise(p*18.1);
+          else cloud+=.071;
+          float rim=smoothstep(.57,.64,cloud);
+          float cover=smoothstep(.51,.75,cloud)*.60+rim*.29;
+          cover*=smoothstep(.033,.205,d.y)*(1.-.786*night)*(1.-.68*exp(-a*6.7));
+          vec3 sunsetCloud=mix(vec3(1.,.54,.30),vec3(1.,.80,.52),rim);
+          vec3 white=mix(mix(bottom,top,.34),mix(vec3(1.),dusk>.5?sunsetCloud:sunColor,.45*twilight+.28*dusk),.40+.49*rim);
+          if(night>.5){
+            white=mix(top,bottom,.41)+vec3(.10,.15,.22)*exp(-a*4.5);
+          }else if(detail>.5){
+            vec2 sunStep=normalize(sun.xz+vec2(1e-4))*.16;
+            float cSun=.596*noise((p+sunStep)*1.43)+.284*noise((p+sunStep)*3.42+1.9);
+            float edgeLit=smoothstep(.0,.16,cloud-cSun)*smoothstep(.48,.66,cloud);
+            float sunProx=exp(-a*2.2);
+            vec3 silver=mix(vec3(1.,.98,.94),dusk>.5?vec3(1.15,.52,.22):sunColor*vec3(1.22,.96,.78),.38+.62*twilight);
+            white+=silver*edgeLit*(.24+.72*twilight)*(.32+.68*sunProx);
+          }
+          sky=mix(sky,white,cover);
+          if(cloudCover>.001){
+            float depth=smoothstep(.27,.78,cloud);
+            vec3 ceiling=mix(vec3(.44,.58,.67),vec3(.17,.26,.34),depth);
+            if(night>.5)ceiling=mix(bottom,top,.22+.55*depth);
+            else if(twilight>.1)ceiling=mix(ceiling,vec3(.48,.31,.34),.43*(1.-depth));
+            float overcast=cloudCover*(.50+.46*depth)*smoothstep(-.03,.085,d.y);
+            sky=mix(sky,ceiling,overcast);
+          }
         }
-        sky=mix(sky,white,cover);
-        if(cloudCover>.001){
-          float depth=smoothstep(.27,.78,cloud);
-          vec3 ceiling=mix(vec3(.44,.58,.67),vec3(.17,.26,.34),depth);
-          if(night>.5)ceiling=mix(bottom,top,.22+.55*depth);
-          else if(twilight>.1)ceiling=mix(ceiling,vec3(.48,.31,.34),.43*(1.-depth));
-          float overcast=cloudCover*(.50+.46*depth)*smoothstep(-.03,.085,d.y);
-          sky=mix(sky,ceiling,overcast);
-        }
-        // 东南远海海天一线地平柔色（仅作用于低空海面方位，零干扰山谷与陆地方向）
+        #ifdef COAST_LEGACY
         float seaAz=atan(d.x,d.z);
         float seaMask=smoothstep(-.32,.22,seaAz)*(1.-smoothstep(1.38,2.08,seaAz))*(1.-smoothstep(-.06,.045,d.y));
         vec3 seaHoriz=mix(night>.5?vec3(.07,.17,.29):(dusk>.5?vec3(.30,.40,.54):vec3(.22,.52,.70)),bottom,.48);
         sky=mix(sky,seaHoriz,seaMask*.85);
+        #else
+        // 用射线向海面延伸的位置决定雾层权重。正东与东南连续，无方位角分支。
+        float seaMask=coast*(1.-smoothstep(-.235,.095,d.y));
+        vec3 saltMist=mix(seaHaze,sky,.12+.26*smoothstep(-.14,.025,d.y));
+        sky=mix(sky,saltMist,seaMask);
+        #endif
         gl_FragColor=vec4(sky+vec3(.023,.009,.0)*exp(-a*4.),1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        #ifndef COAST_LEGACY
+          // 天际过渡外圈也保留少量固定抖动，避免整屏缩放或高处俯视时出现一圈阶梯。
+          float mistGrain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
+          gl_FragColor.rgb+=mistGrain*max(seaMask,.55*(1.-smoothstep(.01,.21,abs(d.y))))/255.;
+        #endif
       }`}));
-  dome.userData.ownMaterial=true;dome.userData.noOcclude=true;dome.renderOrder=-6;horizon.add(dome);
+  // 让前景先写深度，穹顶只着色未覆盖的像素。保持在透明海面和云层之前，不写入深度。
+  dome.userData.ownMaterial=true;dome.userData.noOcclude=true;dome.renderOrder=1;horizon.add(dome);
   horizon.userData.cloudCover=dome.material.uniforms.cloudCover;
   horizon.userData.skyUniforms=dome.material.uniforms;
   escarpment(horizon,park,p);
@@ -275,7 +317,9 @@ export function makeHorizon(park,p,sunDir){
 export function fir(batch,x,y,z,h,r,shade,winter,jitter,near){
   const rand=random(jitter),tiers=near?5:4,parts=near?9:6;
   const bark=tint('#472e2c','#855b46',rand());
-  batch.tube(x,y+h*.294,z,.094+r*.052,h*.68,.069,bark,6);
+  // 北谷的树干延入坡面，树梢与树冠保持原高，斜坡一侧也有根基。
+  const root=z< -119&&z> -253?.38:0;
+  batch.tube(x,y+h*.294-root*.5,z,.094+r*.052,h*.68+root,.069,bark,6);
   const lean=(rand()-.5)*.47;
   for(let layer=0;layer<tiers;layer++){
     const f=layer/(tiers-1),angle=TAU*rand();
@@ -339,7 +383,15 @@ export function lightVeils(park,parent,k){
   if(!verts.length)return;
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(verts,3));
   g.setAttribute('uv',new T.Float32BufferAttribute(tex,2));
-  const mat=new T.ShaderMaterial({
+  const mat=veilMaterial(park);
+  const beams=new T.Mesh(g,mat);beams.userData.ownMaterial=true;beams.userData.noOcclude=true;
+  beams.visible=!park.indoor;
+  parent.add(beams);
+  park.animate(()=>{beams.visible=!park.indoor;});
+}
+
+export function veilMaterial(park){
+  return new T.ShaderMaterial({
     transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,
     customProgramCacheKey:()=>'landscape-light-veils-v1',
     uniforms:{
@@ -359,10 +411,6 @@ export function lightVeils(park,parent,k){
       #include <tonemapping_fragment>
       #include <colorspace_fragment>}`
   });
-  const beams=new T.Mesh(g,mat);beams.userData.ownMaterial=true;beams.userData.noOcclude=true;
-  beams.visible=!park.indoor;
-  parent.add(beams);
-  park.animate(()=>{beams.visible=!park.indoor;});
 }
 
 export function undergrowth(park,cover,x,y,z,r,seed){

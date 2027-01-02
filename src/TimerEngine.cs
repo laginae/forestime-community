@@ -223,7 +223,8 @@ namespace Forestime
             IsLongBreak = isBreak && isLongBreak;
             IsBreakDelay = false;
             WorkSessionId = isBreak ? null : Guid.NewGuid().ToString("N");
-            LastFocusMs = 0;
+            // 休息和顺延保留上一轮专注时长，仅供推荐使用，不再结算工时。
+            if (!isBreak) LastFocusMs = 0;
             BreakPausedUtc = default(DateTime);
             suspendedWork = null;
             DeadlineUtc = utcNow.AddMilliseconds(ms);
@@ -287,7 +288,9 @@ namespace Forestime
 
         public void DelayBreak(double ms, string task, DateTime utcNow)
         {
+            double previous = LastFocusMs;
             SetCountdown(ms, task, utcNow, false);
+            LastFocusMs = previous;
             IsBreakDelay = true;
             WorkSessionId = null;
         }
@@ -302,6 +305,8 @@ namespace Forestime
                 ElapsedMs = Mode == TimerMode.Stopwatch ? Elapsed(utcNow) : 0, Task = Task, TaskName = TaskName,
                 WorkSessionId = WorkSessionId };
             StartCountdown(ms, task, utcNow, true);
+            LastFocusMs = Math.Min(MaximumDurationMs, Math.Max(0, work.Mode == (int)TimerMode.Stopwatch
+                ? work.ElapsedMs : work.DurationMs - work.RemainingMs));
             suspendedWork = work;
             return true;
         }
@@ -380,10 +385,24 @@ namespace Forestime
             if (Mode == TimerMode.Stopwatch || State != RunState.Running || utcNow < DeadlineUtc) return false;
             FinishedByUser = false;
             BreakPausedUtc = default(DateTime);
-            LastFocusMs = Mode == TimerMode.Countdown && !IsBreak && !IsBreakDelay && !IsReminderDelay ? DurationMs : 0;
+            if (!IsBreak && !IsBreakDelay) LastFocusMs = IsWorkTimer ? DurationMs : 0;
             RemainingMs = 0;
             State = RunState.Completed;
             if (notebook != null && !IsBreak && !IsBreakDelay && !IsReminderDelay) notebook.End(NoteOutcome.Finished, DeadlineUtc);
+            return true;
+        }
+
+        internal bool FinishOpenFocus(DateTime now)
+        {
+            if (Mode != TimerMode.Stopwatch || !CanTakeBreak) return false;
+            RecordWorkThrough(now);
+            ElapsedBeforeRun = Elapsed(now);
+            LastFocusMs = Math.Min(MaximumDurationMs, Math.Max(0, ElapsedBeforeRun));
+            FinishedByUser = true;
+            DeadlineUtc = now;
+            State = RunState.Completed;
+            RemainingMs = 0;
+            if (notebook != null) notebook.End(NoteOutcome.Finished, now);
             return true;
         }
 
@@ -472,7 +491,7 @@ namespace Forestime
                 IsBreakDelay = IsBreakDelay, IsReminderDelay = IsReminderDelay, TaskNoteId = TaskNoteId, TaskName = TaskName,
                 WorkSessionId = WorkSessionId,
                 FinishedByUser = State == RunState.Completed && FinishedByUser,
-                LastFocusMs = State == RunState.Completed ? LastFocusMs : 0,
+                LastFocusMs = State == RunState.Completed || IsBreak || IsBreakDelay ? LastFocusMs : 0,
                 BreakPausedTicks = IsBreak && State == RunState.Paused ? BreakPausedUtc.Ticks : 0,
                 SuspendedWork = suspendedWork == null ? null : suspendedWork.Copy() };
         }
@@ -488,7 +507,7 @@ namespace Forestime
             Mode = (TimerMode)s.Mode;
             State = (RunState)s.State;
             FinishedByUser = State == RunState.Completed && s.FinishedByUser;
-            LastFocusMs = State == RunState.Completed ? s.LastFocusMs : 0;
+            LastFocusMs = State == RunState.Completed || s.IsBreak || s.IsBreakDelay ? s.LastFocusMs : 0;
             DurationMs = s.DurationMs;
             RemainingMs = s.RemainingMs;
             ElapsedBeforeRun = s.ElapsedBeforeRun;
@@ -581,6 +600,7 @@ namespace Forestime
     [DataContract]
     public sealed class NextWorkDraft
     {
+        [DataMember(EmitDefaultValue=false)] public string PlannerId;
         [DataMember] public int Category;
         [DataMember(EmitDefaultValue=false)] public string Duration;
         [DataMember] public string Name = "";
@@ -601,7 +621,7 @@ namespace Forestime
         public const string DefaultReminder = "站起来走一走，喝口水。";
         [DataMember] public int Version = 1;
         [DataMember(EmitDefaultValue=false)] public int WorkflowVersion = 1;
-        [DataMember(EmitDefaultValue=false)] public bool GentleAlerts, TrayReminderHintSeen, IsometricGrove, HideFocusPlan;
+        [DataMember(EmitDefaultValue=false)] public bool GentleAlerts, TrayReminderHintSeen, IsometricGrove, HideFocusPlan, WelcomeSeen;
         [DataMember(EmitDefaultValue=false)] public bool CollapseNoteRounds;
         [DataMember(EmitDefaultValue=false)] public int ThemeIndex, MiniLayout, GroveSeason, GroveLight;
         [DataMember(EmitDefaultValue=false)] public bool AutoTheme;
@@ -625,6 +645,13 @@ namespace Forestime
         [DataMember(EmitDefaultValue=false)] public bool ReadingPaused;
         [DataMember] public TimerSnapshot Timer;
         [DataMember] public bool SoundEnabled = true;
+        // 只标识本机从倒计时接续的正计时。会话更换后旧值失效。
+        [DataMember(EmitDefaultValue = false)] public string OpenFocusSession;
+        [DataMember(EmitDefaultValue = false)] public string ReturnStep, ReturnStepOwner;
+        [DataMember(EmitDefaultValue = false)] public bool OpenFocusLongBreak;
+        [DataMember(EmitDefaultValue = false)] public bool QuietFullscreen, ForestAudioDuringFocus;
+        [DataMember(EmitDefaultValue = false)] public int DeskAudioPreset, DeskAudioVolume;
+        [DataMember(EmitDefaultValue = false)] public long MeetingUntil;
         public const int FocusCycleStaleMinutes = 90;
         [DataMember] public bool AutoBreak;
         [DataMember(EmitDefaultValue = false)] public bool DisableAutoStartBreak;
@@ -642,6 +669,8 @@ namespace Forestime
         [DataMember(EmitDefaultValue = false)] public int BreakPauseSnoozeCount;
         [DataMember(EmitDefaultValue = false)] public int BreakPauseSnoozeMinutes;
         [DataMember(EmitDefaultValue = false)] public bool DisableCenterBreak;
+        [DataMember(EmitDefaultValue = false)] public bool ShortBreakWalk;
+        [DataMember(EmitDefaultValue = false)] public bool HideWeeklyCard;
         [DataMember(EmitDefaultValue = false)] public int BreakPauseRemindMinutes;
         [DataMember(EmitDefaultValue = false)] public long BreakPauseRemindAtTicks;
         public int EffectiveAutoBreakMinutes { get { return AutoBreakMinutes >= 1 && AutoBreakMinutes <= 60 ? AutoBreakMinutes : 5; } }
@@ -739,6 +768,8 @@ namespace Forestime
         [DataMember] public List<double> Laps = new List<double>();
         [DataMember] public WorkRecords Work = new WorkRecords();
         [DataMember] public TaskNotebook Notebook = new TaskNotebook();
+        [DataMember(EmitDefaultValue=false)] public PlannerBook Planner = new PlannerBook();
+        [DataMember(EmitDefaultValue=false)] public bool StartOnPlans, SyncPlanner;
         [DataMember] public IdeaInbox Ideas = new IdeaInbox();
         [DataMember] public bool MiniWidgetVisible;
         [DataMember] public bool MiniWidgetPositioned;
@@ -798,287 +829,6 @@ namespace Forestime
                     Timer.SuspendedWork.Task = DefaultReminder;
             }
             ReminderDefaultUpdated = true;
-        }
-    }
-
-    public sealed class StateStore
-    {
-        internal const string ReminderBackupTemp = "state.json.bak.tmp";
-        public readonly string DirectoryPath;
-        public string LastError = "";
-        string PathName { get { return Path.Combine(DirectoryPath, "state.json"); } }
-        public string UpgradeSnapshot { get { return Path.Combine(DirectoryPath, "upgrade-backups", "before-1.14"); } }
-        public string V129UpgradeSnapshot { get { return Path.Combine(DirectoryPath, "upgrade-backups", "before-1.29"); } }
-        public StateStore(string directory) { DirectoryPath = directory; }
-
-        public SavedState Load()
-        {
-            if (!File.Exists(PathName)) return new SavedState();
-            try
-            {
-                using (FileStream f = File.OpenRead(PathName))
-                {
-                    SavedState state = (SavedState)new DataContractJsonSerializer(typeof(SavedState)).ReadObject(f);
-                    if (state == null || state.Version != 1) throw new SerializationException("不支持的数据版本。");
-                    TimerEngine check = new TimerEngine();
-                    check.Restore(state.Timer);
-                    if (state.Notebook == null) state.Notebook = new TaskNotebook();
-                    state.Notebook.Normalize(check);
-                    if (state.Ideas == null) state.Ideas = new IdeaInbox();
-                    state.Ideas.Normalize();
-                    if (state.History == null) state.History = new List<ReminderRecord>();
-                    state.History.RemoveAll(delegate(ReminderRecord x) { return x == null; });
-                    if (state.History.Count > 20) state.History.RemoveRange(20, state.History.Count - 20);
-                    if (state.Laps == null) state.Laps = new List<double>();
-                    if (state.Work == null) state.Work = new WorkRecords();
-                    if (state.NextWork != null)
-                    {
-                        var next = state.NextWork;
-                        if (next.Category < WorkStatistics.Untracked || next.Category >= WorkStatistics.CategoryNames.Length) next.Category = 0;
-                        next.Name = next.Name ?? ""; next.Plan = next.Plan ?? "";
-                    }
-                    state.Laps.RemoveAll(delegate(double x) { return Double.IsNaN(x) || Double.IsInfinity(x) || x < 0; });
-                    if (state.Laps.Count > 100) state.Laps.RemoveRange(100, state.Laps.Count - 100);
-                    if (Double.IsNaN(state.DraftDurationMs) || Double.IsInfinity(state.DraftDurationMs) || state.DraftDurationMs < 1000 || state.DraftDurationMs > TimerEngine.MaximumDurationMs) state.DraftDurationMs = 1500000;
-                    if (state.AutoBreakMinutes < 0 || state.AutoBreakMinutes > 60) state.AutoBreakMinutes = 0;
-                    if (state.LongBreakInterval < 0 || state.LongBreakInterval > 8) state.LongBreakInterval = 0;
-                    if (state.LongBreakMinutes < 0 || state.LongBreakMinutes > 120) state.LongBreakMinutes = 0;
-                    if (state.LongBreakMinFocusMinutes < 0 || state.LongBreakMinFocusMinutes > 180) state.LongBreakMinFocusMinutes = 0;
-                    if (state.FocusCycleCount < 0 || state.FocusCycleCount > 100) state.FocusCycleCount = 0;
-                    if (state.FocusCycleUpdatedUtcTicks < 0 || state.FocusCycleUpdatedUtcTicks > DateTime.MaxValue.Ticks) state.FocusCycleUpdatedUtcTicks = 0;
-                    if (state.FocusCycleCount == 0 || state.DisableLongBreak) state.PendingLongBreak = false;
-                    if (state.BreakDelayMaxCount < -1 || state.BreakDelayMaxCount > 10) state.BreakDelayMaxCount = 0;
-                    if (state.BreakDelayCount < 0 || state.BreakDelayCount > 100) state.BreakDelayCount = 0;
-                    if (state.BreakDelayTotalMinutes < 0 || state.BreakDelayTotalMinutes > 10000) state.BreakDelayTotalMinutes = 0;
-                    if (state.BreakPauseSnoozeCount < 0 || state.BreakPauseSnoozeCount > 100) state.BreakPauseSnoozeCount = 0;
-                    if (state.BreakPauseSnoozeMinutes < 0 || state.BreakPauseSnoozeMinutes > 10000) state.BreakPauseSnoozeMinutes = 0;
-                    if (state.BreakPauseRemindMinutes < -1 || state.BreakPauseRemindMinutes > 180) state.BreakPauseRemindMinutes = 0;
-                    if (state.BreakPauseRemindAtTicks < 0) state.BreakPauseRemindAtTicks = 0;
-                    state.AlarmHour = Math.Max(0, Math.Min(23, state.AlarmHour));
-                    state.AlarmMinute = Math.Max(0, Math.Min(59, state.AlarmMinute));
-                    state.PrepareReminderDefault();
-                    state.DraftTask = state.DraftTask ?? "";
-                    if (state.ThemeIndex < 0 || state.ThemeIndex > 3) state.ThemeIndex = 0;
-                    if (state.MiniLayout < 0 || state.MiniLayout > 3) state.MiniLayout = 0;
-                    if (state.BreakWalkMode < 0 || state.BreakWalkMode > 6) state.BreakWalkMode = 0;
-                    if (state.WalkVolume < 0 || state.WalkVolume > 101) state.WalkVolume = 0;
-                    if (state.WalkQuality < 0 || state.WalkQuality > 3) state.WalkQuality = 0;
-                    if (state.SoundPreset < 0 || state.SoundPreset >= 6) state.SoundPreset = 0;
-                    if (state.ChimeStyle < 0 || state.ChimeStyle >= 3) state.ChimeStyle = 0;
-                    if (state.Hair < 0 || state.Hair >= 4) state.Hair = 0;
-                    if (state.Skin < 0 || state.Skin >= 4) state.Skin = 0;
-                    if (state.Outfit < 0 || state.Outfit >= 4) state.Outfit = 0;
-                    if (state.WingTrailStyle < 0 || state.WingTrailStyle > 6) state.WingTrailStyle = 0;
-                    if (state.BestStoneSkips < 0 || state.BestStoneSkips > 20) state.BestStoneSkips = 0;
-                    if (state.WalkKeepsakes != null)
-                    {
-                        var clean = new List<string>();
-                        var seen = new HashSet<string>(StringComparer.Ordinal);
-                        foreach (string id in state.WalkKeepsakes)
-                            if (WalkCatalogue.IsKeepsake(id) && seen.Add(id)) clean.Add(id);
-                        state.WalkKeepsakes = clean.Count > 0 ? clean : null;
-                    }
-                    if (state.WalkPlaces != null)
-                    {
-                        var clean = new List<string>();
-                        var seen = new HashSet<string>(StringComparer.Ordinal);
-                        foreach (string id in state.WalkPlaces)
-                            if (WalkCatalogue.IsPlace(id) && seen.Add(id)) clean.Add(id);
-                        state.WalkPlaces = clean.Count > 0 ? clean : null;
-                    }
-                    state.WalkWaypoints = WalkCatalogue.CleanWaypoints(state.WalkWaypoints);
-                    if (state.TreePin != null && !state.TreePin.Valid()) state.TreePin = null;
-                    if (state.TreeRoundSession != null && state.TreeRoundSession.Length > 128) state.TreeRoundSession = null;
-                    string favSpot;
-                    state.FavoriteWalkSpot = WalkCatalogue.TryParseFavoriteSpot(state.FavoriteWalkSpot, out favSpot) ? favSpot : null;
-                    string travelerStyle;
-                    state.TravelerStyle = WalkCatalogue.TryParseTravelerStyle(state.TravelerStyle, out travelerStyle) ? travelerStyle : null;
-                    string flightMode;
-                    state.WalkFlightMode = WalkCatalogue.TryParseFlightMode(state.WalkFlightMode, out flightMode) ? flightMode : null;
-                    if (state.SoundMixes != null && state.SoundMixes.Length != 6) state.SoundMixes = null;
-                    if (state.SoundMixes != null)
-                    {
-                        for (int i = 0; i < 6; i++)
-                        {
-                            var row = state.SoundMixes[i];
-                            if (row != null && (row.Length != 6 || Array.Exists(row,n => n < 0 || n > 100))) state.SoundMixes[i] = null;
-                        }
-                    }
-                    if (state.GroveSeason < 0 || state.GroveSeason > 4) state.GroveSeason = 0;
-                    if (state.GroveLight < 0 || state.GroveLight > 4) state.GroveLight = 0;
-                    if (state.MiniNoteWindow != null && !state.MiniNoteWindow.Valid) state.MiniNoteWindow = null;
-                    if (state.StickyWindow != null && !state.StickyWindow.Valid) state.StickyWindow = null;
-                    if (state.IdeaEditorWindow != null && !state.IdeaEditorWindow.Valid) state.IdeaEditorWindow = null;
-                    if (!Enum.IsDefined(typeof(MiniCaptionMode), state.MiniCaptionChoice)) state.MiniCaptionChoice = (int)MiniCaptionMode.Automatic;
-                    if (state.Mottos == null) state.Mottos = new MottoPreferences();
-                    state.Mottos.Normalize();
-                    if (state.Digests == null) state.Digests = new DigestSettings();
-                    state.Digests.Normalize();
-                    if(state.Reminders==null)state.Reminders=new ReminderBook();
-                    if(state.Cloud==null)state.Cloud=new SyncOptions();
-                    if (state.ProjectBook == null) state.ProjectBook = new ProjectBook();
-                    state.ProjectBook.Normalize();
-                    if (Double.IsNaN(state.MiniWidgetLeft) || Double.IsInfinity(state.MiniWidgetLeft) ||
-                        Double.IsNaN(state.MiniWidgetTop) || Double.IsInfinity(state.MiniWidgetTop) ||
-                        Math.Abs(state.MiniWidgetLeft) > 100000 || Math.Abs(state.MiniWidgetTop) > 100000)
-                        state.MiniWidgetPositioned = false;
-                    if (Double.IsNaN(state.MiniWidgetScale) || Double.IsInfinity(state.MiniWidgetScale) ||
-                        state.MiniWidgetScale < 0.55 || state.MiniWidgetScale > 1.4) state.MiniWidgetScale = 1;
-                    if (Double.IsNaN(state.MiniWidgetOpacity) || Double.IsInfinity(state.MiniWidgetOpacity) ||
-                        state.MiniWidgetOpacity < 0.15 || state.MiniWidgetOpacity > 1) state.MiniWidgetOpacity = 0.8;
-                    return state;
-                }
-            }
-            catch (Exception ex)
-            {
-                LastError = "上次的设置未能读取，已使用默认设置。";
-                try { File.Copy(PathName, Path.Combine(DirectoryPath, "state.unreadable-" + DateTime.Now.ToString("yyyyMMdd-HHmmssfff") + ".json")); } catch { }
-                Log(ex);
-                return new SavedState();
-            }
-        }
-
-        public bool Save(SavedState state)
-        {
-            return WriteState(state, PathName, PathName + ".bak");
-        }
-
-        internal bool SaveReset(SavedState state)
-        {
-            return WriteState(state, PathName, null);
-        }
-
-        internal bool ClearRecentReminders(SavedState state)
-        {
-            List<ReminderRecord> previous = state.History;
-            string backup = PathName + ".bak", rollback = Path.Combine(DirectoryPath, ReminderBackupTemp);
-            bool hadBackup = File.Exists(backup);
-            state.History = new List<ReminderRecord>();
-            // 先写清理后的恢复副本，主文件提交失败时可原样还原旧备份。
-            if (WriteState(state, backup, hadBackup ? rollback : null))
-            {
-                bool committed = SaveReset(state);
-                try
-                {
-                    if (committed) File.Delete(rollback);
-                    else if (hadBackup) LocalFiles.Replace(rollback, backup, null);
-                    else File.Delete(backup);
-                }
-                catch (Exception ex) { Log(ex); }
-                if (committed) return true;
-            }
-            state.History = previous;
-            return false;
-        }
-
-        bool WriteState(SavedState state, string destination, string backup)
-        {
-            if (state != null && state.ProjectBook != null && state.ProjectBook.IsFutureSchemaReadOnly)
-            {
-                LastError = "数据包含更高版本的项目结构（Schema " + state.ProjectBook.Schema + "），为避免丢失已开启只读保护。";
-                return false;
-            }
-            string temp = PathName + ".tmp";
-            try
-            {
-                Directory.CreateDirectory(DirectoryPath);
-                if (state.WorkflowVersion == 0)
-                {
-                    if (File.Exists(PathName)) SnapshotBeforeUpgrade();
-                    state.WorkflowVersion = 1;
-                }
-                if (state.ProjectBook != null && (state.ProjectBook.Revision > 0 || (state.ProjectBook.Projects != null && state.ProjectBook.Projects.Count > 0)) &&
-                    File.Exists(PathName) && !Directory.Exists(V129UpgradeSnapshot))
-                {
-                    try
-                    {
-                        string existingText = File.ReadAllText(PathName, System.Text.Encoding.UTF8);
-                        if (!existingText.Contains("\"ProjectBook\"")) SnapshotBeforeV129Upgrade();
-                    }
-                    catch { }
-                }
-                using (FileStream f = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
-                {
-                    new DataContractJsonSerializer(typeof(SavedState)).WriteObject(f, state);
-                    f.Flush(true);
-                }
-                if (File.Exists(destination)) LocalFiles.Replace(temp, destination, backup);
-                else File.Move(temp, destination);
-                LastError = "";
-                return true;
-            }
-            catch (Exception ex)
-            {
-                LastError = "设置暂时无法保存；当前计时仍在继续。";
-                Log(ex);
-                return false;
-            }
-        }
-
-        void SnapshotBeforeUpgrade()
-        {
-            SnapshotFolder(UpgradeSnapshot, "pending-");
-        }
-
-        void SnapshotBeforeV129Upgrade()
-        {
-            SnapshotFolder(V129UpgradeSnapshot, "pending-v129-");
-        }
-
-        void SnapshotFolder(string ready, string prefix)
-        {
-            string root = Path.GetDirectoryName(ready);
-            if (Directory.Exists(ready)) return;
-            string staging = Path.Combine(root, prefix + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(staging);
-            try
-            {
-                File.Copy(PathName, Path.Combine(staging, "state.json"));
-                string diary = Path.Combine(DirectoryPath, "three-lines.json");
-                if (File.Exists(diary)) File.Copy(diary, Path.Combine(staging, "three-lines.json"));
-                try
-                {
-                    Directory.Move(staging, ready);
-                }
-                catch (IOException)
-                {
-                    // 部分防护软件或受限目录会拦截目录改名，回退到逐文件原子写入目标快照目录。
-                    Directory.CreateDirectory(ready);
-                    LocalFiles.Atomic(Path.Combine(ready, "state.json"), File.ReadAllBytes(Path.Combine(staging, "state.json")));
-                    string stagedDiary = Path.Combine(staging, "three-lines.json");
-                    if (File.Exists(stagedDiary))
-                        LocalFiles.Atomic(Path.Combine(ready, "three-lines.json"), File.ReadAllBytes(stagedDiary));
-                }
-                catch (UnauthorizedAccessException)
-                {
-                    Directory.CreateDirectory(ready);
-                    LocalFiles.Atomic(Path.Combine(ready, "state.json"), File.ReadAllBytes(Path.Combine(staging, "state.json")));
-                    string stagedDiary = Path.Combine(staging, "three-lines.json");
-                    if (File.Exists(stagedDiary))
-                        LocalFiles.Atomic(Path.Combine(ready, "three-lines.json"), File.ReadAllBytes(stagedDiary));
-                }
-            }
-            finally
-            {
-                if (Directory.Exists(staging))
-                {
-                    if (File.Exists(Path.Combine(staging, "state.json"))) File.Delete(Path.Combine(staging, "state.json"));
-                    if (File.Exists(Path.Combine(staging, "three-lines.json"))) File.Delete(Path.Combine(staging, "three-lines.json"));
-                    try { Directory.Delete(staging); } catch { }
-                }
-            }
-        }
-
-        public void Log(Exception ex)
-        {
-            try
-            {
-                Directory.CreateDirectory(DirectoryPath);
-                string log = Path.Combine(DirectoryPath, "errors.log");
-                if (File.Exists(log) && new FileInfo(log).Length > 262144) File.Move(log, log + "." + DateTime.Now.ToString("yyyyMMddHHmmss"));
-                File.AppendAllText(log, DateTime.Now.ToString("s") + " " + ex + Environment.NewLine, System.Text.Encoding.UTF8);
-            }
-            catch { }
         }
     }
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-import {clamp, dwellings, lakeRadius, riverS, smooth} from './atlas.js';
+import {sanctuaryZ, clamp, dwellings, lakeRadius, riverS, smooth} from './atlas.js';
 import {localWeather} from './seasonlight.js';
 
 // 六列依次是风、鸟鸣与虫声、水、炉火、雨、轻琴。只在用户开启环境音后加载录音。
@@ -53,12 +53,12 @@ export function levelsFor(park,index,levels,t,animalGate=1){
   const speed=air*smooth(0,22,Math.max(0,park.flight?.speed||0));
   const night=auto&&light===4;
   const high=skyHeight;
-  const falls=1-smooth(2.5,17,Math.hypot(x-21.5,z+22.2));
-  const mirror=1-smooth(2.5,13,Math.hypot(x+38.5,z+29.8));
-  const grotto=1-smooth(2.5,14,Math.hypot(x+37.0,z+84.0));
-  const cliff=1-smooth(3.0,16,Math.hypot(x-37.0,z+92.0));
-  const wtree=1-smooth(3.0,18,Math.hypot(x+38.0,z+112.0));
-  const meadow=1-smooth(3.0,16,Math.hypot(x-37.5,z+38.0));
+  const falls=1-smooth(2.5,17,Math.hypot(x-21.5,z-sanctuaryZ(-22.2)));
+  const mirror=1-smooth(2.5,13,Math.hypot(x+38.5,z-sanctuaryZ(-29.8)));
+  const grotto=1-smooth(2.5,14,Math.hypot(x+37.0,z-sanctuaryZ(-84.0)));
+  const cliff=1-smooth(3.0,16,Math.hypot(x-37.0,z-sanctuaryZ(-92.0)));
+  const wtree=1-smooth(3.0,18,Math.hypot(x+38.0,z-sanctuaryZ(-112.0)));
+  const meadow=1-smooth(3.0,16,Math.hypot(x-37.5,z-sanctuaryZ(-38,'meadow')));
   const {grove,shore,eaves}=localWeather(x,z);
   const rainDepth=auto?clamp((park.atmosphere?.wetAir??Number(park.weatherChoice===3)),0,1):0;
   const windy=auto?park.atmosphere?.windGain??1:1;
@@ -83,17 +83,17 @@ export function levelsFor(park,index,levels,t,animalGate=1){
       const d=Math.hypot(x-site.x,z-site.z-site.d);
       porch=Math.max(porch,.51*(1-smooth(.1,3.8,d))*(1-high*2));
     }
-    const campD=Math.hypot(x-16.5,z+34.5);
+    const campD=Math.hypot(x-16.5,z-sanctuaryZ(-34.5));
     const camp=1-smooth(1.2,10.5,campD);
     if(camp>0){
       porch=Math.max(porch,.82*camp*(1-high*2));
-      const ang=Math.atan2(16.5-x,-34.5-z)-(park.yaw||0);
+      const ang=Math.atan2(16.5-x,sanctuaryZ(-34.5)-z)-(park.yaw||0);
       campPan=clamp(Math.sin(ang)*.42,-.42,.42);
     }
   }
   const glow=auto?(room?(atWindow?.554:park.seated==='fire'?1:.848):porch):1;
   const bank=clamp(park.flight?.bank||0,-1,1);
-  const waterPan=auto?(falls>.35?clamp(Math.sin(Math.atan2(21.5-x,-22.2-z)-(park.yaw||0))*.36,-.36,.36):
+  const waterPan=auto?(falls>.35?clamp(Math.sin(Math.atan2(21.5-x,sanctuaryZ(-22.2)-z)-(park.yaw||0))*.36,-.36,.36):
     clamp(.26*(z+riverS(x))/13,-.22,.22)*Math.sin(park.yaw||0)):.043;
   const balance=[
     wind*(breeze*open*(1-.796*porch)*(.88+.12*windy)+movement),

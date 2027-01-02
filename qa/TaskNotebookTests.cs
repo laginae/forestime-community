@@ -175,7 +175,7 @@ static class TaskNotebookTests
         Check(unnamed.Title == "倒计时任务", "placeholder before adding any text");
         unnamed.EditResult("\r\n  春日花园导览校对  \n第二项");
         Check(unnamed.Title == "春日花园导览校对", "first nonblank result line supplies title");
-        unnamed.EditResult("替换插画"); Check(unnamed.Title == "替换插画", "result-based title follows more edits");
+        unnamed.EditResult("替换图件"); Check(unnamed.Title == "替换图件", "result-based title follows more edits");
         unnamed.EditResult(""); Check(unnamed.Title == "倒计时任务", "cleared result restores placeholder");
         state.Notebook.DraftPlan = "最初的计划\n第二行"; timer.StartStopwatch(now); var planned = state.Notebook.Active;
         planned.EditResult("实际补做"); Check(planned.Title == "最初的计划", "plan takes precedence over outcome");

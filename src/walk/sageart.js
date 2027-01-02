@@ -10,7 +10,7 @@ import {bambooStone,folio,replySheet,markJoy,turnPaper,turnLetter,pickReading} f
 const inside=new Set(['tea','room','object','sage','paper','letter']);
 const modes=new Set(['path','door','air','trees','wall','stele','court',...inside]);
 const species=arr=>Array.isArray(arr)?arr.slice(0,12).map(x=>Number.isInteger(x)&&x>=0&&x<=3?x:null):[];
-const site=n=>Number.isInteger(n)&&n>=0&&n<4?n:0;
+const site=n=>Number.isInteger(n)&&n>=0&&n<=4?n:0;
 const finite=x=>Number.isFinite(x)?x:0;
 function clear(s){
   if(!s)return;
@@ -61,7 +61,7 @@ export class SageArt {
       if(inside.has(this.mode))chamber(s,this.index,this.night,this.eco);
       else{
         grove(s,this.index,this.trees,this.night,this.eco);
-        s.anchors.door=[0,2.35,-6,2.45];
+        s.anchors.door??=[0,2.35,-6,2.45];
       }
       glowBatch(s,this.night);
     }catch(e){clear(s);throw e}
@@ -157,6 +157,17 @@ export class SageArt {
       sage:[0,1.447,-.534,1.71,-.063,.074,42],
       object:[-.622,this.index===3?.815:.778,.034,1.23,-.387,.473,42]
     };
+    if(this.index===4){
+      // 对话沿用宿主的 sage 入口，镜头始终落在案头书信和星盘上。
+      const wide=clamp(1.24/ratio,1,1.42);
+      presets.path=[0,3.98,-6.7,27.58*factor,-.077,-.019,46];
+      presets.door=[0,4.77,-6.76,14.24*factor,.112,-.118,46];
+      presets.air=[0,1.4,-4.85,31.3*factor,.42,.697,46];
+      presets.room=[0,1.236,-.61,3.758*wide,-.035,.087,45];
+      presets.sage=[-.015,.873,.084,2.361*wide,-.041,.237,43];
+      presets.object=[-.702,.984,-.042,1.245*wide,-.138,.134,41];
+      presets.tea=[.538,.681,.293,1.155*wide,.334,.479,43];
+    }
     let pose=presets[this.mode];
     pose[3]*=this.distance;pose[4]+=this.yaw;pose[5]=clamp(pose[5]+this.pitch,-.21,1.52);
     if(insideNow&&this.mode!=='paper'&&this.mode!=='letter')pose[6]+=Math.min(17,(factor-1)*27);
@@ -265,6 +276,7 @@ export class SageArt {
       }
       if(this.index===2)m.rotation.x=TAU*q;
       if(this.index===3)m.rotation.y=bell*.77;
+      if(this.index===4)m.rotation.z=-TAU*smooth(0,1,q);
       this.shadow=!this.eco;
       if(q>=1){m.position.copy(s.objectBase);m.rotation.set(0,0,0);this.action=''}
     }else if(this.elapsed>=3)this.action='';

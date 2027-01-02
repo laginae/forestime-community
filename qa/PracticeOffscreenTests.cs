@@ -163,7 +163,7 @@ static partial class JournalOffscreenTests
         {
             DateTime roundStart = start.AddMinutes(i * 35);
             initial.Notebook.DraftPlan = plan;
-            timer.StartCountdown(1500000, "喝口水", roundStart, "复查论文图文");
+            timer.StartCountdown(1500000, "喝口水", roundStart, "复查花园图文");
             initial.Notebook.Latest.RoundGroupId = initial.Notebook.Entries[0].Id;
             if (i < 2) timer.Tick(roundStart.AddMinutes(25));
         }
@@ -223,7 +223,7 @@ static partial class JournalOffscreenTests
         WithController(app, Path.Combine(output, "practice"), initial, delegate(DesktopController d, Window main, StateStore store)
         {
             var shown = new List<Window>(); QuietPresenter(d, shown);
-            E<TextBox>(main, "TaskNameBox").Text = "修订论文图表";
+            E<TextBox>(main, "TaskNameBox").Text = "修订花园图表";
             E<TextBox>(main, "TimerPlanBox").Text = "核对误差线\n修改横坐标\n附录作图";
             Click(E<Button>(main, "BudgetBeforeWork")); Window budget = shown.Last();
             Input(budget, "预计需要多久").Text = "2番茄"; Click(ActionButton(budget, "保存"));
@@ -304,7 +304,13 @@ static partial class JournalOffscreenTests
             }
             Click(E<Button>(main,"OpenGuide")); Window guide=shown.Last();
             var section = In<ComboBox>(guide).Single();
-            Check(section.Items.Count==11, "standalone executable contains eleven beginner sections");
+            Check(section.Items.Count==16 && section.Items[0].ToString()=="三步开始、远眺和社区异境", "sixteen embedded topics start with the offline introduction");
+            Check(In<Button>(guide).Any(b=>b.Name=="QuickStartGuide") && In<Button>(guide).Any(b=>b.Name=="GuideFinder"),"direct onboarding and settings access");
+            Click(ActionButton(guide,"下一节")); Check(section.SelectedItem.ToString()=="从第一个番茄开始","previous first topic follows quick start");
+            foreach(var topic in new[]{"AI 计划助手与收工复盘","走进未来林地"})
+                Check(section.Items.OfType<string>().Contains(topic),"v1.50 guide includes "+topic);
+            foreach(var topic in new[]{"我的计划 · 从年度目标到今天","甘特图、导出和手机修改"})
+                Check(section.Items.OfType<string>().Contains(topic),"v1.48 guide includes "+topic);
             foreach(var topic in new[]{"每日回顾与树牌标签","林间问道与叶笺","小米对谈与离线提醒"})
                 Check(section.Items.OfType<string>().Contains(topic),"v1.41 guide includes "+topic);
             Click(ActionButton(guide,"下一节")); Check(In<TextBlock>(guide).Any(t=>t.Text.Contains("2番茄")), "offline tutorial shows a worked cross-round example");
@@ -370,7 +376,7 @@ static partial class JournalOffscreenTests
             Check(handler.Count==0, "typing a draft does not start a network call");
             Click(E<Button>(main,"DiarySave")); PumpDigest(()=>handler.Count==1);
             Check(handler.Body.Contains("昨天发现误差来源") && !handler.Body.Contains("今天另有安排") && handler.Body.Contains(yesterday), "next morning's save triggers exactly the matching day and private fields");
-            handler.Reply(200,"{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"content\":\"昨日已核对误差。\"}}]}");
+            handler.Advice("回看昨日误差");
             PumpDigest(()=>E<Button>(popup,"GenerateDigest").IsEnabled);
             Check(store.Load().Digests.Reports[yesterday].AfterDiary && store.Load().Digests.Reports[yesterday].UsesDiary,"saved report records date trigger and diary privacy");
             Click(E<Button>(main,"DiaryEdit")); input[1].Text="补写一项"; Click(E<Button>(main,"DiarySave"));

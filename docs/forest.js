@@ -7,7 +7,7 @@ const tr = (english, chinese) => zh ? chinese : english;
 
 if (zh) {
   document.documentElement.lang = 'zh-CN';
-  document.title = '森时社区版 · Forestime Community';
+  document.title = '森时社区版 v2.0.0 · Forestime Community';
   document.querySelectorAll('[data-zh]').forEach(el => { el.textContent = el.dataset.zh; });
   document.querySelectorAll('[data-aria]').forEach(el => { el.setAttribute('aria-label', el.dataset.aria); });
   id('language').textContent = 'English';
@@ -18,7 +18,7 @@ if (zh) {
   id('guide').href = 'https://github.com/laginae/forestime-community/blob/main/新手指南.md';
 }
 function switchLink() {
-  id('language').href = (zh ? '?lang=en' : '?lang=zh') + location.hash;
+  id('language').href = (zh ? '?lang=en' : '?lang=zh') + (new URLSearchParams(location.search).has('kit')?'&kit=1':'') + location.hash;
 }
 switchLink();
 window.addEventListener('hashchange', switchLink);
@@ -59,3 +59,11 @@ function countTrees() {
 }
 countTrees();
 id('minutes').addEventListener('input',countTrees);
+
+// Release links live in the HTML so downloads also work without JavaScript.
+if (location.protocol === 'file:' && new URLSearchParams(location.search).get('kit') === '1') {
+  for (const a of document.querySelectorAll('a[data-package]')) {
+    a.href = '../' + a.dataset.package;
+    a.download = a.dataset.package;
+  }
+}

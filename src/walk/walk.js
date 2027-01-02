@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import {Forest} from './park.js';
+import {ScenePump,drawerVisible} from './eco.js';
 import {buildFavoriteSpot,parseFavoriteSpot} from './location.js';
 import {sanctuaryDefs} from './sanctuaries.js';
 import {REGION_LANDMARK_DEFS} from './regions.js';
@@ -32,7 +33,8 @@ import {CabinHome} from './home.js';
 import {StudyDesk} from './study.js';
 import {WorldPortal} from './worlds.js';
 import {SageVisit} from './sages.js';
-import {english,setEnglish,uiText} from './walklang.js';
+import {FutureVisit} from './future.js';
+import {english,setEnglish,uiText,L} from './walklang.js';
 import {CompanionController} from './companion.js';
 import {EcologyController} from './ecology.js';
 import {AcademyReader} from './academy.js';
@@ -42,12 +44,16 @@ import {AnglingController} from './angling.js';
 import {CyclingController} from './cycling.js';
 import {LeisureController} from './leisureui.js';
 
+let sprintPress=null;
+const sprintButtons=[];
 const ALL_LANDMARK_DEFS=[...sanctuaryDefs,...REGION_LANDMARK_DEFS];
 const _hudAcSurf={hit:false,y:0,surface:'',normalY:1};
+const cascade=sanctuaryDefs.find(site=>site.id==='waterfall');
 function detectWaterSite(p){
   if(!p||p.indoor||p.flight?.active||p.onSkyIsland)return null;
+  if(p.garden?.here)return null;
   if(p.total>=365&&p.x<-8&&Math.abs(p.z+55)<4.2)return 'lake';
-  if(Math.hypot(p.x-21.5,p.z+22.2)<9.5)return 'waterfall';
+  if(cascade&&Math.hypot(p.x-cascade.x,p.z-cascade.z)<9.5)return 'waterfall';
   if(p.total>=50&&Math.abs(p.z+21)<5.5&&Math.abs(p.x-track(-p.z))<3)return 'creek';
   if(p.z>-45&&p.x>coastShoreX(p.z)-8.5)return 'coast';
   if(Math.hypot((p.x+38.0)/29.0,(p.z-62.0)/23.0)<1.0)return 'wetland';
@@ -94,7 +100,10 @@ const audio=new WoodlandAudio();
 const MANUAL_FLIGHT_MODES=new Set(['free','glide','wind','sword']);
 const ALL_FLIGHT_MODES=['free','glide','wind','sword','cruise'];
 function send(...parts){if(isDone)return;bridge?.postMessage(parts.join('|'));}
-function sendRaw(cmd){if(isDone||typeof cmd!=='string'||!cmd.length||cmd.length>240)return;bridge?.postMessage(cmd);}
+function sendRaw(cmd){
+  if(isDone||!bridge||typeof cmd!=='string'||!cmd.length||cmd.length>240)return false;
+  try{bridge.postMessage(cmd);return true}catch{return false}
+}
 function example(data){
   // 独立的示例地图。只沿用安全显示偏好，绝不复制个人风铃、秘境进度、拾遗、任务、日志和报告。
   const days=[],d=new Date(data.today+'T12:00:00Z');
@@ -118,9 +127,12 @@ function example(data){
     favoriteSpot:null,recentDays:null
   };
 }
-let isDone=false, frame=0, hudTime=0, lastSeason=0, blocked=false, dragging=null;
+let gpuLost=false,gpuTimeout=0,dimmed=false,ecoMode=false;
+let isDone=false, hudTime=0, lastSeason=0, blocked=false, dragging=null;
 let shooting=false,captureTimer=0,firstFrame=true,guideTimer=0,tipTimer=0,lastInput=performance.now();
-const pacer=new FramePacer();
+// A slow GPU must not reset the quality governor on every callback. Visibility
+// changes still reset the pacer explicitly, and movement remains dt-capped.
+const pacer=new FramePacer({wakeGapMs:850});
 function revealControls(){
   lastInput=performance.now();
   $('hud').classList.remove('quiet','idle-fade');
@@ -156,7 +168,7 @@ function flightChanged(phase){
   $('guide').hidden=true;
   if(phase==='launch'){
     clearTimeout(guideTimer);
-    $('guide').textContent='WASD 飞行　·　空格升高 / C 降低　·　[ / ] 换模式　·　F 降落';
+    $('guide').textContent='WASD 飞行　·　Shift 加速　·　空格 / C 升降　·　[ / ] 换模式　·　F 降落';
     $('guide').hidden=false;
     guideTimer=setTimeout(()=>$('guide').hidden=true,7600);
   }
@@ -327,6 +339,7 @@ const app={
     if(p){
       p.cancelWarp();
       p.replayInspect=false;
+      p.replayMemorial=false;
       p.replayOverview=false;
       p.replayTreeId=null;
       p.replayLocked=false;
@@ -425,6 +438,7 @@ const app={
       this.park.home();
       this.modeHub?.setSurface(TOP_SURFACES.SAMPLE,{reason:'sample'});
       this.replayCtrl?.enterSample();
+      this.park.garden.hideStones(true);
       this.park.setAtlas(example(this.source),{syncTraveler:true});
       const sampleHomePayload={
         kind:'home-state',schema:1,session:0,rev:0,seq:0,sampleMode:true,readOnly:true,
@@ -461,6 +475,7 @@ const app={
       this.park.home();
       this.modeHub?.setSurface(TOP_SURFACES.LIVE,{reason:'sample-exit'});
       this.replayCtrl?.exitSample();
+      this.park.garden.hideStones(false);
       this.park.setAtlas(this.source,{syncTraveler:true});
       if(this._savedHomeState){
         this.home?.handleState(this._savedHomeState);
@@ -593,6 +608,23 @@ const portal=new WorldPortal(app,{
   wake:()=>{pacer.reset();if(!isDone){audio.hush(blocked||!!app.coach?.active);revealControls();schedule();}}
 });
 
+const future=new FutureVisit(app,{
+  send:sendRaw,
+  quiet:()=>{setMoreTools(false);endWindowRest(false);dragging=null;panels.close();},
+  wake:()=>{pacer.reset();if(!isDone){revealControls();schedule();}}
+});
+function visitFuture(mode,index=null,page=0){
+  if(portal.open||sages.open||shooting||app.coach?.active)return;
+  if(app.park)app.park.garden.stroll=null;
+  try{future.show(mode,index,page);}catch(err){future.leave();status('未来林地暂时无法打开');console.error(err);}
+}
+app.gardenAction=action=>{
+  const g=app.park.garden;
+  if(!g.enabled)return;
+  if(action.mode==='cross')g.travel('shore',g.page);
+  else visitFuture(action.mode,action.index,action.mode==='seeds'?g.page:0);
+};
+app.showGarden=()=>visitFuture('seeds');
 function getGroveIds(){
   const meta=app.groveAsm.latestMeta;
   const idx=app.groveAsm.activeIndex;
@@ -855,7 +887,7 @@ app.journey=new TreeJourney(app,{send:sendRaw,status,refresh:()=>{
   syncGroveScene({immediate:true});syncGrovePanelUI();updateHUD();
 }});
 app.modeHub=new ModeHub({
-  onReleaseInputs:()=>{app.park?.keys.clear();dragging=null;},
+  onReleaseInputs:()=>{cancelSprint();app.park?.keys.clear();dragging=null;},
   onAudioDuck:duck=>{
     audio.setDuck(duck);
     app.ecology?.setAudioGate?.({
@@ -902,6 +934,7 @@ app.coach=new CoachController({
     app.replayCtrl?.exitCoach();
     app.ecology?.setAudioGate?.({coachActive:false});
     audio.hush(blocked);
+    if(gpuLost){fail('WebGL context unavailable');return;}
     if(app.park){schedule();updateHUD();}
   },
   onReturnPlain:()=>{
@@ -1043,6 +1076,7 @@ function atlas(data){
   const init=!app.park;
   if(app.source?.revision!==data.revision)app.journey.clear();
   app.source=data;
+  $('goFuture').hidden=$('mapFuture').hidden=!data.futureHost;
   app._liveCarryMs=null;
   app._groveStatsDirty=false;
   if(data.featureFlags){
@@ -1051,6 +1085,7 @@ function atlas(data){
   app.groveAsm.setAtlasContext(data.revision,data.total);
   if(init){
     app.park=new Forest(canvas,{
+      garden:(rev,page,request,version)=>send('future','coast',rev,page,request,version),
       replayFocused:()=>app.journey.sync(),
       mode:modeChanged,room:roomChanged,flight:flightChanged,notice:status,look:()=>app.saveLook(),
       flightMode:mode=>{
@@ -1119,6 +1154,7 @@ function atlas(data){
       onStudyOpen:tab=>app.study?.open(tab)
     });
     app.study=app.park.study=new StudyDesk(app.park,app.home,{
+      onFuture:()=>visitFuture('desk'),
       app,
       modeHub:app.modeHub,
       sendRaw:bridge?sendRaw:null,
@@ -1268,12 +1304,14 @@ function atlas(data){
     if(data.mode==='flight')$('guide').textContent='沿林径巡航中　·　WASD 自由飞行　·　F 降落';
     else if(data.mode==='sit')$('guide').textContent='拖动看四周　·　按 W 起身行走';
     else if(data.mode==='auto')$('guide').textContent='沿林径慢慢走　·　拖动看四周或按 W 自由行走';
-    else if(!data.total)$('guide').textContent='WASD 移动　·　M 打开山谷绘卷与风铃传送　·　1~6 使用随身行囊道具';
+    else if(!data.total)$('guide').textContent='WASD 移动　·　Shift 奔跑　·　M 绘卷　·　F 起飞';
+    else $('guide').textContent='WASD 移动　·　Shift 奔跑　·　拖动转向　·　F 起飞　·　V 切视角';
   }
   syncSatchel();
   updateHUD();schedule();
 }
 function clock(info){
+  future.clock(info);
   sages.clock(info);
   if(portal.open){
     if(info.expired||app.inBreak&&!info.rest)portal.leave();
@@ -1282,6 +1320,7 @@ function clock(info){
   app.park?.regions?.onRestClock?.(info);
   app.companion?.receiveClock?.(info);
   app.restLeft=info.rest&&Number.isFinite(info.remainingMs)?info.remainingMs:Infinity;
+  if(app.inReplay&&app.restLeft<=10000)app.journey?.memorial?.sync();
   if(app.journey.fly)app.journey.fly.disabled=app.restLeft<=10000||app.replayCtrl.liveUpdatePending||app._pendingAtlasRebuild;
   const rest=!!info.rest;
   const changed=app.inBreak!==rest;
@@ -1368,6 +1407,7 @@ function syncQuickBreak(){
 }
 function updateHUD(){
   const p=app.park;
+  syncSprint(p);
   const lightKey=String(p.light),seasonKey=String(p.season),weatherKey=String(p.weatherChoice||0);
   if(document.body.dataset.light!==lightKey)document.body.dataset.light=lightKey;
   if(document.body.dataset.season!==seasonKey)document.body.dataset.season=seasonKey;
@@ -1398,7 +1438,9 @@ function updateHUD(){
   const acSurf=!p.indoor&&!p.flight.active&&!p.skyPlace?sampleAcademySurface(p.x,p.z,p.total,_hudAcSurf):null;
   const acName=acSurf?.hit?((acSurf.surface==='academy'||(p.x>=100.8&&p.z<=-84.0))?'临水书院':acSurf.surface==='pavilion'?'竹径水榭':'竹径石阶'):null;
   const leisureMode=app.leisure?.activeMode||null;
-  const location=app.inReplay?(focused?dateText(focused.day)+'种下的树':'时光回看'):cine?.active?(cine.label||'山谷巡礼'):
+  const here=p.garden.here;
+  const location=app.inReplay?(p.replayMemorial?L('项目纪念林','Project grove'):focused?dateText(focused.day)+'种下的树':'时光回看'):cine?.active?(cine.label||'山谷巡礼'):
+    here?(p.flight.active?'未来林地上空':p.z<29.2?'愿景山':p.z<44.6&&p.x>163?'时光回廊':p.x<156?'渡海栈桥':'未来林地'):
     leisureMode==='boat'?'樱湾泛舟':leisureMode==='fish'?'樱湾观鱼台':leisureMode==='bike'?'林间骑行':
     p.weekTour?dateText(p.weekTour.activeDay.day)+'的林地':
     p.flight.active?(sanc?.sky?sanc.name+'上空':(reg&&reg.id!=='valley'&&reg.id!=='clouds')?reg.name+'上空':d?dateText(d.day)+'的林地':'飞越林海'):p.room?(p.room==='hut'?'林间木屋':'个人图书馆'):
@@ -1411,6 +1453,7 @@ function updateHUD(){
     !d||p.z> -2.8?'林地入口':dateText(d.day)+'的林地';
   const detail=app.inReplay?(focused?'#'+(focused.id+1)+' · '+(p.atlas.names?.[focused.species]||'工作树'):'截至 '+dateText(app.replayCtrl.effectiveAsOfDay)):
     cine?.active?(cine.caption||'静赏林间风貌'):
+    here?(p.flight.active?'F 降落 · J 路线':'E 互动 · J 路线'):
     leisureMode==='boat'?'WASD 轻划 · 拖动环视':
     leisureMode==='fish'?'拖动环视 · 随时收竿':
     leisureMode==='bike'?'WASD 骑行 · 空格刹车':
@@ -1470,20 +1513,44 @@ function updateHUD(){
     if(lanternBtn.textContent!==label)lanternBtn.textContent=label;
   }else lanternBtn.hidden=true;
 }
-function schedule(){
-  if(!isDone&&!blocked&&!frame&&app.park&&!app.coach?.active)frame=requestAnimationFrame(draw);
+const pump=new ScenePump(draw,()=>!isDone&&!blocked&&!gpuLost&&!shooting&&app.park&&!app.coach?.active);
+function schedule(){pump.request();}
+function setBackground(value){
+  if(dimmed===value)return;
+  dimmed=value;
+  if(value){
+    cancelSprint();dragging=null;app.park?.keys.clear();app.park?.cancelFlightWork();
+    portal.blur();future.walk?.keys?.clear?.();
+  }
+  else{pacer.reset();app.park?.governor?.onWake();app.park?.markDirty();}
+  schedule();
 }
 function draw(t){
-  frame=0;
-  if(isDone||blocked||app.coach?.active)return;
-  if(shooting){schedule();return;}
+  if(isDone||blocked||gpuLost||app.coach?.active||shooting)return;
+  // 失焦时保留最后画面。计时、语音、宿主消息和记录不依赖此绘制循环。
+  // 保留首次显示、输入表单和正在装载的视图，避免挡住初次打开的进度。
+  if(dimmed&&!firstFrame&&!future.build&&!app.park?.dirty&&!app.park?._warpPending)return;
+  if((sprintPress||app.park?.sprintLocked)&&!sprintAllowed(app.park))cancelSprint();
+  if(future.open){
+    app.park?.cancelFlightWork();
+    try{future.tick(t);}catch(err){future.leave();status('未来林地暂时无法绘制');console.error(err);}
+    const settled=!future.drag&&!future.build&&!future.walk&&!future.tour&&!future.art?.flight&&!future.art?.dirty;
+    if(!dimmed||future.build)pump.request(dimmed?160:settled&&(future.mode==='desk'||future.art?.soft)?360:0);
+    return;
+  }
   if(sages.open){
+    app.park?.cancelFlightWork();
     try{sages.tick(t);}catch(e){sages.leave();status('问道居所暂时无法绘制，已回到原处。');console.error(e);}
-    schedule();return;
+    const settled=!sages.drag&&!sages.speakingAt&&!sages.art?.tween&&!sages.art?.dirty;
+    if(!dimmed)pump.request(settled&&sages.art?.soft?300:0);
+    return;
   }
   if(portal.open){
+    app.park?.cancelFlightWork();
     try{portal.tick(t);}catch{portal.leave();status('这个异境暂时无法绘制，已回到山谷。');}
-    schedule();return;
+    // 二维目录不再循环申请绘制。打开场景、接收导入消息或用户操作都会重新唤醒。
+    if(!dimmed&&portal.open&&portal.space)pump.request();
+    return;
   }
   const p=app.park;
   try{
@@ -1494,24 +1561,34 @@ function draw(t){
         syncGrovePanelUI({skipNotice:rTick.gapNotice||''});
       }
     }
-    const panelOpen=panels.open||worldMap.open;
+    // 调整木屋机位或书院镜头时仍按原节奏插值，直到过渡结束再保留静帧。
+    const camHome=app.home?._camAnim,camAcademy=app.academy?._camAnim;
+    const animating=camHome&&!camHome.done||camAcademy&&!camAcademy.done;
+    const panelOpen=panels.open||worldMap.open||!animating&&drawerVisible(app);
+    const slow=panelOpen||dimmed;
+    if(ecoMode!==slow){ecoMode=slow;pacer.reset();if(!slow)p.governor?.onWake();}
     const cfg=resolveTargetFps({
       quality:p.quality,seated:!!p.seated,panelOpen,soft:p.soft,
       weekTour:!!(p.weekTour||p.flight?.cinematic?.active||app.replayCtrl?.playing),flying:!!p.flight.active,moving:p.keys.size>0||!!app.leisure?.activeMode,
-      dragging:!!dragging,autoMode:p.mode==='auto'||!!(p.watercraft?.autoCruise||p.cycling?.autoCruise),hidden:blocked
+      dragging:!!dragging,autoMode:p.mode==='auto'||!!p.garden.stroll||!!(p.watercraft?.autoCruise||p.cycling?.autoCruise),hidden:blocked
     });
-    const paced=pacer.shouldRender(t,cfg.targetFps,cfg.modeKey);
+    const passiveView=slow||audio.reminderActive||app.inReplay||!!app.leisure?.activeMode||app.preview||windowRest||!!p.weekTour;
+    const gardenBoost=!slow&&p.gardenMotion.choose(p,t,cfg,passiveView,!!dragging?.drag,pacer.vSyncIntervalMs);
+    const flightBoost=!slow&&p.airMotion.choose(p,t,cfg,passiveView,!!dragging?.drag,pacer.vSyncIntervalMs);
+    const paced=pacer.shouldRender(t,dimmed?8:cfg.targetFps,dimmed?'background':cfg.modeKey);
+    p.gardenMeter?.pacing(paced.render,paced.vSyncIntervalMs);
     if(paced.woke)p.governor?.onWake();
     if(paced.modeChanged)p.governor?.onModeChange(cfg.modeKey,cfg.passive);
-    if(paced.render){
+    if(paced.render||panelOpen&&p.dirty){
       if(t-lastSeason>15000){
         lastSeason=t;p.sceneOptions(p.seasonChoice,p.lightChoice);
       }
-      p.tick(panelOpen?0:paced.dtSec,{
-        nowMs:t,targetIntervalMs:paced.targetIntervalMs,rawDeltaMs:paced.rawDeltaMs,
-        vSyncIntervalMs:paced.vSyncIntervalMs,passive:cfg.passive,hidden:blocked,modeKey:cfg.modeKey
+      // 未聚焦时保持原机位和自动路径，返回后从当前状态继续，不追赶离开时长。
+      p.tick(slow?0:paced.dtSec,{
+        nowMs:t,targetIntervalMs:paced.targetIntervalMs,rawDeltaMs:paced.rawDeltaMs,gardenBoost,flightBoost,
+        vSyncIntervalMs:paced.vSyncIntervalMs,passive:slow||cfg.passive,hidden:blocked||dimmed,modeKey:dimmed?'background':cfg.modeKey
       });
-      if(!panelOpen)p.queueFlightWork();
+      if(!slow)p.queueFlightWork();else p.cancelFlightWork();
       if(t-hudTime>150||firstFrame){
         hudTime=t;updateHUD();audio.update(p);
       }
@@ -1519,13 +1596,14 @@ function draw(t){
         firstFrame=false;$('load').hidden=true;send('rendered');
       }
     }
-    schedule();
-  }catch(err){fail(err);}
+    if(!dimmed||p._warpPending)pump.request(dimmed?450:panelOpen&&!app.replayCtrl?.playing?320:0);
+  }catch(err){if(!gpuLost)fail(err);}
 }
 function resetCapture(){
   clearTimeout(captureTimer);captureTimer=0;
   if(!shooting)return;
-  shooting=false;document.body.classList.remove('capturing');
+  shooting=false;document.body.classList.remove('capturing');schedule();
+  if(!app.preview)app.park?.garden.hideStones(false);
   app.study?.endPhotoCapture?.();
   app.companion?.endPhotoCapture?.();
   app.academy?.endPhotoCapture?.();
@@ -1535,19 +1613,22 @@ function scheduleVisibility(){
   blocked=!!app.sleep||document.hidden;
   if(portal.open)portal.blur();
   if(blocked&&sages.open)sages.leave();
+  if(blocked&&future.open)future.leave();
   audio.hush(blocked||!!app.coach?.active||portal.open||sages.open);
   app.coach?.setHidden(blocked);
   app.modeHub?.handleVisibilityChange(blocked);
   app.replayCtrl?.onVisibilityChange(blocked);
   if(app.replayCtrl?.isReplay)syncGrovePanelUI();
   if(blocked){
+    cancelSprint();
+    app.study?.book?.cancelCompare?.();
     app.park?.cancelFlightWork();
     resetCapture();
     audio.stopLeisureAudio?.();
     app.park?.cancelWarp();
     app.park?.props?.stopMelody?.();
     if(panels.open&&panels.currentView==='traveler')panels.close();
-    app.park?.keys.clear();dragging=null;cancelAnimationFrame(frame);frame=0;
+    app.park?.keys.clear();dragging=null;pump.stop();
   }else{
     pacer.reset();
     app.park?.governor?.onWake();
@@ -1557,8 +1638,9 @@ function scheduleVisibility(){
 }
 function dispose(){
   if(isDone)return;
-  isDone=true;resetCapture();cancelAnimationFrame(frame);clearTimeout(tipTimer);clearTimeout(guideTimer);
+  isDone=true;resetCapture();pump.stop();clearTimeout(gpuTimeout);clearTimeout(tipTimer);clearTimeout(guideTimer);
   portal.dispose();
+  future.dispose();
   sages.dispose();
   app.park?.cancelWarp();app.park?.stopWeekTour();
   app.leisure?.dispose?.();
@@ -1635,6 +1717,20 @@ function dispatchExtension(data){
 }
 function handle(data){
   if(isDone||!data)return;
+  if(data.kind==='walk-activity'){setBackground(!data.active);return;}
+  if(data.kind!=='clock'&&data.kind!=='sleep'&&(!dimmed||data.kind==='atlas'||data.kind==='begin'||data.kind==='photo'))schedule();
+  if(data.kind==='keepsakes'){
+    if(app.park?.garden.setWeek(data)&&future.open&&future.model)future.redraw();
+    return;
+  }
+  if(data.kind==='future-entry'){visitFuture('seeds');return;}
+  if(data.kind==='island'){app.park?.garden.receive(data);return;}
+  if(data.kind==='future'){
+    try{future.receive(data);}catch(err){future.leave();status('未来林地暂时无法绘制');console.error(err);}
+    return;
+  }
+  if(future.open&&(['language','atlas','coach-boot','begin','academy-jump','grove-focus','grove-revoke','home-revoke','reading-revoke'].includes(data.kind)||
+    data.kind==='reminder-alert'&&data.active))future.leave();
   if(data.kind==='language'||data.kind==='atlas'&&typeof data.english==='boolean'){
     if(english()!==!!data.english){
       if(sages.open)sages.leave();
@@ -1663,7 +1759,7 @@ function handle(data){
     case 'tree-memory':app.journey.receive(data);break;
     case 'coach-boot':{
       resetCapture();
-      cancelAnimationFrame(frame);frame=0;
+      pump.stop();
       audio.hush(true);
       panels.close();worldMap.close();
       if(app.replayCtrl?.isReplay)app.exitReplay({restoreFocus:false});
@@ -1677,8 +1773,15 @@ function handle(data){
       app.coach.boot(data);
       break;
     }
+    case 'coachSilent':
+      app.coach?.silentCaption?.(data);
+      break;
     case 'coach-state':
       app.coach?.receiveState(data);
+      break;
+    case 'coachHold':
+      if(app.coach?.active&&data.restSession===app.coach.machine.restSession)
+        app.coach.interruptCoach?.(!!data.active,data.reason);
       break;
     case 'grove-meta':{
       const res=app.groveAsm.acceptMeta(data);
@@ -1855,7 +1958,7 @@ function handle(data){
       break;
     }
     case 'photo-captured':clearTimeout(captureTimer);captureTimer=0;document.body.classList.remove('capturing');app.study?.endPhotoCapture?.();app.companion?.endPhotoCapture?.();app.academy?.endPhotoCapture?.();app.leisure?.endPhotoCapture?.();break;
-    case 'photo':clearTimeout(captureTimer);captureTimer=0;shooting=false;document.body.classList.remove('capturing');app.study?.endPhotoCapture?.();app.companion?.endPhotoCapture?.();app.academy?.endPhotoCapture?.();app.leisure?.endPhotoCapture?.();status(data.text);break;
+    case 'photo':resetCapture();status(data.text);break;
     case 'fav-ack':{
       if(data.sessionGen!=null&&data.sessionGen!==app.sessionGen)break;
       const srcRev=app.source?.revision;
@@ -1929,12 +2032,15 @@ function clearUI(clean){
 function snapshot(postcard=false){
   if(shooting||panels.open||worldMap.open||!app.park)return;
   if(!bridge){status('当前环境不支持导出留影');return;}
-  shooting=true;app.park.keys.clear();dragging=null;
+  shooting=true;cancelSprint();app.park.keys.clear();dragging=null;
+  app.park.garden.hideStones(true);
   app.study?.beginPhotoCapture?.();
   app.companion?.beginPhotoCapture?.();
   app.academy?.beginPhotoCapture?.();
   app.leisure?.beginPhotoCapture?.();
   document.body.classList.add('capturing');
+  if(app.park.streamOptions.legacyAir){if(app.park.restoreClarity()||app.park.garden.stones)app.park.tick(0);}
+  else app.park.preparePhoto();
   clearTimeout(captureTimer);
   captureTimer=setTimeout(()=>{
     if(!shooting||isDone)return;
@@ -2007,10 +2113,154 @@ canvas.onpointerup=e=>{
   }
 };
 canvas.onpointercancel=canvas.onlostpointercapture=()=>{dragging=null;};
-canvas.addEventListener('webglcontextlost',()=>{app.modeHub?.handleContextLost?.();if(!isDone)fail('WebGL context lost');});
+// Three.js 会在同一 renderer 上恢复 GPU 对象。保留 CPU 场景、相机和主机消息序号。
+canvas.addEventListener('webglcontextlost',event=>{
+  if(isDone)return;
+  event.preventDefault();
+  if(gpuLost)return;
+  gpuLost=true;pump.stop();
+  gpuTimeout=setTimeout(()=>{if(gpuLost&&!isDone&&!app.coach?.active)fail('WebGL recovery timed out');},12000);
+  sendRaw('graphics|lost');
+  app.study?.book?.cancelCompare?.();
+  resetCapture();cancelSprint();dragging=null;
+  app.park?.keys.clear();app.park?.cancelFlightWork();
+  app.modeHub?.handleBlur?.('graphics');
+  app.replayCtrl?.onVisibilityChange(true);
+  if(!app.coach?.active){
+    if(portal.open)portal.leave();
+    if(future.open)future.leave();
+    if(sages.open)sages.leave();
+    audio.hush(true);
+    status(L('图形设备正在恢复…','Reconnecting to graphics…'));
+  }
+});
+canvas.addEventListener('webglcontextrestored',()=>{
+  // 等 Three.js 的恢复回调重建内部缓存后再提交。
+  setTimeout(()=>{
+    if(isDone||!gpuLost)return;
+    const p=app.park;
+    try{
+      if(!p||p.renderer.getContext().isContextLost())return;
+      p.renderer.resetState();p.shadows(true);p.resize();p.markDirty();
+      clearTimeout(gpuTimeout);gpuLost=false;
+      pacer.reset();p.governor?.onWake();
+      if(!blocked&&!app.coach?.active){
+        app.replayCtrl?.onVisibilityChange(false);audio.hush(false);
+        status(L('画面已恢复','Graphics restored'));schedule();
+      }
+      sendRaw('graphics|restored');
+    }catch{fail('WebGL restoration failed');}
+  },0);
+});
+// 短按只切换加速档，长按才沿当前方向前进。独立按钮不会冒充物理键。
+function sprintAllowed(p){
+  return !!p?.sprintAvailable&&!isDone&&!blocked&&!shooting&&!app.inReplay&&!app.coach?.active&&
+    !worldMap.open&&!panels.open&&!portal.open&&!sages.open&&!future.open;
+}
+function releaseSprintHold(){
+  const held=sprintPress;
+  if(!held)return;
+  sprintPress=null;
+  clearTimeout(held.timer);
+  held.park.key('SprintHold',false);held.park.key('SprintForward',false);
+  if(held.btn.hasPointerCapture?.(held.id))held.btn.releasePointerCapture(held.id);
+}
+function cancelSprint(){
+  releaseSprintHold();
+  app.park?.resetSprint?.();
+}
+function syncSprint(p){
+  const allowed=sprintAllowed(p);
+  if(!allowed&&(sprintPress||p.sprintLocked))cancelSprint();
+  for(const btn of sprintButtons){
+    const flying=btn.id==='sprintAir', visible=allowed&&!!p.flight.active===flying;
+    if(btn.hidden===visible)btn.hidden=!visible;
+    if(!visible)continue;
+    const on=p.sprintRequested, hold=!!sprintPress?.moving;
+    const label=english()?(flying?'Boost':'Run'):(flying?'加速':'奔跑');
+    const hint=english()?'Shift + move for speed. Tap or press N to toggle. Hold to move forward, drag to steer.':
+      'Shift + 移动加速，点按或按 N 切换。长按前进，左右拖动转向。';
+    const speed=flying?p.flight.speed:p.groundSpeed;
+    const level=p.soft||!on?0:Math.min(1,Math.round(speed/(flying?29:6.8)*10)/10);
+    const state=[label,on,p.sprintLocked,hold,level].join('|');
+    if(btn.dataset.state===state)continue;
+    btn.dataset.state=state;
+    btn.querySelector('span').textContent=label;
+    btn.title=hint;
+    btn.setAttribute('aria-label',label+' · '+hint);
+    btn.setAttribute('aria-pressed',String(!!p.sprintLocked));
+    btn.classList.toggle('boosting',!!on);
+    btn.classList.toggle('pressing',hold);
+    btn.style.setProperty('--boost',String(level));
+  }
+}
+function toggleSprint(){
+  const p=app.park;
+  if(!sprintAllowed(p))return;
+  p.sprintLocked=!p.sprintLocked;
+  status(p.sprintLocked?
+    (english()?'Fast movement on · WASD to move · N to reset':'加速已开启 · WASD 移动 · 按 N 恢复'):
+    (english()?'Normal speed':'已恢复常速'));
+  syncSprint(p);
+}
+for(const flying of [false,true]){
+  const btn=document.createElement('button');
+  btn.id=flying?'sprintAir':'sprintGround';btn.type='button';btn.className='sprintControl';btn.hidden=true;
+  btn.innerHTML='<b aria-hidden="true"></b><span></span><kbd aria-hidden="true">N</kbd>';
+  btn.setAttribute('aria-keyshortcuts','N');
+  const anchor=$(flying?'higher':'launch');anchor.before(btn);sprintButtons.push(btn);
+  btn.oncontextmenu=e=>e.preventDefault();
+  btn.onpointerdown=e=>{
+    const p=app.park;
+    if(e.button!==0||sprintPress||!sprintAllowed(p))return;
+    e.preventDefault();
+    btn.setPointerCapture(e.pointerId);
+    const held=sprintPress={park:p,id:e.pointerId,btn,x:e.clientX,moving:false};
+    held.timer=setTimeout(()=>{
+      if(sprintPress!==held||p!==app.park||!sprintAllowed(p)||p.flight.active!==flying){releaseSprintHold();return;}
+      held.moving=true;
+      p.key('SprintHold',true);
+      if(!['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown'].some(k=>p.keys.has(k)))p.key('SprintForward',true);
+      syncSprint(p);
+    },230);
+  };
+  btn.onpointermove=e=>{
+    const held=sprintPress;
+    if(held?.id!==e.pointerId)return;
+    if(held.moving&&sprintAllowed(held.park))held.park.turnBy(clamp((e.clientX-held.x)*.0065,-.38,.38),0);
+    held.x=e.clientX;
+  };
+  btn.onpointerup=e=>{
+    const held=sprintPress;
+    if(held?.id!==e.pointerId)return;
+    const target=document.elementFromPoint(e.clientX,e.clientY);
+    releaseSprintHold();
+    if(!held.moving&&btn.contains(target))toggleSprint();
+    if(app.park)syncSprint(app.park);
+  };
+  btn.onlostpointercapture=btn.onpointercancel=e=>{if(sprintPress?.id===e.pointerId)releaseSprintHold();};
+  btn.onclick=e=>{if(e.detail===0&&!e.pointerType)toggleSprint();};
+}
 const movement=['KeyW','KeyA','KeyS','KeyD','KeyR','KeyT','ShiftLeft','ShiftRight','ArrowUp','ArrowDown','ArrowRight','ArrowLeft'];
 const modifierKeys=new Set(['ShiftLeft','ShiftRight','ControlLeft','ControlRight','AltLeft','AltRight','MetaLeft','MetaRight','CapsLock','NumLock','ScrollLock']);
 window.addEventListener('keydown',e=>{
+  if(e.ctrlKey&&e.shiftKey&&!e.altKey&&!e.metaKey&&!e.repeat&&!e.isComposing&&(e.code==='KeyG'||e.code==='KeyB')&&
+     app.park&&!app.coach?.active&&!sages.open&&!portal.open&&!shooting&&
+     !e.target?.closest?.('input,textarea,select,[contenteditable]')){
+    e.preventDefault();
+    const p=app.park;
+    if(e.code==='KeyG'){
+      p.setGardenDiagnostics(!p.gardenMeter,true);p.markDirty();
+      if(future.art)future.art.dirty=true;
+    }else{
+      const b=p.gardenMotion;
+      b.enabled=!b.enabled;b.reset();
+      p.events.notice?.(english()?(b.enabled?'Nursery turn boost on':'Nursery turn boost off'):
+        (b.enabled?'苗圃转身提速已开启':'苗圃转身提速已关闭'));
+    }
+    return;
+  }
+  if(future.key(e))return;
   if(portal.key(e))return;
   if(sages.open)return;
   if(app.coach?.active)return;
@@ -2019,6 +2269,10 @@ window.addEventListener('keydown',e=>{
   if(shooting||e.ctrlKey||e.metaKey||e.altKey||e.isComposing||e.keyCode===229)return;
   const tag=(e.target?.tagName||'').toUpperCase();
   const isEditable=tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||!!e.target?.isContentEditable;
+  if(k==='KeyJ'&&!e.repeat&&!isEditable&&!panels.open&&p?.garden?.enabled&&!app.leisure?.activeMode&&!app.preview&&!app.inReplay){
+    e.preventDefault();setMoreTools(false);endWindowRest(false);worldMap.focusGarden();return;
+  }
+  if(k==='Escape'&&p?.garden.stroll&&!panels.open&&!worldMap.open){p.garden.stroll=null;e.preventDefault();return;}
   if(windowRest&&!isEditable){
     if(k==='Escape'){e.preventDefault();if(!e.repeat)endWindowRest();return;}
     if(k==='Tab'||k==='Enter'||k==='Space'&&tag==='BUTTON')return;
@@ -2031,6 +2285,9 @@ window.addEventListener('keydown',e=>{
     if(!e.repeat){
       p.stopCinematic(k==='Escape'?'esc':'key');
       syncCinematicUI();updateHUD();
+      // 首次手动输入就交还控制，不能让首个 F 或方向键只负责结束运镜。
+      if(k==='KeyF'&&!p.indoor)p.flight.toggle();
+      else if(movement.includes(k)||p.flight.active&&(k==='Space'||k==='KeyC'))p.key(k,true);
     }
     return;
   }
@@ -2083,6 +2340,11 @@ window.addEventListener('keydown',e=>{
   }
   if(k==='KeyM'&&!e.repeat&&p&&!panels.open&&!app.leisure?.activeMode){e.preventDefault();worldMap.toggle();return;}
   if(panels.open||worldMap.open||!p)return;
+  if(k==='KeyN'){
+    if(sprintAllowed(p)){e.preventDefault();if(!e.repeat)toggleSprint();}
+    return;
+  }
+  if(k==='Space'&&e.target.closest?.('.sprintControl'))return;
   if(k==='Space'&&!p.flight.active&&app.leisure?.activeMode!=='bike'&&e.target.tagName==='BUTTON')return;
   if(movement.includes(k)||(p.flight.active&&['Space','KeyC'].includes(k))||(app.leisure?.activeMode==='bike'&&k==='Space')){
     e.preventDefault();p.key(k,true);return;
@@ -2159,8 +2421,11 @@ window.addEventListener('keydown',e=>{
   if(k==='KeyB')p.room?p.leave():p.enter('hut',true);
 });
 window.addEventListener('keyup',e=>{portal.keys.delete(e.code);if(!portal.open)app.park?.key(e.code,false);});
-window.addEventListener('blur',()=>{app.park?.keys.clear();dragging=null;app.modeHub?.handleBlur?.('blur');});
-window.addEventListener('resize',()=>app.park?.resize());
+window.addEventListener('blur',()=>{cancelSprint();app.park?.keys.clear();dragging=null;app.modeHub?.handleBlur?.('blur');});
+window.addEventListener('resize',()=>{app.park?.resize();schedule();});
+for(const type of ['pointerdown','keydown','wheel','click','focusin'])document.addEventListener(type,schedule,true);
+window.addEventListener('focus',()=>setBackground(false));
+window.addEventListener('blur',()=>setBackground(true));
 window.addEventListener('pagehide',dispose);
 document.addEventListener('visibilitychange',scheduleVisibility);
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{app.leisure?.stopActive?.('mode');app.park.setMode(b.dataset.mode);canvas.focus();});
@@ -2187,6 +2452,7 @@ if($('emoteToggle'))$('emoteToggle').onclick=()=>{app.satchelOpen=false;app.emot
 $('moreTools').onclick=()=>setMoreTools(!$('topTools').classList.contains('more-open'));
 $('seasonViews').onclick=()=>{setMoreTools(false);app.study?.book?.openViews();};
 $('mapSages').onclick=()=>sages.show();
+$('mapFuture').onclick=$('goFuture').onclick=()=>{setMoreTools(false);worldMap.focusGarden();};
 $('goSages').onclick=()=>sages.show();
 $('todayCards').onclick=()=>{setMoreTools(false);panels.todayTrees();};
 function dismissToolsOutside(e){
@@ -2305,6 +2571,12 @@ document.querySelectorAll('#quickBreak [data-quick]').forEach(btn=>{
   };
 });
 if(bridge){
-  bridge.addEventListener('message',event=>{try{handle(event.data);}catch(err){fail(err);}});
+  bridge.addEventListener('message',event=>{
+    try{handle(event.data);}catch(err){
+      if(isDone)return;
+      if(!app.park||event.data?.kind==='atlas'||event.data?.kind==='coach-boot')fail(err);
+      else{status(L('本次操作未完成，请重试。','Could not complete this action. Try again.'));sendRaw('graphics|command');}
+    }
+  });
   send('ready');
 }else $('load').querySelector('p').textContent='请从森时的工作森林进入。';

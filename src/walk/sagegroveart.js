@@ -4,6 +4,7 @@ import {Batch,TAU,tint,tone} from './geometry.js';
 import {random,smooth,mix} from './atlas.js';
 import {addWall} from './sagewall.js';
 import {growBamboo} from './sageinscriptions.js';
+import {observatory} from './starstudy.js';
 
 const PI=Math.PI;
 const G=(x,z)=>.025+.08*Math.sin(x*.48+z*.18)+.06*Math.sin(z*.55)-1.24*(1-smooth(2.12,3.37,Math.abs(z-4.4-.5*Math.sin(x*.47))))+.44*smooth(7,17,Math.abs(x))+.48*smooth(11,22,-z);
@@ -19,7 +20,7 @@ export function grove(space,focus,trees,night,eco){
  const seed=25231+focus*19,r=random(seed),b=new Batch(seed),l=new Batch(382),sh=new Batch(99),clouds=new Batch(34);
 
  const east=focus<2,scholar=focus===1,lens=focus===2,sea=focus===3;
- const blue=night?'#152845':['#74a5ac','#6c9fbc','#8cb2b7','#778eaf'][focus],haze=night?'#40506c':['#ffe0b2','#ffeecc','#f6d7b0','#eec7b6'][focus];
+ const blue=night?(focus===4?'#0a1736':'#152845'):['#74a5ac','#6c9fbc','#8cb2b7','#778eaf','#426997'][focus],haze=night?(focus===4?'#334865':'#40506c'):['#ffe0b2','#ffeecc','#f6d7b0','#eec7b6','#f2d6b9'][focus];
  const sky=new T.Mesh(new T.SphereGeometry(178,48,32),new T.ShaderMaterial({...shaderSky,depthWrite:false,side:T.BackSide,
   uniforms:{top:{value:new T.Color(blue)},rim:{value:new T.Color(haze)},disk:{value:new T.Color(night?'#d3e8ff':'#ffdfaa')},night:{value:Number(night)}}}));
  sky.renderOrder=-5;scene.add(sky);scene.background=new T.Color(haze);scene.fog=new T.FogExp2(haze,night?.020:.0165);
@@ -44,7 +45,7 @@ export function grove(space,focus,trees,night,eco){
    for(let j=0;j<4;j++)b.tube(x+Math.cos(j*PI/2)*.163*u,y+1.03*u,z+Math.sin(j*PI/2)*.163*u,.018*u,.51*u,.016*u,red,4);
    fire(x,y+1.06*u,z,1.95*u);
  }
- const mtn=['#33706c','#567a72','#6d8e89','#69828d'];
+ const mtn=['#33706c','#567a72','#6d8e89','#69828d','#53777b'];
  // 三层山脊，间隙处可见远水与天光。
  for(let k=0;k<3;k++){
    let prev=[];
@@ -167,6 +168,7 @@ export function grove(space,focus,trees,night,eco){
  }
  for(let i=0;i<(eco?640:2330);i++){
    const x=r()*29-14.5,z=r()*31-10.7,y=G(x,z);
+   if(focus===4&&z< -2.15&&Math.abs(x)<7.45)continue;
    if(Math.abs(x-route(z))<1.53||y<-.25||z<-5.2&&Math.abs(x)<7.8||sea&&x>9.5||!focus&&x>-14&&x<10&&z<1.5||scholar&&x<0&&x>-9&&z<.28)continue;
    const col=tint('#34583f','#babe5f',r()),h=.1+r()*.41;
    for(let k=0;k<4;k++)b.tri([x-.05,y-.06,z],[x+.045,y-.06,z-.03],[x+Math.cos(1.61*k)*h*.75,y+r()*.21+h,z+Math.sin(1.61*k)*h*.74],col);
@@ -305,7 +307,9 @@ export function grove(space,focus,trees,night,eco){
    }
   }
  }
- if(east){
+ if(focus===4){
+  observatory(space,b,l,night,eco,G);
+ }else if(east){
   if(scholar){hall(0,zHouse);growBamboo(space,b,l,night,eco)}
   else{
    addWall(space,night,eco);

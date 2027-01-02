@@ -21,14 +21,21 @@ def check(file, world):
     limit = 32768 if world else 4096
     require(not file.is_symlink() and file.stat().st_size <= limit, "size / link")
     d = json.loads(file.read_text("utf-8-sig"))
-    require(type(d) is dict and type(d.get("version")) is int and d.get("version")==1, "version")
+    require(type(d) is dict and type(d.get("version")) is int and d.get("version") in ((1,2) if world else (1,)), "version")
     if not world:
         require(set(d)==set("format version name form ornament light coat accent".split()),"fields")
         require(d["format"]=="forestime-spirit" and text(d["name"],16) and re.fullmatch(r"[\w ·-]+",d["name"]),"style")
         require(d["form"] in ("sprite","star") and d["ornament"] in ("moon","flower","sprout","none"),"shape")
         require(all(re.fullmatch(r"#[0-9a-fA-F]{6}",d[k]) for k in ("light","coat","accent")),"colour")
         return
-    require(set(d)==set("format version name caption theme seed objects".split()),"fields")
+    v2=d["version"]==2
+    extra={"material","author"} if v2 else set()
+    require(set(d)==set("format version name caption theme seed objects".split())|extra,"fields")
+    if v2:
+        require(d["material"] in ("jade","lacquer","porcelain") and text(d["author"],24)
+                and re.fullmatch(r"[\w· -]+",d["author"]),"author / materials")
+    cost=dict(shrine=16,moon=10,beacon=8,blossom=7,bamboo=5,lotus=5,arch=3,pine=2,lantern=2,crystal=2,stone=1)
+    points=0
     require(d["format"]=="forestime-world" and text(d["name"],20) and text(d["caption"],60),"description")
     require(d["theme"] in ("mist","tide","dawn") and type(d["seed"]) is int and abs(d["seed"])<=10000000,"terrain")
     require(type(d["objects"]) is list and 1<=len(d["objects"])<=64,"objects")
@@ -36,14 +43,15 @@ def check(file, world):
     for row in d["objects"]:
         require(type(row) is list and len(row) in (4,5),"row")
         item,x,z,scale=row[:4]
-        require(item in "beacon shrine arch pine blossom stone lantern crystal".split(),"asset")
+        require(item in cost and (v2 or item not in ("moon","lotus","bamboo")),"asset")
+        points+=cost[item]
         require(all(number(v) for v in (x,z,scale)) and .45<=scale<=1.65,"transform")
         require(math.hypot(x,z)<=26 and math.hypot(x,z-18)>=4,"location")
         if len(row)==5:
             require(text(row[4],18),"label")
             marks+=1
-        large+=item in ("blossom","shrine","beacon")
-    require(1<=marks<=8 and large<=12,"budget")
+        large+=cost[item]>=7
+    require(1<=marks<=8 and large<=12 and (not v2 or points<=160),"budget")
 
 if __name__=="__main__":
     for folder in ("worlds","spirits"):

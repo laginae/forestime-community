@@ -444,9 +444,10 @@ export function computeGait(speed = 0, air = 0, out = null) {
   const sprint = smooth(3.35, 5.1, v) * grounded;
   const walk = Math.max(0, move * (1 - jog * 0.72));
   const tier = grounded < 0.25 ? 'air' : v <= 0.05 ? 'idle' : sprint > 0.45 ? 'sprint' : jog > 0.45 ? 'jog' : 'walk';
-  const strideLength = mix(mix(0.52, 0.64, jog), 0.78, sprint);
-  const cadence = v > 0.035 ? Math.min(v / Math.max(0.42, strideLength), 3.35) : 0;
-  const leanPitch = -(0.038 * walk + 0.095 * jog + 0.175 * sprint);
+  // 用位移决定步幅，快跑时延长腾空而非把脚步动画机械倍速播放。
+  const strideLength = clamp(.42+Math.min(v,2.85)*.17+Math.max(v-2.85,0)*.208,.50,1.78);
+  const cadence = v > .035 ? v / strideLength * grounded : 0;
+  const leanPitch = -(0.038 * walk + 0.095 * jog + 0.17 * sprint + .053*sprint*smooth(5,6.8,v));
   if (out) {
     out.tier = tier; out.move = move; out.walk = walk; out.jog = jog; out.sprint = sprint;
     out.strideLength = strideLength; out.cadence = cadence; out.leanPitch = leanPitch;

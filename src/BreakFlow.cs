@@ -228,7 +228,10 @@ namespace Forestime
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 Margin = new Thickness(0, 4, 0, 7)
             };
-            body.Children.Add(miniBreakSubtext);
+            var subrow = new DockPanel();
+            AddEyeAction(subrow, mini, false);
+            subrow.Children.Add(miniBreakSubtext);
+            body.Children.Add(subrow);
 
             miniBreakProgressFill = new Border
             {
@@ -333,6 +336,7 @@ namespace Forestime
             miniBreakProgressFill = null;
             if (mini == null) return;
             var slot = M<ContentControl>("MiniBreakCard");
+            if (eyeHostAction != null && Window.GetWindow(eyeHostAction) == mini) eyeHostAction = null;
             slot.Visibility = Visibility.Collapsed;
             slot.Content = null;
             M<Viewbox>("MiniScale").Visibility = Visibility.Visible;
@@ -501,6 +505,7 @@ namespace Forestime
 
         void TickAutoBreak(DateTime now)
         {
+            if(MeetingQuiet)return;
             if (!autoBreakDueUtc.HasValue) return;
             if (miniBreakBufferOpen)
             {
@@ -545,6 +550,7 @@ namespace Forestime
         void SyncBreakWindows()
         {
             if (exiting || disposed) return;
+            if(TrainingOpen && TrainingReady())return;
             if (walk != null && walk.InBreak && (!engine.IsBreak || !engine.IsActive)) CloseWalk();
             if (WalkingOnBreak)
             {
@@ -582,6 +588,7 @@ namespace Forestime
 
         void ShowBreakOverlay(bool force)
         {
+            if(MeetingQuiet&&!force)return;
             if (!engine.IsBreak || engine.State != RunState.Running) return;
             if (WalkingOnBreak)
             {
@@ -739,14 +746,20 @@ namespace Forestime
             if (flags.CoachEnabled)
             {
                 var coachBtn = new Button {
-                    Name = "OverlayCoach", Content = coachHost.PersonalUse ? "锻炼 · 跟练" : "林间小憩", Style = (Style)window.FindResource("HistoryAction"),
+                    Name = "OverlayCoach", Content = coachHost.TrainingEnabled ? "锻炼 · 跟练" : "林间小憩", Style = (Style)window.FindResource("HistoryAction"),
                     Padding = new Thickness(7, 2, 7, 2), Margin = new Thickness(0, 0, 2, 0),
-                    ToolTip = coachHost.PersonalUse ? "选择个人跟练或安静计时，休息倒计时照常继续" : "查看休息提示或大字倒计时，跟练示范仍待复核"
+                    ToolTip = coachHost.TrainingEnabled ? "选择实验跟练或安静计时，休息倒计时照常继续" : "查看休息提示或大字倒计时，跟练示范仍待复核"
                 };
+                string plannedMove=PendingMovementTitle();
+                if(plannedMove.Length>0){
+                    coachBtn.Content=L("已选跟练","Picked");
+                    coachBtn.ToolTip=plannedMove+L(" · 点开再确认"," · Review before starting");
+                }
                 coachBtn.Click += delegate { OpenCoachRest(true); };
                 rightTools.Children.Add(coachBtn);
             }
             rightTools.Children.Add(woods);
+            AddEyeAction(rightTools, popup, true);
             rightTools.Children.Add(optButton);
             rightTools.Children.Add(hideButton);
             DockPanel.SetDock(rightTools, Dock.Right);
@@ -780,10 +793,7 @@ namespace Forestime
             var hero = new StackPanel { Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Center };
             var dial = new Grid { Width = 148, Height = 148 };
             var disk = new Ellipse { Width = 124, Height = 124 };
-            var gradient = new LinearGradientBrush { StartPoint = new Point(0.15, 0), EndPoint = new Point(0.85, 1) };
-            gradient.GradientStops.Add(new GradientStop((System.Windows.Media.Color)ColorConverter.ConvertFromString("#F8FAF1"), 0));
-            gradient.GradientStops.Add(new GradientStop((System.Windows.Media.Color)ColorConverter.ConvertFromString("#EAF3E5"), 1));
-            disk.Fill = gradient;
+            disk.SetResourceReference(Shape.FillProperty, "FT.Soft");
             dial.Children.Add(disk);
             dial.Children.Add(new Ellipse { Width = 136, Height = 136, Stroke = Color("#E4ECE0"), StrokeThickness = 7 });
             breakOverlayArc = new Path
@@ -1018,6 +1028,10 @@ namespace Forestime
             };
             editNext.Click += delegate { OpenRestWorkEditor(popup, breakOverlayRelayout); };
             utils.Children.Add(editNext);
+            var pickPlan = new Button { Name = "BreakPickPlan", Content = L("从计划选","Plans"),
+                Style = (Style)window.FindResource("HistoryAction"), Padding = new Thickness(6,3,6,3) };
+            pickPlan.Click += delegate { if (breakOverlay == popup && engine.IsBreak && !BreakRestEditorOpen) PickPlanner(); };
+            utils.Children.Add(pickPlan);
             if (flags.ReplayUi && (work.TreeCount > 0 || work.TreeProgressTicks > 0))
             {
                 var viewRound = breakOverlayResult = new Button
@@ -1154,6 +1168,8 @@ namespace Forestime
                     if (settings.BreakDelayCount > 0)
                         meta = String.IsNullOrEmpty(meta) ? "本轮已延 " + BreakDelayCountTag() : meta + " · 已延 " + BreakDelayCountTag();
                 }
+                var step=ReturnStep();
+                if(step!=null&&!engine.HasInterruptedWork)meta=L("回来第一步 · ","Next step · ")+ShortTask(step);
                 if (breakOverlayMeta.Text != meta) breakOverlayMeta.Text = meta;
             }
             if (breakOverlayIdeas != null)
@@ -1273,6 +1289,7 @@ namespace Forestime
 
         void TickBreakPauseReminder(DateTime now)
         {
+            if(MeetingQuiet)return;
             SyncSpeech(now);
             if (!engine.IsBreak || engine.State != RunState.Paused)
             {
@@ -1320,6 +1337,7 @@ namespace Forestime
 
         void ShowBreakPauseBar(bool reminded, DateTime? nowUtc = null)
         {
+            if(MeetingQuiet)return;
             if (!engine.IsBreak || engine.State != RunState.Paused) return;
             breakPauseReminded = reminded;
             bool fresh = breakPauseBar == null;
@@ -1598,6 +1616,7 @@ namespace Forestime
                 return;
             }
             var pane = breakOptionsPane = new ToolPane(window, "休息设置", 500, 710);
+            AddEyeSettingsEntry(pane);
             var autoBreak = ToolPane.Check(pane.Body, "倒计时结束后开启休息", settings.AutoBreak);
             autoBreak.Name = "OptionAutoBreak";
             var autoStart = ToolPane.Check(pane.Body, "先缓冲 30 秒，再自动开始休息", !settings.DisableAutoStartBreak);
@@ -1666,6 +1685,9 @@ namespace Forestime
             walkPicker.Name = "OptionWalkMode";
             walkPicker.MinWidth = 176;
             pane.Body.Children.Add(ToolPane.Label("下次休息时可自动漫步、飞越林海，也可直接坐到炉边、窗边。退出后继续计时，到点仍会提醒。", false));
+            var shortWalk=ToolPane.Check(pane.Body,L("休息不超过 1 分钟时也自动进入所选 3D 场景","Auto-open the selected scene even for breaks of 1 minute or less"),settings.ShortBreakWalk);
+            shortWalk.Name="OptionShortWalk";shortWalk.IsEnabled=walkPicker.SelectedIndex>0;
+            pane.Body.Children.Add(ToolPane.Label(L("短休默认只计时，仍可手动进入漫步或跟练。","Short breaks start quietly. You can still walk or exercise manually."),false));
 
             var centerBreak = ToolPane.Check(pane.Body, "普通休息时在桌面中央弹出休息框", !settings.DisableCenterBreak);
             centerBreak.Name = "OptionCenterBreak";
@@ -1727,6 +1749,8 @@ namespace Forestime
                     settings.BreakDelayMaxCount = BreakDelayLimitChoices[dlIdx];
                 settings.DisableCenterBreak = centerBreak.IsChecked != true;
                 if (walkPicker.SelectedIndex >= 0) settings.BreakWalkMode = walkPicker.SelectedIndex;
+                settings.ShortBreakWalk=shortWalk.IsChecked==true;
+                shortWalk.IsEnabled=settings.BreakWalkMode>0;
                 int rIdx = remindPicker.SelectedIndex;
                 if (rIdx >= 0 && rIdx < PauseRemindMinuteChoices.Length)
                     settings.BreakPauseRemindMinutes = PauseRemindMinuteChoices[rIdx];
@@ -1748,6 +1772,7 @@ namespace Forestime
             autoBreak.Click += delegate { apply(); };
             autoStart.Click += delegate { apply(); };
             centerBreak.Click += delegate { apply(); };
+            shortWalk.Click+=delegate{apply();};
             durationPicker.SelectionChanged += delegate { apply(); };
             longDurationPicker.SelectionChanged += delegate { apply(); };
             intervalPicker.SelectionChanged += delegate { apply(); };

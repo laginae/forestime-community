@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 const source=readFileSync(new URL('../web-share/app/app.js',import.meta.url),'utf8');
-const origin='https://forestime.invalid', replies=[], frames={postMessage:m=>replies.push(m.data)};
+const origin='https://community.forestime.invalid', replies=[], frames={postMessage:m=>replies.push(m.data)};
 const host={location:{origin},addEventListener(e,f){this[e]=f;}};
 let saved, fail=false;
 const app=runInNewContext(source.slice(0,source.indexOf('(async function init()'))+`
@@ -12,9 +12,9 @@ state={Work:{Trees:[],Days:[],RestDays:[],Category:1},Notebook:{Entries:[]},Tree
 diary={Entries:[]};
 walkSessionId=19; walkReady=true;
 ({get:()=>state,set:s=>state=s,resolveTreeMemory,latestTreeRound,sendTreeMemory,timer})
-`,{window:host,document:{addEventListener(){},getElementById:id=>id==='walkFrame'?{contentWindow:frames}:{}},
+`,{window:host,document:{querySelector:()=>({content:"test-community"}),addEventListener(){},getElementById:id=>id==='walkFrame'?{contentWindow:frames}:{}},
   setInterval(){},clearTimeout(){},fetch:async(url,{body})=>{
-    assert.equal(url,'/api/save');if(fail)throw Error('disk');
+    assert.equal(url,'/api/community/save');if(fail)throw Error('disk');
     saved=JSON.parse(body).state;return {ok:true,json:async()=>({ok:true})};
   }});
 const send=async cmd=>{

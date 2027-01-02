@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// 森时社区版 · 浏览器与桌面档案只通过用户选择的迁移包互通。
+// 森时社区版 Forestime Community · 离线分享版主应用引擎（100% 兼容 Windows state.json 与 three-lines.json）
 const SPECIES = ['云杉', '橡树', '银杏', '樱花'];
 const CATEGORIES = ['自由专注', '事务工作', '学习提升', '写作实验'];
 const TICKS_PER_SEC = 10_000_000;
@@ -26,6 +26,7 @@ const webEnglish=()=>state?.InterfaceLanguage==='en';
 const wText=(zh,en)=>webEnglish()?en:zh;
 const englishSlips=['Look into the distance for 20 seconds.','Have some water and relax your shoulders.','Each minute of focus helps your forest grow.','Take one small step at a time.','Stretch gently and breathe out slowly.','Rest is part of the work. Take this moment for yourself.'];
 function translateWebFields(){
+ $('dataDirLabel').textContent=wText('迁移包未加密，包含工作记录和三行日志。请保存在私密位置。','Backups are not encrypted. Store work records and journal entries privately.');
  for(const [id,zh,en] of [
   ['diaryBest','写下一件值得感谢或有收获的小事…','A small win or something you appreciated…'],
   ['diaryImprove','一个可以温和调整的小动作…','One small adjustment to try…'],
@@ -61,18 +62,11 @@ const WALK_REGIONS = new Set([
   'coast', 'wetland', 'clouds', 'underground', 'ruins'
 ]);
 const REQ_ID_RE = /^r:([A-Za-z0-9_-]{1,24})$/;
-const profile = document.querySelector('meta[name="forestime-profile"]')?.content || 'temporary';
-const prefix = 'forestime.community.walk.' + profile + '.';
-const LS_WAYPOINTS_KEY = prefix + 'waypoints.v1';
-const LS_FAV_SPOT_KEY = prefix + 'favoriteSpot.v1';
-const LS_TRAVELER_STYLE_KEY = prefix + 'travelerStyle.v1';
-const LS_FLIGHT_MODE_KEY = prefix + 'flightMode.v1';
-const communityPage = document.querySelector('meta[name="forestime-session"]')?.content;
-function communityRequest(url,options={}) {
-  if (!communityPage || !url.startsWith('/api/')) throw Error('请从社区版启动页重新进入。');
-  return fetch(url.replace('/api/','/api/community/'),{...options,redirect:'error',cache:'no-store',
-    headers:{...options.headers,'X-Forestime-Community':communityPage}});
-}
+const communityProfile=document.querySelector('meta[name="forestime-profile"]')?.content || 'temporary';
+  const LS_WAYPOINTS_KEY = 'forestime.community.walk.'+communityProfile+'.waypoints.v1';
+const LS_FAV_SPOT_KEY = 'forestime.community.walk.'+communityProfile+'.favoriteSpot.v1';
+const LS_TRAVELER_STYLE_KEY = 'forestime.community.walk.'+communityProfile+'.travelerStyle.v1';
+const LS_FLIGHT_MODE_KEY = 'forestime.community.walk.'+communityProfile+'.flightMode.v1';
 const PERSISTABLE_FLIGHT_MODES = new Set(['free', 'glide', 'wind', 'sword']);
 const VALID_FLIGHT_MODES = new Set(['free', 'glide', 'wind', 'sword', 'cruise']);
 const STYLE_SPEC = [
@@ -496,7 +490,31 @@ const homeDedupe = new Map();
 const petDedupe = new Map();
 const readingDedupe = new Map();
 const leisureDedupe = new Map();
-let dataDir = '';
+// 会话只留在页面模块内。每次写入携带上次读取的修订，迟到的标签页不能覆盖更新。
+let localToken='', storageRevision='', requests=Promise.resolve(), applying=false, storageFailed=false;
+function api(route, options={}){
+  const dispatch=async()=>{
+    const headers={...options.headers,'X-Forestime-Community':localToken,'X-Forestime-Revision':storageRevision};
+    const response=await fetch(route,{...options,headers,mode:'same-origin',redirect:'error',
+      referrerPolicy:'no-referrer',credentials:'omit',cache:'no-store'});
+    const stamp=response.headers?.get('X-Forestime-Revision');
+    if(response.ok && stamp)storageRevision=stamp;
+    return response;
+  };
+  const result=requests.then(dispatch);
+  requests=result.catch(()=>{});
+  return result;
+}
+function storageWarning(message){
+  const box=$('storageWarning');
+  box.textContent=message;
+  box.hidden=!message;
+}
+function blockLoading(){
+  document.querySelector('.shell').inert=true;
+  $('reloadBlock').hidden=false;
+}
+
 
 const LEISURE_KINDS = ['boat', 'fish', 'bike'];
 const LEISURE_SAFE_SPOTS = ['cabin-porch', 'cove-dock', 'angling-pier', 'bike-stand'];
@@ -897,7 +915,7 @@ function persistHomeStateServer(nextEnv) {
 }
 async function writeHomeEnvelope(nextEnv) {
   try {
-    const res = await communityRequest('/api/save', {
+    const res = await api('/api/community/save', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ homeState: nextEnv })
     });
@@ -1250,20 +1268,48 @@ function playDoneChime() {
   } catch {}
 }
 
-let saveTimer = 0, saveChain=Promise.resolve();
-function writeMain() {
-  const body=JSON.stringify({state,diary});
-  saveChain=saveChain.catch(()=>{}).then(async()=>{
-    const res=await communityRequest('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},body});
-    if(!res.ok)throw Error(wText('社区档案未能保存，请核对本机服务。','Could not save. Check the local server.'));
-  });
-  return saveChain;
+let saveTimer = 0, saveGeneration=0, unsaved=false, saving=null;
+function saveNow(){
+  return saving=storeCurrent();
 }
-function scheduleSave(immediate = false) {
+async function storeCurrent(){
+  clearTimeout(saveTimer);saveTimer=0;
+  const n=++saveGeneration;
+  try{
+    const body=JSON.stringify({state,diary});
+    const res=await api('/api/community/save',{method:'POST',headers:{'Content-Type':'application/json'},body,
+      keepalive:document.hidden&&new Blob([body]).size<60000});
+    if(!res.ok || !(await res.json()).ok)throw Error('save');
+    if(n===saveGeneration){storageFailed=false;unsaved=false;storageWarning('');}
+    return true;
+  }catch{
+    if(n===saveGeneration){
+      storageFailed=true;
+      storageWarning(wText('更改尚未保存。请保留刚编辑的内容，检查本机服务是否运行，或其他页面是否修改了档案。','Changes not saved. Keep your edits and check the local service and other tabs.'));
+    }
+    return false;
+  }
+}
+function scheduleSave(immediate=false){
+  if(applying)return;
+  unsaved=true;
   clearTimeout(saveTimer);
-  const run=()=>writeMain().catch(()=>toast(wText('未能写入社区档案，请检查服务或重新打开页面。','Cannot save the community profile. Check the server and reload.')));
-  if (immediate) run(); else saveTimer = setTimeout(run, 300);
+  if(immediate)return saveNow();
+  saveTimer=setTimeout(saveNow,300);
 }
+async function beforeTransfer(){
+  if(homeWrite)await homeWrite;
+  if(saving)await saving;
+  if(saveTimer || storageFailed)await saveNow();
+  await requests;
+  if(unsaved||storageFailed||writingPin||homeWrite)
+    throw Error(wText('请先完成本机保存再试。','Finish saving on this device first.'));
+}
+window.addEventListener('beforeunload',ev=>{
+  if(!unsaved&&!applying&&!homeWrite&&!writingPin)return;
+  if(saveTimer)saveNow();
+  ev.preventDefault();ev.returnValue='';
+});
 
 // --- 工时、种树与数据统计 ---
 function getWorkDayMap() { return kvMap(state.Work.Days); }
@@ -1558,9 +1604,9 @@ function sampleTimer() {
 }
 setInterval(sampleTimer, 250);
 document.addEventListener('visibilitychange',() => {
-  if (!timer.running) return;
+  if (!timer.running) {if(document.hidden && saveTimer)saveNow();return;}
   sampleTimer();
-  if (document.hidden && timer.running) scheduleSave(true);
+  if (document.hidden && (timer.running||saveTimer)) scheduleSave(true);
 });
 
 // --- 3D 林间漫步桥接 ---
@@ -1962,8 +2008,8 @@ async function rememberWalkTree(parts) {
   target.TreePin=next;
   writingPin=true;
   try {
-    clearTimeout(saveTimer);
-    const res=await communityRequest('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({state:target,diary})});
+    if(saveTimer)await saveNow();
+    const res=await api('/api/community/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({state:target,diary})});
     if (!res.ok || !(await res.json()).ok) throw Error('write');
     if (target===state) sendTreeMemory(op,true,!next?'已移除树木书签。':next.Source?'已在本机记住这棵树。':'旧记录缺少精确时段，已记下这一天。');
   } catch {
@@ -2023,7 +2069,7 @@ function sendWalkClock(expired = false, sessionOverride = null) {
 }
 
 window.addEventListener('message', function handleWalkMessage(ev) {
-  if (ev.origin !== window.location.origin || ev.source !== $('walkFrame')?.contentWindow || !ev.data?.__forestimeWalk) return;
+  if (applying || ev.origin !== window.location.origin || (ev.source!==undefined && ev.source!==$('walkFrame').contentWindow) || !ev.data?.__forestimeWalk) return;
   const raw = String(ev.data.msg || '');
   if (!raw || raw.length > 240) return;
   const rawParts = raw.split('|');
@@ -3193,7 +3239,6 @@ function renderSettings() {
   $('setMaxDelay').value = effMaxDelay();
   $('chkLongBreak').checked = !state.DisableLongBreak;
   $('chkSound').checked = !!state.SoundEnabled;
-  $('dataDirLabel').textContent = `当前本机数据目录：${dataDir}`;
   renderProjectCapability();
 }
 function renderProjectCapability(){
@@ -3350,13 +3395,18 @@ function bindEvents() {
   };
 
   $('diaryDate').onchange = () => loadDiaryDay($('diaryDate').value || todayStr());
-  $('btnSaveDiary').onclick = () => {
+  $('btnSaveDiary').onclick = async () => {
     const day = $('diaryDate').value || todayStr();
     const val = { Best: $('diaryBest').value.trim(), Improve: $('diaryImprove').value.trim(), Priority: $('diaryPriority').value.trim(), PriorityStatus: 0, PracticeStatus: 0 };
     if (!val.Best && !val.Improve && !val.Priority) { toast(wText('请先填写至少一行日志内容','Write at least one line before saving.')); return; }
     const m = kvMap(diary.Entries); m.set(day, val); diary.Entries = mapToKv(m);
+    $('diaryStatus').textContent=wText('正在保存…','Saving…');
+    if(!await scheduleSave(true)){
+      $('diaryStatus').textContent=wText('尚未保存','Not saved');
+      return;
+    }
     $('diaryStatus').textContent = wText('已保存到本机','Saved on this device');
-    scheduleSave(true); renderDiaryAndIdeas();
+    renderDiaryAndIdeas();
     toast(webEnglish()?'Journal saved · '+day:`已保存 ${day} 三行日志`);
   };
   $('btnExportMd').onclick = () => {
@@ -3387,17 +3437,16 @@ function bindEvents() {
     const incHome = $('chkExportHome')?.checked ? '1' : '0';
     if ($('chkExportProjects')) $('chkExportProjects').checked = false;
     if ($('chkExportHome')) $('chkExportHome').checked = false;
-    try {
-      clearTimeout(saveTimer);await writeMain();
-      const res=await communityRequest(`/api/export-zip?includeProjects=${inc}&includeHome=${incHome}`);
-      if(!res.ok)throw Error();
-      const file=document.createElement('a');file.href=URL.createObjectURL(await res.blob());
-      file.download='Forestime-Community-'+todayStr()+'.zip';
-      file.click();setTimeout(()=>URL.revokeObjectURL(file.href),30000);
-    } catch {return toast(wText('导出失败，请核对本机服务。','Export failed. Check the local server.'))}
-    toast(inc === '1' || incHome === '1'
-      ? wText('正在下载含所选扩展资料的完整迁移包 (.zip)…','Downloading your backup with the selected extras…')
-      : wText('正在下载兼容 Windows / macOS 的迁移包 (.zip，默认不含项目资料与木屋布置)…','Downloading a Windows and macOS backup…'));
+    try{
+      await beforeTransfer();
+      const res=await api('/api/community/export-zip?includeProjects='+inc+'&includeHome='+incHome);
+      if(!res.ok || res.headers.get('Content-Type')!=='application/zip')throw Error('export');
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(await res.blob());
+      a.download='Forestime-Community-backup-'+todayStr()+'.zip';
+      a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+      toast(wText('已准备迁移包。文件含三行日志，请私密保存。','Backup ready. This file includes journal entries. Store privately.'));
+    }catch{$('transferMsg').textContent=wText('导出失败。请检查是否已保存，或本机档案已在另一页更新。','Export failed. Check unsaved edits and other open tabs.');}
   };
   $('importFileInput').onchange = async ev => {
     const file = ev.target.files?.[0];
@@ -3406,11 +3455,12 @@ function bindEvents() {
     pendingImport=null;$('importPreviewBox').hidden=true;
     $('transferMsg').textContent = wText('正在校验备份文件…','Checking backup…');
     try {
-      if(file.size>64*1024*1024)throw Error(wText('文件超过 64 MB。','File exceeds 64 MB.'));
+      if(!file.size||file.size>67108864)throw Error(wText('文件需小于或等于 64 MiB。','File must be 64 MiB or smaller.'));
+      await beforeTransfer();
       const bytes = await file.arrayBuffer();
-      const res = await communityRequest('/api/import-preview', {
+      const res = await api('/api/community/import-preview', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name) },
+        headers: { 'Content-Type': 'application/octet-stream' },
         body: bytes
       });
       const json = await res.json();
@@ -3426,6 +3476,7 @@ function bindEvents() {
         (json.waypoints ? ` · 归途风铃 ${json.waypoints} 处` : '') +
         (json.includesProjects ? ` · 项目资料 ${json.projects || 0} 个（将无损保留）` : '') +
         (json.hasHomeState ? ` · 书房布置与进度节点 ${json.milestones || 0} 个${json.natureNotes ? ` · 自然笔记 ${json.natureNotes} 条` : ''}${json.readingReviews ? ` · 书院复习 ${json.readingReviews} 条` : ''}${json.leisureFieldGuide ? ` · 漫游图鉴 ${json.leisureFieldGuide} 条` : ''}${json.homeReadOnly ? '（高版本只读保护）' : ''}` : '');
+      $('importPreviewText').textContent+=json.verified?wText(' · 文件摘要已核对',' · Checksums verified'):wText(' · 无校验清单，请只导入可信的自有备份',' · No checksums. Only use your own trusted files.');
       $('importPreviewBox').hidden = false;
       $('transferMsg').textContent = '';
     } catch (err) {
@@ -3440,22 +3491,19 @@ function bindEvents() {
       $('transferMsg').textContent = wText('请先结束或重置当前计时，再导入备份。','Finish or reset your timer before importing.');
       return;
     }
+    const prepared=pendingImport;
+    applying=true;
+    document.querySelector('.shell').inert=true;
+    let committed=false;
     try {
-      const selection=pendingImport;
-      $('btnConfirmImport').disabled=true;
-      clearTimeout(saveTimer);await writeMain();
-      if(selection!==pendingImport||timer.running||timer.paused)throw Error(wText('计时或预览已变化。','Timer or preview changed.'));
-      const importedState = selection.state;
-      const res = await communityRequest('/api/import-apply', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ state: importedState, diary: pendingImport.diary, homeState: pendingImport.homeState })
+      await beforeTransfer();
+      const res=await api('/api/community/import-apply',{
+        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({receipt:prepared.receipt})
       });
-      const json = await res.json();
-      if (!json.ok) throw new Error(json.error || '写入失败');
-      saveStoredWaypoints(cleanWaypoints(importedState?.WalkWaypoints));
-      const importedFav = tryParseFavoriteSpot(importedState?.FavoriteWalkSpot);
-      saveStoredFavoriteSpot(importedFav.ok ? importedFav.normalized : null);
-      pendingImport = null; $('importPreviewBox').hidden = true;
+      const json=await res.json();
+      if(!res.ok || !json.ok)throw Error(wText('本机资料更改、预览已过期或文件不可写，请重新核对后导入。','Data changed, preview expired or storage unavailable. Review again before importing.'));
+      committed=true;
+      pendingImport=null;$('importPreviewBox').hidden=true;
       await reloadData();
       revision++;
       syncWalkAtlas();
@@ -3463,11 +3511,12 @@ function bindEvents() {
       sendWalkCompanionState(0);
       sendWalkReadingState(0);
       sendWalkLeisureState(0);
-      $('transferMsg').textContent = wText('✓ 已导入所选记录，原文件已备份至社区档案的 import-backups 目录。','✓ Imported. The previous files are in this profile’s import-backups folder.');
+      $('transferMsg').textContent = wText('✓ 已导入。原数据备份在当前数据目录的 import-backups 文件夹，默认位置为 community-web-data/import-backups/。','✓ Import complete. Look in import-backups under your data folder (default: community-web-data/import-backups/).');
       toast(wText('数据导入成功！所有树林、日志、书房布置与 3D 探索记录已同步载入','Imported your forest, journal, cabin and exploration history.'));
     } catch (err) {
-      $('transferMsg').textContent = wText('导入失败：','Import failed · ') + (err.message || err);
-    } finally {$('btnConfirmImport').disabled=false}
+      if(committed)blockLoading();
+      else $('transferMsg').textContent = wText('导入失败 · ','Import failed · ') + (err.message || err);
+    }finally{applying=false;if($('reloadBlock').hidden)document.querySelector('.shell').inert=false;}
   };
 
   $('themeSeg').querySelectorAll('button').forEach(b => {
@@ -3476,7 +3525,7 @@ function bindEvents() {
       renderSettings(); scheduleSave();
     };
   });
-  $('btnSaveSettings').onclick = () => {
+  $('btnSaveSettings').onclick = async () => {
     state.GroveSeason = Number($('selSeason').value);
     state.GroveLight = Number($('selLight').value);
     if ($('selQuality')) state.WalkQuality = normalizeWalkQuality($('selQuality').value);
@@ -3488,7 +3537,7 @@ function bindEvents() {
     state.BreakDelayMaxCount = maxD <= 0 ? -1 : Math.min(10, maxD);
     state.DisableLongBreak = !$('chkLongBreak').checked;
     state.SoundEnabled = $('chkSound').checked;
-    scheduleSave(true);
+    if(!await scheduleSave(true))return;
     revision++;
     syncWalkAtlas();
     renderTimer();
@@ -3497,21 +3546,20 @@ function bindEvents() {
 }
 
 async function reloadData() {
-  const res = await communityRequest('/api/data');
-  const json = res.ok ? await res.json() : null;
-  if (!json?.state || !json.diary) throw Error('社区档案读取失败');
-  state = json.state;
-  diary = json.diary;
-  homeState = json.homeState || defaultWebHomeState();
-  hasHomeState = !!json.hasHomeState;
-  homeReadOnly = !!json.homeReadOnly || isWebHomeReadOnly(homeState);
-  dataDir = json.dataDir || './community-web-data';
-  webLocalUnspannedDirty = false;
-  cachedWebGrove = null;
-  state.WalkWaypoints = cleanWaypoints(state.WalkWaypoints);
+  const res=await api('/api/community/data');
+  if(!res.ok||!storageRevision)throw Error('read');
+  const json=await res.json();
+  if(!json?.state?.Work || !json.diary)throw Error('storage');
+  state=json.state;diary=json.diary;
+  homeState=json.homeState||defaultWebHomeState();
+  hasHomeState=!!json.hasHomeState;
+  homeReadOnly=!!json.homeReadOnly||isWebHomeReadOnly(homeState);
+  webLocalUnspannedDirty=false;
+  cachedWebGrove=null;
+  state.WalkWaypoints=cleanWaypoints(state.WalkWaypoints);
   saveStoredWaypoints(state.WalkWaypoints);
-  const serverFav = tryParseFavoriteSpot(state.FavoriteWalkSpot);
-  state.FavoriteWalkSpot = serverFav.ok ? serverFav.normalized : null;
+  const fav=tryParseFavoriteSpot(state.FavoriteWalkSpot);
+  state.FavoriteWalkSpot=fav.ok?fav.normalized:null;
   saveStoredFavoriteSpot(state.FavoriteWalkSpot);
   let carryTicks = 0;
   for (const values of getWorkDayMap().values()) {
@@ -3531,13 +3579,13 @@ async function reloadData() {
 }
 
 (async function init() {
-  try {
+  $('retryLocal').onclick=()=>window.location.reload();
+  try{
+    const field=document.querySelector('meta[name="forestime-session"]');
+    localToken=field?.content||'';
+    field?.remove();
+    if(!/^[a-f0-9]{64}$/.test(localToken))throw Error('session');
     await reloadData();
     bindEvents();
-  } catch {
-    const note=document.createElement('p');
-    note.className='card';
-    note.textContent='社区档案无法打开，请从本机启动脚本重新进入。未覆盖历史。 / Unable to open the community profile. Restart the local launcher. Your files were not overwritten.';
-    document.body.replaceChildren(note);
-  }
+  }catch{blockLoading();}
 })();

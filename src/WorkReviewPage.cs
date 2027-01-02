@@ -156,6 +156,7 @@ namespace Forestime
             if (entry == null || entry.Mode == TimerMode.Alarm || entry.Outcome == NoteOutcome.Active ||
                 !Notes.Entries.Contains(entry) || value < 0 || value >= TaskEntry.ResultLabels.Length || value == (int)entry.Achievement) return;
             entry.Achievement = (WorkResult)value;
+            UpdatePlannedOutcome(entry);
             if (editedNote == entry) C<ComboBox>("NoteAchievement").SelectedIndex = value;
             if (popupNote == entry && popupAchievement != null) popupAchievement.SelectedIndex = value;
             if (popupNote == entry && popupContinue != null)
@@ -665,6 +666,7 @@ namespace Forestime
             pane.Button(nav, "上一周", delegate { if (start > DateTime.MinValue.AddDays(7)) start = start.AddDays(-7); refreshWeeklyPane(); }, false);
             var forward = pane.Button(nav, "下一周", delegate { start = start.AddDays(7); refreshWeeklyPane(); }, false);
             pane.Button(nav, "核对这周计划", delegate { OpenPlanCheck(start); }, false);
+            pane.Button(nav,L("计划复盘","Review plans"),delegate {OpenReflection(PlanScale.Week,start);},false);
             var body = new StackPanel(); pane.Body.Children.Add(body);
             refreshWeeklyPane = delegate
             {
@@ -681,7 +683,7 @@ namespace Forestime
                     string weekFrom = LocalFiles.Day(start);
                     string weekTo = LocalFiles.Day(start.AddDays(6));
                     var projRows = new StackPanel();
-                    projRows.Children.Add(ToolPane.Label("本摘要仅在本机显示；发送给 MiMo 的项目名称与明细默认保持关闭。", false));
+                    projRows.Children.Add(ToolPane.Label(L("本摘要仅在本机显示，默认不发送项目名称与明细。","This summary stays local. Project details are excluded by default."), false));
                     int shownProjects = 0;
                     foreach (var p in Projects.AllProjects())
                     {

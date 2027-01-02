@@ -6,8 +6,9 @@
 // completely isolated from Traveler gait/flight/idle/emote/IK loops.
 
 import * as T from './three.module.min.js';
-import { sampleClipAt } from './coachclips.js';
-import { makeOutfit, sneaker, porch } from './coachart.js';
+import { sampleClipAt, slerpQuat } from './coachclips.js';
+import { makeOutfit, sneaker, porch, handSurface, legProfile, batchCoachDetails } from './coachart.js';
+import { stepBandIds } from './coachbands.js';
 
 export const COACH_CHAIR_SEAT_Y = 0.450; // meters, stable wheel-less wooden chair seat height
 export const COACH_WALL_PLANE_Z = -0.640; // meters, solid porch wall front contact plane
@@ -33,6 +34,15 @@ const SHOE_SOLE = '#eef2ea'; // high-contrast flat sole so foot grounding is unm
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const mix = (a, b, t) => a + (b - a) * t;
 const safeIdx = i => (Number.isInteger(i) && i >= 0 && i < 4 ? i : 0);
+
+// 在自由伸展接近关节行程端点时平缓减速。接触墙面、地面与器械时仍用精确约束。
+function easeLimit(value,limit,band){
+  if(value<=limit-band)return value;
+  if(value>=limit+band)return limit;
+  const x=(limit+band-value)/(2*band);
+  return limit-band*x*x;
+}
+const ease=v=>{v=clamp(v);return v*v*(3-2*v);};
 
 // Base anthropometric dimensions at hScale = 1.0 (matches Traveler 1.80m stylized proportions)
 export const RIG_DIMS = Object.freeze({
@@ -153,21 +163,8 @@ export function resolveCoachScale(style = null) {
 function lowestFootCornerLocalY(pitch) {
   const c = Math.cos(pitch || 0);
   const s = Math.sin(pitch || 0);
-  let minY = Infinity;
-  // Profile extents of buildFootMesh: sole (-0.116, z in [-0.162, +0.074]), toe cap (-0.100, -0.178), ankle collar
-  const corners = [
-    [-0.116, -0.162],
-    [-0.116,  0.074],
-    [-0.100, -0.178],
-    [-0.036,  0.069],
-    [-0.041, -0.052],
-    [-0.041,  0.052]
-  ];
-  for (let i = 0; i < corners.length; i++) {
-    const ry = corners[i][0] * c - corners[i][1] * s;
-    if (ry < minY) minY = ry;
-  }
-  return minY;
+  // 与 sneaker 的真实鞋底共用边界。已移除的旧鞋头不再把俯卧撑的鞋尖垫离地面。
+  return -.116*c+(s<0?.162:-.074)*s;
 }
 
 /**
@@ -178,6 +175,19 @@ export function evaluateCoachKinematics(sample, style = null) {
   const { hScale, bWidth } = resolveCoachScale(style);
   let rig = sample.rig;
   const support = sample.support;
+  const tai=sample.clipId==='tai-chi-24',brocade=sample.clipId?.startsWith('baduanjin');
+  const flow=tai||brocade;
+  if(sample.clipId==='stand-quick-step'){
+    // 手臂经过双脚支撑的时段仍有惯性。保持原换步位置、落脚时点及左右顺序。
+    const t=sample.tSec-4,phase=t*Math.PI/1.25;
+    const swing=(sample.side.mirrored?-1:1)*ease(t/.58)*ease((40-t)/.58);
+    const lifted=(rig.footL.y-rig.footR.y)/.058;
+    const lead=swing*Math.sin(phase+.036)-lifted;
+    const follow=swing*Math.sin(phase-.15)-lifted;
+    const pitch=(q,a)=>quatMul([Math.sin(.5*a),0,0,Math.cos(.5*a)],q);
+    rig={...rig,armLQuat:pitch(rig.armLQuat,-.30*lead),armRQuat:pitch(rig.armRQuat,.30*lead),
+      elbowLQuat:pitch(rig.elbowLQuat,-.19*follow),elbowRQuat:pitch(rig.elbowRQuat,.19*follow)};
+  }
 
   const thighLen = RIG_DIMS.thighLen * hScale;
   const shinLen = RIG_DIMS.shinLen * hScale;
@@ -217,7 +227,9 @@ export function evaluateCoachKinematics(sample, style = null) {
   let pelvisZ = rig.pelvisPos[2] * hScale;
 
   // Wall posture: fixed stand-off foot anchor proportional to body reach so wall contact stays locked
-  const wallFootZ = COACH_WALL_PLANE_Z + 0.60 * hScale;
+  const hipBack=sample.clipId==='band-hip-back';
+  const supported=sample.clipId==='wall-heel-rise'||sample.clipId==='band-side-tap'||hipBack;
+  const wallFootZ = COACH_WALL_PLANE_Z + (supported?.46:.60)*hScale;
   if (posture === 'wall') {
     const leanShift = (rig.pelvisPos[2] - 0.04) * hScale;
     pelvisZ = wallFootZ + leanShift;
@@ -232,8 +244,9 @@ export function evaluateCoachKinematics(sample, style = null) {
   const resolveFootTarget = (sideSign, f) => {
     const x = f.x * hScale * bWidth;
     let z = f.z * hScale;
-    if (posture === 'wall') z = wallFootZ;
+    if (posture === 'wall') z = wallFootZ+(hipBack?f.z*hScale:0);
     let pitch = f.pitch || 0;
+    if(sample.clipId==='wall-heel-rise')z+=hScale*(.116*Math.sin(pitch)+.162*(Math.cos(pitch)-1));
     if (f.mode === 'floor') pitch = 0;
     else if (f.mode === 'floor_toe') pitch = clamp(pitch, -1.25, -0.75);
     const minCornerH = -lowestFootCornerLocalY(pitch) * hScale;
@@ -243,6 +256,18 @@ export function evaluateCoachKinematics(sample, style = null) {
     if (f.mode === 'swing') {
       soleY = Math.max(0, f.y * hScale);
       ankleY = soleY + minCornerH;
+      if(tai){
+        // 腾空后踝走连续弧线；鞋底的最低点由前掌换成后跟时，不把折角带给膝盖。
+        ankleY=Math.max(minCornerH,soleH+soleY);
+        soleY=ankleY-minCornerH;
+      }
+      if(hipBack){
+        // 踝点绕髋向后走弧线。以腿长反算高度，减小原本屈膝踢脚的分量。
+        const v=clamp(f.z/.218),dx=x-(pelvisX+sideSign*hipHalf);
+        const d0=Math.hypot(dx,pelvisY-soleH),reach=mix(d0,.832*hScale,v);
+        ankleY=Math.max(minCornerH,pelvisY-Math.sqrt(Math.max(0,reach*reach-dx*dx-(z-pelvisZ)**2)));
+        soleY=ankleY-minCornerH;
+      }
     } else if (f.mode === 'floor') {
       soleY = 0;
       ankleY = soleH;
@@ -261,12 +286,14 @@ export function evaluateCoachKinematics(sample, style = null) {
   if (posture === 'standing' || posture === 'wall') {
     const maxLegReach = thighLen + shinLen - (posture==='wall'?.0025:.006)*hScale;
     for (const ft of [footTargetL, footTargetR]) {
-      if (ft.mode === 'floor') {
+      if (ft.mode === 'floor'||(supported&&ft.mode==='toe_roll')||sample.clipId==='tai-chi-24') {
         const dx = ft.x - (pelvisX + ft.sideSign * hipHalf);
         const dz = ft.z - pelvisZ;
         const horiz2 = dx * dx + dz * dz;
         const maxDy = Math.sqrt(Math.max(0.04, maxLegReach * maxLegReach - horiz2));
-        pelvisY = posture==='wall'?ft.ankleY+maxDy:Math.min(pelvisY,ft.ankleY+maxDy);
+        if(sample.clipId==='wall-heel-rise')pelvisY=ft.ankleY+maxDy-.006*hScale;
+        else if(flow)pelvisY=easeLimit(pelvisY,ft.ankleY+maxDy,.012*hScale);
+        else pelvisY = posture==='wall'&&!supported?ft.ankleY+maxDy:Math.min(pelvisY,ft.ankleY+maxDy);
       }
     }
   }
@@ -295,6 +322,31 @@ export function evaluateCoachKinematics(sample, style = null) {
       return {hip,knee,ankle,soleY:0,reachError:0,mode:'floor_toe',pitch:ft.pitch,kneeContactY:null};
     };
     legL=lockToe(hipL,footTargetL);legR=lockToe(hipR,footTargetR);
+  }else if(sample.clipId==='band-knee-extend'||sample.clipId==='band-march'){
+    // 就座后先求两脚着地时的膝、踝，再绕膝伸腿或绕髋抬大腿。
+    // 两种操作的支撑脚完全不变，不能根据离地高度反求静止侧膝盖。
+    const extension=sample.clipId==='band-knee-extend';
+    const move=(hip,ft,f)=>{
+      const ik=solve2Bone3D(hip,[ft.x,soleH,ft.z],thighLen,shinLen,kneePole);
+      const v=clamp(f.y/(extension?.17:.1));
+      const swing=(point,center,rads)=>vecAdd(center,quatRotateVec([Math.sin(rads/2),0,0,Math.cos(rads/2)],vecSub(point,center)));
+      const angle=(extension?.93:.255)*v;
+      const knee=extension?ik.mid:swing(ik.mid,hip,angle);
+      const ankle=extension?swing(ik.end,knee,angle):vecAdd(ik.end,vecSub(knee,ik.mid));
+      // 先让鞋离地再翘起鞋尖，避免鞋跟支点穿地。
+      const pitch=extension?.62*v*v:0;
+      const soleY=ankle[1]+lowestFootCornerLocalY(pitch)*hScale;
+      // 脚踝略在膝后时，直接绕膝旋转会让鞋跟先压进地面。起脚时只把
+      // 踝点抬到最低净空，再由两段肢长反求膝位，落脚按原路径返回。
+      const clearance=.001*hScale*(1-Math.exp(-32*v));
+      if(extension&&soleY<clearance&&v>0){
+        const aligned=solve2Bone3D(hip,[ankle[0],ankle[1]+clearance-soleY,ankle[2]],thighLen,shinLen,kneePole);
+        return {hip,knee:aligned.mid,ankle:aligned.end,soleY:aligned.end[1]+lowestFootCornerLocalY(pitch)*hScale,
+          reachError:aligned.reachError,mode:ft.mode,pitch,kneeContactY:null};
+      }
+      return {hip,knee,ankle,soleY,reachError:ik.reachError,mode:ft.mode,pitch,kneeContactY:null};
+    };
+    legL=move(hipL,footTargetL,rig.footL);legR=move(hipR,footTargetR,rig.footR);
   }else if (posture === 'floor_knees') {
     // Knee-supported modified pushup: knee sphere bottom sits strictly at y = 0.000m,
     // and pitched shoe toe tips rest strictly at y = 0.000m (zero mesh below floor mat!).
@@ -311,7 +363,8 @@ export function evaluateCoachKinematics(sample, style = null) {
     legL = { hip: hipL, knee: kL, ankle: aL, soleY: 0, reachError: 0, mode: 'floor_toe', pitch: toePitch, kneeContactY: 0 };
     legR = { hip: hipR, knee: kR, ankle: aR, soleY: 0, reachError: 0, mode: 'floor_toe', pitch: toePitch, kneeContactY: 0 };
   } else {
-    const spread=sample.clipId==='band-seated'?.06+.32*rig.bandTension:0;
+    const spread=sample.clipId==='band-seated'?.06+.32*rig.bandTension:
+      sample.clipId?.startsWith('baduanjin')?clamp((rig.footR.x-rig.footL.x-.196)*1.28):0;
     const ikL = solve2Bone3D(hipL, [footTargetL.x, footTargetL.ankleY, footTargetL.z], thighLen, shinLen, spread?[-spread,.15,-1]:kneePole);
     const ikR = solve2Bone3D(hipR, [footTargetR.x, footTargetR.ankleY, footTargetR.z], thighLen, shinLen, spread?[spread,.15,-1]:kneePole);
     // Floor mat physically prevents knee sphere (radius = kneeRadius) from penetrating below y = 0 during floor transitions!
@@ -324,16 +377,52 @@ export function evaluateCoachKinematics(sample, style = null) {
   }
 
   // 4. Solve bilateral arms (either FK SLERP quaternions OR analytical 2-bone IK for wall/floor contact!)
-  const shoulderL = vecAdd(chestPos, quatRotateVec(chestWorldQ, [-shHalf, 0, 0]));
-  const shoulderR = vecAdd(chestPos, quatRotateVec(chestWorldQ, [shHalf, 0, 0]));
+  const id=sample.clipId,time=sample.tSec;
+  const phase=id==='stand-shoulder-rolls'?clamp((time<20?time-8:time-20)/6):0;
+  const circle=(1-Math.cos(phase*Math.PI*2))*.5;
+  const load=/^(band-|stand-scapula)/.test(id)?rig.bandTension:0;
+  const gripRise=id==='band-front-raise'||id==='band-lateral-raise';
+  // 脚底固定的弯举保持上臂靠身。坐姿舒背先引导肩带，再完成前臂的回程。
+  const tensionPull=id==='band-curl'?.06*load:id==='band-seated-open'?.14*load:gripRise?0:.28*load;
+  const retraction=clamp((rig.scapula||0)+tensionPull+.5*circle,-1,1);
+  const shoulderAt=side=>{
+    const contraction=.012*retraction*hScale;
+    let rise=(-.008*retraction+.023*circle+(gripRise?.022*load:0))*hScale;
+    let trace=(.033*retraction-.029*Math.sin(phase*Math.PI*2)*circle)*hScale;
+    let span=shHalf-contraction;
+    if(flow){
+      // 肩胛骨跟着高举、前推和开弓移动，避免所有抬臂都围绕一个固定球心。
+      const [x,y,z]=side===-1?rig.gestureL:rig.gestureR;
+      const high=ease((y+.035)/.44),out=ease((side*x-.29)/.45);
+      const reach=ease((-z-.23)/.32)*(1-(rig.thigh||0));
+      rise+=hScale*(.026*high-.006*reach-.006);
+      trace-=hScale*(.025*reach+.007*high);
+      span+=hScale*(.012*out-.013*high-.007*reach);
+    }
+    return vecAdd(chestPos,quatRotateVec(chestWorldQ,[side*span,rise,trace]));
+  };
+  const shoulderL=shoulderAt(-1),shoulderR=shoulderAt(1);
 
   let armL, armR;
   let wallContactErrorL = 0, wallContactErrorR = 0;
   let floorHandErrorL = 0, floorHandErrorR = 0;
 
+  // 以腿轴建立局部掌面，掌根连同指节贴随裤面。弯腿或外展不再使手掌悬空。
+  const thighRest=(leg,at)=>{
+    const axis=vecSub(leg.knee,leg.hip);
+    const yaw=-Math.atan2(axis[0],-axis[2]);
+    const pitch=Math.PI/2+Math.asin(clamp(axis[1]/thighLen,-1,1));
+    const angle=(pitch-(at>.3?.077:.08))/2;
+    const handQ=quatMul([0,Math.sin(yaw/2),0,Math.cos(yaw/2)],
+      [Math.sin(angle),0,0,Math.cos(angle)]);
+    const height=kneeRadius*legProfile(at+.075)+.02175*hScale;
+    const wrist=vecAdd(vecAdd(leg.hip,vecScale(axis,at)),quatRotateVec(handQ,[0,0,-height]));
+    return {wrist,handQ};
+  };
   if (posture === 'wall') {
     // 两掌沿连续弧线靠墙、离墙，肘部由同一骨链解算，避免在半程突然换姿势。
-    let join = clamp(Math.min(sample.tSec / 8, (46 - sample.tSec) / 4));
+    let join = hipBack?1:supported?clamp(Math.min(sample.tSec/5,(sample.durationSec-2-sample.tSec)/4)):
+      clamp(Math.min(sample.tSec / 8, (46 - sample.tSec) / 4));
     join = join*join*(3-2*join);
     const spread = rig.handWallSpread * hScale * bWidth;
     const wallY = clamp(rig.handWallY * hScale, 0.95 * hScale, 1.50 * hScale);
@@ -376,27 +465,101 @@ export function evaluateCoachKinematics(sample, style = null) {
   } else if (rig.handIKMode==='calm') {
     // 从肩带空间求肘部下垂的圆弧。腕部单独取向，前臂在弯曲时不会穿过胸口。
     const resolveGesture=(side,shoulder,local,wristQ)=>{
-      const target=vecAdd(chestPos,quatRotateVec(chestWorldQ,vecScale(local,hScale)));
-      const pole=quatRotateVec(chestWorldQ,[side*.42,-1,.11]);
+      let target=vecAdd(chestPos,quatRotateVec(chestWorldQ,vecScale(local,hScale)));
+      let pole=quatRotateVec(chestWorldQ,[side*.42,-1,.11]);
+      let handQ=quatMul(chestWorldQ,wristQ);
+      if(sample.clipId?.startsWith('baduanjin')){
+        const leg=side===-1?legL:legR;
+        const bow=rig.bow,above=ease((local[1]+.065)/.43);
+        pole=quatRotateVec(chestWorldQ,[side*(.52+above*.61+bow*.83),-.94+bow*.98,.72-.52*above]);
+        // 第五式的手随大腿移动，第六式用膝外侧作目标，避免缩放后穿过膝盖。
+        if(rig.thigh>0){
+          const anchor=thighRest(leg,.396);
+          target=target.map((v,k)=>mix(v,anchor.wrist[k],rig.thigh));
+          handQ=slerpQuat(handQ,anchor.handQ,rig.thigh);
+        }
+        if(rig.reach>0){
+          const anchor=vecAdd(leg.knee,[side*.105*hScale,.106*hScale,-.026*hScale]);
+          target=target.map((v,k)=>mix(v,anchor[k],rig.reach));
+          const a=.68*side;
+          handQ=slerpQuat(handQ,[0,Math.sin(a),0,Math.cos(a)],rig.reach);
+        }
+      }
+      if(flow){
+        const delta=vecSub(target,shoulder),length=vecLen(delta);
+        const desired=easeLimit(length,upperArm+forearm-.008*hScale,.033*hScale);
+        if(desired<length)target=vecAdd(shoulder,vecScale(delta,desired/length));
+      }
       const ik=solve2Bone3D(shoulder,target,upperArm,forearm,pole);
-      const handQ=quatMul(chestWorldQ,wristQ);
       const palm=vecAdd(ik.end,quatRotateVec(handQ,[0,-.055*hScale,-.01*hScale]));
-      return {shoulder,elbow:ik.mid,wrist:ik.end,palm,handQ,ikMode:'gesture',reachError:ik.reachError};
+      return {shoulder,elbow:ik.mid,wrist:ik.end,palm,handQ,ikMode:'gesture',press:rig.thigh,reachError:ik.reachError};
     };
     armL=resolveGesture(-1,shoulderL,rig.gestureL,rig.wristLQuat);
     armR=resolveGesture(1,shoulderR,rig.gestureR,rig.wristRQuat);
-  } else if(sample.clipId==='band-seated') {
+  } else if(['stand-palm-press','band-chest-press','band-triceps','ring-gentle-squeeze-proto'].includes(sample.clipId)){
+    // 动作和器械共用胳膊末端的掌心锚点。每段先卸力再转移握点。
+    const load=rig.pressLoad||0,pin=rig.pinShift||0;
+    const lerpPoint=(a,b,t)=>a.map((v,k)=>mix(v,b[k],t));
+    const solve=(side,shoulder)=>{
+      let wrist,handQ,elbow,pole=[side*.61,-.96,.16],grip=true,reachError=0;
+      const scaled=v=>vecScale(v,hScale);
+      if(sample.clipId==='stand-palm-press'){
+        wrist=vecAdd(chestPos,scaled([side*(.0193+.081*(1-load)),-.113+.010*load,-.268-.035*load]));
+        // 掌心局部 +Z 指向对侧，两掌平行，接触时手腕保持中立。
+        const a=-side*Math.PI/4;
+        handQ=[Math.sin(a),0,Math.cos(a),0];grip=false;
+      }else if(sample.clipId==='band-chest-press'){
+        wrist=vecAdd(chestPos,scaled([side*(.223-.045*load)*bWidth,-.134+.031*load,-.204-.306*load]));
+        pole=[side*.76,-1,.48];
+        const a=(1.35+.16*load)/2;
+        handQ=quatMul([Math.sin(a),0,0,Math.cos(a)],[0,-side*.58,0,.814616474]);
+      }else if(sample.clipId==='band-triceps'){
+        const work=clamp(-side*pin),lock=clamp(side*pin);
+        const base=vecAdd(pelvisPos,scaled([side*.158*bWidth,.138,-.236]));
+        const leg=side>0?legL:legR;
+        const across=vecAdd(leg.hip,vecScale(vecSub(leg.knee,leg.hip),.42));
+        across[1]+=kneeRadius+.044*hScale;
+        across[0]+=side*.024*hScale;
+        const foreAngle=1.29-1.55*load,axis=vecNorm([side*.34,-.92,.28]);
+        const workingElbow=vecAdd(shoulder,vecScale(axis,upperArm));
+        const extended=vecAdd(workingElbow,vecScale([0,-Math.cos(foreAngle),-Math.sin(foreAngle)],forearm));
+        wrist=lerpPoint(lerpPoint(base,across,lock),extended,work);
+        if(work>.999999)elbow=workingElbow;
+        // 极向取自固定上臂，与伸展段的终点解连续。
+        pole=lerpPoint([side*.69,-.43,.42],axis,work);
+        const a=mix(1.39,foreAngle,work)/2;
+        handQ=quatMul([Math.sin(a),0,0,Math.cos(a)],[0,side*.19*work,0,Math.sqrt(1-(.19*work)**2)]);
+      }else{
+        // 19–26 秒双手靠近，在 22.5 秒交接握力圈。不能仅靠重新挂接手骨来换边。
+        const smooth=v=>{v=clamp(v);return v*v*(3-2*v);};
+        const t=sample.tSec,toCentre=smooth((t-19)/2.78),apart=smooth((t-23.22)/2.78);
+        const joined=toCentre-apart,handA=sample.side.mirrored?1:-1;
+        const holding=side===handA?1-apart:toCentre;
+        const rest=[side*.158,.14,-.218],up=[side*.214,.259,-.335];
+        const shift=lerpPoint(lerpPoint(rest,up,holding),[side*.046,.274,-.333],joined);
+        wrist=vecAdd(pelvisPos,scaled(shift));pole=[side*.85,-.83,.37];
+        const a=(1.66+.26*holding-.16*joined)/2;
+        const supinate=1.43*holding;
+        handQ=quatMul([Math.sin(a),0,0,Math.cos(a)],[0,-side*Math.sin(supinate),0,Math.cos(supinate)]);
+        grip=false;
+      }
+      if(!elbow){
+        const ik=solve2Bone3D(shoulder,wrist,upperArm,forearm,pole);
+        elbow=ik.mid;wrist=ik.end;reachError=ik.reachError;
+      }
+      const palm=vecAdd(wrist,quatRotateVec(handQ,scaled(grip?[0,-.063,.026]:[0,-.054,.017])));
+      const ring=sample.clipId==='ring-gentle-squeeze-proto';
+      const holding=ring?clamp((side===(sample.side.mirrored?1:-1)?24.9-sample.tSec:sample.tSec-20.1)/1.27):0;
+      return {shoulder,elbow,wrist,palm,handQ,grip,ikMode:'held',reachError,
+        ringWeight:holding*holding*(3-2*holding),squeeze:ring?clamp(rig.ringSqueeze):0,
+        press:sample.clipId==='stand-palm-press'?load:0};
+    };
+    armL=solve(-1,shoulderL);armR=solve(1,shoulderR);
+  } else if(sample.clipId==='band-seated'||rig.handIKMode==='thigh') {
     // 掌根随大腿近端走，指尖停在环带之前。肘部向后微张，避开身体两侧。
     const restOnThigh=(side,shoulder,leg)=>{
-      const axis=vecSub(leg.knee,leg.hip);
-      const wrist=vecAdd(leg.hip,vecScale(axis,.225));
-      wrist[0]+=side*.021*hScale;
-      wrist[1]+=1.09*kneeRadius+.024*hScale;
+      const {wrist,handQ}=thighRest(leg,.218);
       const ik=solve2Bone3D(shoulder,wrist,upperArm,forearm,[side*.58,-.4,.77]);
-      const yaw=-Math.atan2(axis[0],-axis[2])*.45;
-      const pitch=Math.PI/2+Math.asin(clamp(axis[1]/thighLen,-1,1))-.13;
-      const handQ=quatMul([0,Math.sin(yaw/2),0,Math.cos(yaw/2)],
-        [Math.sin(pitch/2),0,0,Math.cos(pitch/2)]);
       const palm=vecAdd(ik.end,quatRotateVec(handQ,[0,-.05*hScale,.015*hScale]));
       return {shoulder,elbow:ik.mid,wrist:ik.end,palm,handQ,ikMode:'thigh',reachError:ik.reachError};
     };
@@ -415,7 +578,7 @@ export function evaluateCoachKinematics(sample, style = null) {
     const handLQ = quatMul(foreLQ, rig.wristLQuat);
     const handRQ = quatMul(foreRQ, rig.wristRQuat);
     // 手指屈向局部 +Z。将弹力带穿过掌心和卷起的手指之间，外旋时手腕与前臂保持同向。
-    const grip=sample.clipId==='band-open'||sample.clipId==='band-rotation';
+    const grip=sample.clipId==='band-open'||sample.clipId==='band-rotation'||sample.clipId==='band-seated-open'||stepBandIds.has(sample.clipId);
     const anchor=vecScale(grip?[0,-.063,.026]:[0,-.055,-.01],hScale);
     const palmL = vecAdd(wristL, quatRotateVec(handLQ,anchor));
     const palmR = vecAdd(wristR, quatRotateVec(handRQ,anchor));
@@ -457,17 +620,81 @@ export function evaluateCoachKinematics(sample, style = null) {
     ? Math.abs((pelvisY - pelvisBot) - COACH_CHAIR_SEAT_Y)
     : 0;
 
-  // Low-band face clearance (D_band safety metric)
-  let bandFaceClearanceM = Infinity;
-  if (support.leftHand === 'band' && support.rightHand === 'band') {
-    const midBand = vecScale(vecAdd(armL.palm, armR.palm), 0.5);
-    const sag = mix(0.16, 0.008, clamp(rig.bandTension, 0, 1)) * hScale;
-    midBand[1] -= sag;
-    bandFaceClearanceM = Math.min(
-      vecLen(vecSub(armL.palm, facePos)),
-      vecLen(vecSub(armR.palm, facePos)),
-      vecLen(vecSub(midBand, facePos))
-    );
+  // 弹力带中心线由同一组抓握点和足底锚点生成，供渲染、预览和接触检测共用。
+  let bandFaceClearanceM = Infinity,footBand=null,trainingBand=null;
+  const spring=clamp(rig.bandTension||0),offload=(1-spring)**2;
+  if(stepBandIds.has(id)){
+    // 中足底部横段不随手臂滑动。带子在鞋外缘分两段弧线平缓上折。
+    const edge=(leg,side)=>[leg.ankle[0]+side*.059*hScale,.001*hScale,leg.ankle[2]-.044*hScale];
+    footBand=[armL.palm,edge(legL,-1),edge(legR,1),armR.palm];
+  }
+  if((support.leftHand==='band'&&support.rightHand==='band')||footBand){
+    const along=(a,b,t)=>a.map((v,k)=>mix(v,b[k],t));
+    // 在拇指或小指一侧确定带子的出口。长段从出口开始受力，避免在拳外折出直角。
+    const exit=(arm,sign)=>{
+      // 推胸的带子由掌根向后牵引，绷紧时保持手背至腋下的直线。
+      if(id==='band-chest-press')return arm.palm;
+      const direction=footBand&&id!=='band-lateral-raise'?sign:-sign;
+      const span=id==='band-triceps'?.053:.044;
+      return vecAdd(arm.palm,quatRotateVec(arm.handQ,[direction*span*hScale,0,0]));
+    };
+    const l=exit(armL,-1),r=exit(armR,1);
+    const pointAt=i=>{
+      if(footBand){
+        if(i>=16&&i<=20)return along(footBand[1],footBand[2],(i-16)/4);
+        const sign=i<16?-1:1,k=i<16?16-i:i-20;
+        const a=footBand[sign<0?1:2],b=sign<0?l:r;
+        // 脚侧加密采样，沿鞋底转过弧角。松弛段弯曲，伸展后逐渐拉直。
+        const u=k/16,t=u*(.168+.832*u),p=along(a,b,t);
+        const taper=ease((u-.042)/.24)*(1-t),arc=Math.sin(Math.PI*t);
+        const lift=ease((u-.127)/.214);
+        p[0]=mix(a[0],p[0],lift)+sign*((.005+.011*offload)*taper+.016*offload*arc)*hScale;
+        const sway=id==='band-curl'?.005*offload*Math.sin(3.4*time-2*t):0;
+        p[2]=mix(a[2],p[2],lift)-(.018*offload+sway)*arc*hScale;
+        return p;
+      }
+      if(id==='band-chest-press'){
+        // 手端由腋下绕向背部，其余带面贴合上衣后侧截面，不让弹力带穿胸。
+        const n=Math.max(9,Math.min(27,i)),theta=(n-18)*Math.PI/18;
+        const p=vecAdd(chestPos,quatRotateVec(chestWorldQ,[Math.sin(theta)*.183*bWidth*hScale,
+          -.14*hScale,(Math.cos(theta)*.144+.013)*hScale]));
+        if(n===i)return p;
+        const t=(i<9?i:36-i)/9,a=along(i<9?l:r,p,t);
+        const curve=Math.sin(t*Math.PI)*hScale;
+        a[1]-=(.003+.063*offload)*curve;
+        a[0]+=(i<9?-1:1)*(.004+.031*offload)*curve;
+        return a;
+      }
+      const t=i/36,p=along(l,r,t),arc=4*t*(1-t);
+      if(id==='band-triceps'){
+        // 固定侧跨过膝上，伸展侧绕过大腿外缘，以免从上方掠入腿部。
+        const side=-rig.pinShift,v=clamp(Math.abs(side));
+        p[0]+=side*.099*arc*arc*hScale;
+        p[1]+=hScale*(.025*v-.045*(1-v))*arc;
+        p[2]-=.038*arc*hScale;
+      }else{
+        // 带中段受张力上提，回程有轻微阻尼摆动。取绝对时间，暂停时不累积。
+        const sag=.007+.138*offload;
+        p[1]-=arc*(sag+.004*offload*Math.sin(5*time-2*t))*hScale;
+        p[2]-=arc*(.006+.015*offload+.005*offload*Math.sin(4*time+3*t))*hScale;
+      }
+      return p;
+    };
+    trainingBand=Array.from({length:37},(_,i)=>{
+      if(id==='band-chest-press')return pointAt(i);
+      const edge=Math.min(i,36-i),left=i<18,b=left?l:r;
+      const palm=left?armL.palm:armR.palm;
+      if(edge===0)return palm;
+      if(edge===1)return along(palm,b,.78);
+      const source=Math.max(0,edge-2*ease((9-edge)/6));
+      if(edge===2)return along(along(palm,b,.96),pointAt(left?.34:35.66),.32);
+      return pointAt(left?source:36-source);
+    });
+    for(let j=1;j<trainingBand.length;j++){
+      const p=trainingBand[j-1],delta=vecSub(trainingBand[j],p);
+      const t=clamp(vecDot(vecSub(facePos,p),delta)/Math.max(1e-9,vecDot(delta,delta)));
+      bandFaceClearanceM=Math.min(bandFaceClearanceM,vecLen(vecSub(facePos,vecAdd(p,vecScale(delta,t)))));
+    }
   }
 
   return {
@@ -489,7 +716,7 @@ export function evaluateCoachKinematics(sample, style = null) {
     fingerCurlR: rig.fingerCurlR,
     thumbOpposeL: rig.thumbOpposeL,
     thumbOpposeR: rig.thumbOpposeR,
-    bandTension: rig.bandTension,
+    bandTension: rig.bandTension,footBand,trainingBand,
     ringSqueeze: rig.ringSqueeze,
     ringRigSide: rig.ringRigSide,
     metrics: {
@@ -536,9 +763,11 @@ export function auditClipContacts(clip, opts = {}) {
   let minBandFaceClearanceM = Infinity;
   let totalFrames = 0;
   let violations = 0;
+  let peakAnchorDriftM = 0;
 
   for (const st of scales) {
     for (const mirrored of mirroredValues) {
+      let anchors;
       for (let t = 0; t <= clip.durationSec + 1e-6; t += dt) {
         const sample = sampleClipAt(clip, Math.min(t, clip.durationSec), { mirrored });
         const kin = evaluateCoachKinematics(sample, st);
@@ -550,7 +779,17 @@ export function auditClipContacts(clip, opts = {}) {
         if (m.wallDriftM > peakWallDriftM) peakWallDriftM = m.wallDriftM;
         if (m.seatGapM > peakSeatGapM) peakSeatGapM = m.seatGapM;
         if (m.bandFaceClearanceM < minBandFaceClearanceM) minBandFaceClearanceM = m.bandFaceClearanceM;
-        if (!m.withinBounds) violations++;
+        // 地面示范的脚尖和膝盖在固定支撑点上旋转。相对同身材同方向的第一帧核验整段漂移。
+        let drift=0;
+        if(clip.cameraPreset==='side_floor'){
+          const points=[kin.legL.ankle,kin.legR.ankle,kin.armL.palm,kin.armR.palm];
+          if(clip.posture==='floor_knees')points.push(kin.legL.knee,kin.legR.knee);
+          if(!anchors)anchors=points;
+          drift=Math.max(...points.map((pt,i)=>vecLen(vecSub(pt,anchors[i]))),
+            Math.abs(kin.legL.soleY),Math.abs(kin.legR.soleY),m.floorHandErrorM);
+          peakAnchorDriftM=Math.max(peakAnchorDriftM,drift);
+        }
+        if (!m.withinBounds || !(drift<=COACH_CONTACT_THRESHOLDS.footDriftMaxM)) violations++;
       }
     }
   }
@@ -560,6 +799,7 @@ export function auditClipContacts(clip, opts = {}) {
     totalFrames,
     violations,
     pass: violations === 0,
+    peakAnchorDriftM,
     peakFootDriftM,
     peakFloorPenetrationM,
     peakWallPenetrationM,
@@ -580,6 +820,7 @@ const _vDir = new T.Vector3();
 const _vMid = new T.Vector3();
 const _upY = new T.Vector3(0, 1, 0);
 const _qTmp = new T.Quaternion();
+const _qThumb = new T.Quaternion();
 
 function makeMat(hex, shininess = 18) {
   return new T.MeshPhongMaterial({
@@ -601,74 +842,63 @@ function orientLimbSegment(mesh, pA, pB, radiusScaleX = 1, radiusScaleZ = 1) {
   mesh.scale.set(radiusScaleX, len, radiusScaleZ);
 }
 
-function buildArticulatedHand(sideSign, skinMat, accentMat) {
+// 指节长度固定。每节两端以圆角相接，转动时不露出断口。
+function digit(parent,length,radius){
+  const pivot=new T.Group(),r=Math.min(radius,.45*length);
+  const mesh=new T.Mesh(new T.CapsuleGeometry(r,length-r*.78,4,10),parent.skin);
+  mesh.scale.x=radius/r;
+  mesh.position.y=-length*.5;
+  pivot.add(mesh);pivot.skin=parent.skin;pivot.segment=length;
+  parent.add(pivot);return pivot;
+}
+function buildArticulatedHand(sideSign,skinMat,accentMat) {
   const wrist = new T.Group();
   wrist.name = sideSign < 0 ? 'coach_wrist_L' : 'coach_wrist_R';
+  wrist.skin=skinMat;
+  const cuff=handSurface(wrist,skinMat,accentMat);
+  const thumbRoot=digit(wrist,.034,.0115);
+  thumbRoot.position.set(-sideSign*.026,-.023,.001);
+  const thumbTipPivot=digit(thumbRoot,.026,.009);
+  thumbTipPivot.position.y=-.034;
 
-  // Palm block + rounded heel of hand (flat palm pad faces local +Z/-Z cleanly for wall/floor contact)
-  const palmMesh = new T.Mesh(new T.SphereGeometry(1, 16, 12), skinMat);
-  palmMesh.scale.set(.037,.051,.019);
-  palmMesh.position.set(0, -0.038, 0);
-  palmMesh.castShadow = true;
-  wrist.add(palmMesh);
-
-  // Subtle wristband marker so wrist angle is clearly readable at 2m!
-  const band = new T.Mesh(new T.CylinderGeometry(0.030, 0.028, 0.024, 12), accentMat);
-  band.position.set(0, 0.008, 0);
-  wrist.add(band);
-
-  // Articulated Opposable Thumb (2-segment)
-  const thumbRoot = new T.Group();
-  thumbRoot.position.set(-sideSign * 0.032, -0.026, -0.010);
-  const thumbProx = new T.Mesh(new T.CylinderGeometry(0.010, 0.009, 0.034, 8), skinMat);
-  thumbProx.position.set(0, -0.017, 0);
-  thumbRoot.add(thumbProx);
-  const thumbTipPivot = new T.Group();
-  thumbTipPivot.position.set(0, -0.034, 0);
-  const thumbDist = new T.Mesh(new T.CylinderGeometry(0.0085, 0.007, 0.026, 8), skinMat);
-  thumbDist.position.set(0, -0.013, 0);
-  thumbTipPivot.add(thumbDist);
-  thumbRoot.add(thumbTipPivot);
-  wrist.add(thumbRoot);
-
-  // Grouped Articulated Fingers: index, middle, ring+pinky
-  const makeFingerGroup = (xOff, width, len1, len2) => {
-    const proxPivot = new T.Group();
-    proxPivot.position.set(xOff, -0.074, 0);
-    const seg1 = new T.Mesh(new T.CapsuleGeometry(.008, len1-.009, 4, 9), skinMat);
-    seg1.scale.x=width/.016;
-    seg1.position.set(0, -len1 * 0.5, 0);
-    proxPivot.add(seg1);
-    const distPivot = new T.Group();
-    distPivot.position.set(0, -len1, 0);
-    const seg2 = new T.Mesh(new T.CapsuleGeometry(.007, len2-.009, 4, 9), skinMat);
-    seg2.scale.x=width/.016;
-    seg2.position.set(0, -len2 * 0.5, 0);
-    distPivot.add(seg2);
-    proxPivot.add(distPivot);
-    wrist.add(proxPivot);
-    return { proxPivot, distPivot };
+  const finger=(x,y,r,l1,l2,l3)=>{
+    const proxPivot=digit(wrist,l1,r),distPivot=digit(proxPivot,l2,.95*r);
+    const tipPivot=digit(distPivot,l3,.868*r);
+    proxPivot.position.set(x*sideSign,-y,.0025);
+    distPivot.position.y=-l1;
+    tipPivot.position.y=-l2;
+    return {proxPivot,distPivot,tipPivot,r};
   };
+  const indexFinger=finger(-.023,.076,.00835,.029,.019,.015);
+  const middleFinger=finger(-.006,.078,.0085,.032,.021,.016);
+  const ringPinky=finger(.011,.076,.00785,.030,.019,.015);
+  const pinky=finger(.026,.071,.00685,.025,.016,.013);
+  return {wrist,cuff,thumbRoot,thumbTipPivot,indexFinger,middleFinger,ringPinky,pinky,sideSign,
+    digits:[indexFinger,middleFinger,ringPinky,pinky]};
+}
 
-  const indexFinger = makeFingerGroup(-sideSign * 0.022, 0.016, 0.034, 0.026);
-  const middleFinger = makeFingerGroup(-sideSign * 0.003, 0.017, 0.038, 0.028);
-  const ringPinky = makeFingerGroup(sideSign * 0.019, 0.026, 0.032, 0.024);
-
-  // Grip ring socket anchored cleanly inside palm between opposable thumb and fingers (E_ring)
-  const ringSocket = new T.Group();
-  ringSocket.position.set(-sideSign * 0.004, -0.064, -0.030);
-  wrist.add(ringSocket);
-
-  return {
-    wrist,
-    thumbRoot,
-    thumbTipPivot,
-    indexFinger,
-    middleFinger,
-    ringPinky,
-    ringSocket,
-    sideSign
+// 与网格共享握力圈截面。在四指所在切片上依次取指根、中节、远节对圆弧的切线。
+// 每一帧仅依赖当前挤压量和手心坐标，暂停、换手和跳转不需要缓存上一帧。
+const ringR=.036,ringTube=.0095;
+function ringForm(sq){
+  return {x:1+.116*sq,y:1-.345*sq,z:1+.075*sq,cy:-.059,cz:.0252+.0034*sq,tilt:.054-.033*sq};
+}
+function cradle(fg,sq){
+  const {x,y,z}=fg.proxPivot.position,form=ringForm(sq);
+  const arc=ringR*form.y*Math.sqrt(Math.max(0,1-(x/(ringR*form.x))**2));
+  let dy=y-form.cy+arc*Math.cos(form.tilt),dz=form.cz-z-arc*Math.sin(form.tilt);
+  const k=clamp(sq/.85),edge=Math.abs(x)/.026;
+  const tube=ringTube*form.z-.00355*k*(1-edge)+.0009*edge**4;
+  const reach=(bone,r,angle)=>{
+    const opening=Math.asin(clamp((tube+r)/Math.hypot(dy,dz)));
+    const limit=Math.atan2(dz,dy)-opening;
+    const a=clamp(angle,0,Math.max(0,limit));
+    dy-=Math.cos(a)*bone.segment;dz-=Math.sin(a)*bone.segment;return a;
   };
+  const a=reach(fg.proxPivot,fg.r,.19+.91*k);
+  const b=reach(fg.distPivot,.95*fg.r,a+.16+1.36*k);
+  const c=reach(fg.tipPivot,.868*fg.r,b+.09+.94*k);
+  return [a,b-a,c-b];
 }
 
 export class CoachRig {
@@ -691,7 +921,6 @@ export class CoachRig {
     this.root.name = 'CoachRig';
 
     this._materials = [];
-    this._geometries = [];
     this._peakMetrics = null;
     this._lastMetrics = null;
     this._blinkPhase = 0;
@@ -717,6 +946,14 @@ export class CoachRig {
     this.cheekMat = this._trackMat(makeMat('#d8897e', 6));
     this.bandMat = this._trackMat(makeMat('#5cb892', 20));
     this.ringMat = this._trackMat(makeMat('#e4964c', 28));
+    this.focusAuraMat = this._trackMat(new T.MeshBasicMaterial({
+      color: new T.Color('#f4c86a'),
+      transparent: true,
+      opacity: 0.34,
+      side: T.DoubleSide,
+      depthTest: false,
+      depthWrite: false
+    }));
   }
 
   _buildBody() {
@@ -728,41 +965,69 @@ export class CoachRig {
     this.handL = buildArticulatedHand(-1, this.skinMat, this.trimMat);
     this.handR = buildArticulatedHand(1, this.skinMat, this.trimMat);
     this.root.add(this.handL.wrist, this.handR.wrist);
+    for(const node of [this.headNode,this.torsoNode,...this.gazes,this.footL,this.footR,
+      this.handL.wrist,this.handR.wrist])batchCoachDetails(node);
+    const auraGeo = new T.RingGeometry(0.068, 0.108, 24);
+    this.focusAuras = [0, 1].map(() => {
+      const m = new T.Mesh(auraGeo, this.focusAuraMat);
+      m.visible = false;
+      m.renderOrder = 6;
+      this.root.add(m);
+      return m;
+    });
   }
 
   _buildProps() {
-    // 1. Anchored Resistance Band (D_band prototype: 16-segment catenary curve between palm anchors)
-    this.bandGroup = new T.Group();
-    this.bandGroup.visible = false;
-    this.bandSegments = [];
-    const segGeo = new T.CylinderGeometry(0.011, 0.011, 1, 8);
-    this._geometries.push(segGeo);
-    for (let i = 0; i < 16; i++) {
-      const m = new T.Mesh(segGeo, this.bandMat);
-      m.position.set(0, 0.9, 0);
-      m.scale.setScalar(0.001);
-      m.castShadow = true;
-      this.bandGroup.add(m);
-      this.bandSegments.push(m);
+    // 带面使用固定顶点池。两条缝边与中间的反光细线能分辨带子的朝向。
+    const strip=new T.BufferGeometry(),index=[],rgb=[];
+    const trim=['#cd5526','#f98636','#ffb469','#ff9645','#fee1a3','#c84c1e',
+                '#e56928','#ffb168','#ff9e44','#ffac5c','#f98e49','#f0642d'].map(c=>new T.Color(c));
+    strip.setAttribute('position',new T.BufferAttribute(new Float32Array(37*12*3),3).setUsage(T.DynamicDrawUsage));
+    for(let row=0;row<37;row++){
+      const shade=row===2||row===34?.62:1;
+      for(const c of trim)rgb.push(c.r*shade,c.g*shade,c.b*shade);
+      if(row<36)for(let col=0;col<12;col++){
+        const a=12*row+col,b=a+12,other=12*row+(col+1)%12;
+        index.push(a,other,b,b,other,other+12);
+      }
     }
-    this.root.add(this.bandGroup);
+    for(let i=0;i<5;i++)for(const a of [0,36*12]){
+      const b=a+i,c=a+11-i;
+      index.push(b,b+1,c,c,b+1,c-1);
+    }
+    strip.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+    strip.setIndex(index);
+    this.longBand=new T.Mesh(strip,this._trackMat(new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})));
+    this.longBand.frustumCulled=false;this.longBand.visible=false;this.root.add(this.longBand);
     // 环带沿双腿上方的两个半圆和两段直线闭合。复用顶点，始终随大腿运动。
-    const belt=new T.BufferGeometry(), idx=[], colors=[];
-    const weave=['#be532b','#ffa557','#ffad5f','#d36631'].map(c=>new T.Color(c));
-    belt.setAttribute('position',new T.BufferAttribute(new Float32Array(26*4*3),3));
+    const belt=new T.BufferGeometry(),idx=[],colors=[],uv=[];
+    const weave=['#a03920','#fa923c','#ffab57','#ad4024'].map(c=>new T.Color(c));
+    belt.setAttribute('position',new T.BufferAttribute(new Float32Array(26*4*3),3).setUsage(T.DynamicDrawUsage));
     for(let i=0;i<26;i++){
       for(const c of weave)colors.push(c.r,c.g,c.b);
+      uv.push(0,0,.109,0,.891,0,1,0);
       for(let j=0;j<3;j++){
         const a=i*4+j,b=(a+4)%104;idx.push(a,a+1,b,b,a+1,b+1);
       }
     }
     belt.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-    belt.setIndex(idx);this._geometries.push(belt);
-    this.loopBand=new T.Mesh(belt,this._trackMat(new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})));
+    belt.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    belt.setIndex(idx);
+    // 织边使用小型一维纹理。随环带一起拉伸，无额外绘制或逐帧纹理上传。
+    const braid=new Uint8Array(64*4);
+    for(let i=0;i<64;i++){
+      const edge=Math.min(i,63-i),v=edge<3?114:edge===6||edge===7?255:edge===10?132:204;
+      braid.set([v,v,v,255],i*4);
+    }
+    const trimMap=new T.DataTexture(braid,64,1);
+    trimMap.magFilter=trimMap.minFilter=T.LinearFilter;
+    trimMap.needsUpdate=true;
+    this.loopBand=new T.Mesh(belt,this._trackMat(new T.MeshLambertMaterial({map:trimMap,vertexColors:true,side:T.DoubleSide})));
     this.loopBand.frustumCulled=false;this.loopBand.visible=false;this.root.add(this.loopBand);
 
+
     // 2. Elastic Grip Ring (E_ring prototype: mounts in active palm socket & deforms with squeeze!)
-    this.ringMesh = new T.Mesh(new T.TorusGeometry(0.036, 0.0095, 12, 24), this.ringMat);
+    this.ringMesh = new T.Mesh(new T.TorusGeometry(ringR,ringTube,16,56),this.ringMat);
     this.ringMesh.position.set(0, 0.9, 0);
     this.ringMesh.scale.setScalar(0.001);
     this.ringMesh.castShadow = true;
@@ -818,7 +1083,7 @@ export class CoachRig {
   _applyHandArticulation(hand, armData, curl, thumbOppose, hScale) {
     hand.wrist.position.set(armData.wrist[0], armData.wrist[1], armData.wrist[2]);
     hand.wrist.scale.setScalar(hScale);
-    if(armData.ikMode==='floor')hand.wrist.position.y-=.019*hScale;
+    if(armData.ikMode==='floor')hand.wrist.position.y-=.023*hScale;
     if(armData.ikMode==='wall')hand.wrist.position.z-=.013*hScale;
     if(armData.ikMode==='approach')hand.wrist.position.z-=.013*hScale*armData.join;
 
@@ -836,24 +1101,53 @@ export class CoachRig {
       hand.wrist.quaternion.set(armData.handQ[0], armData.handQ[1], armData.handQ[2], armData.handQ[3]);
     }
 
-    const s = hand.sideSign;
-    const c = clamp(curl, 0, 1);
-    const th = clamp(thumbOppose, 0, 1);
+    const s=hand.sideSign,c=clamp(curl),th=clamp(thumbOppose);
+    // 腕带始终垂直于前臂。将前臂轴变换到手掌局部，保留掌撑时的腕部位移。
+    const inv=_qTmp.copy(hand.wrist.quaternion).invert();
+    const axis=_vA.fromArray(armData.elbow).sub(_vB.fromArray(armData.wrist)).normalize().applyQuaternion(inv);
+    hand.cuff.position.copy(_vB).sub(hand.wrist.position).divideScalar(hScale).applyQuaternion(inv).addScaledVector(axis,.037);
+    hand.cuff.quaternion.setFromUnitVectors(_upY,axis);
 
-    // 绕腕部局部 X 轴向掌心收拢，第二指节包住带面。
-    const proxAngle = -c * (armData.grip?1.49:1.12);
-    const distAngle = -c * (armData.grip?1.69:.95);
-    for (const fg of [hand.indexFinger, hand.middleFinger, hand.ringPinky]) {
-      fg.proxPivot.rotation.set(proxAngle, 0, 0);
-      fg.distPivot.rotation.set(distAngle, 0, 0);
+    const flat=armData.press||(armData.ikMode==='wall'||armData.ikMode==='floor'||armData.ikMode==='thigh'?1:armData.join||0);
+    const ring=armData.ringWeight||0,sq=armData.squeeze||0;
+    for(let i=0;i<4;i++){
+      const fg=hand.digits[i],{proxPivot:a,distPivot:b,tipPivot:d}=fg;
+      const stagger=(i-1.45)*(armData.grip?.021:.054);
+      let m=c*(armData.grip?1.36:1.035)*(1+stagger);
+      let n=c*(armData.grip?1.30:1.03)*(1+stagger),p=c*(armData.grip?.79:.62);
+      if(ring){
+        const [x,y,z]=cradle(fg,sq);
+        m=mix(m,x,ring);n=mix(n,y,ring);p=mix(p,z,ring);
+      }
+      if(flat){
+        // 支撑面位于局部 z=19mm。按各指长度微调伸展幅度，避免指腹悬空。
+        const target=Math.asin((.019-a.position.z-.868*fg.r)/(a.segment+b.segment+d.segment));
+        m=mix(m,target,flat);n*=1-flat;p*=1-flat;
+      }
+      a.rotation.set(-m,0,s*stagger*mix((1-c)*.59,.82,flat)*(1-ring));
+      b.rotation.x=-n;d.rotation.x=-p;
     }
-    // Thumb opposes across palm toward index/middle pads
-    if(armData.grip){
-      hand.thumbRoot.rotation.set(-1.21*th,0,s*.19);
-      hand.thumbTipPivot.rotation.set(.52,0,s*.54);
-    }else{
-      hand.thumbRoot.rotation.set(-th * 0.62, s * (0.28 + th * 0.58), s * (0.24 - th * 0.42));
-      hand.thumbTipPivot.rotation.set(-th * 0.55, 0, 0);
+    // 大鱼际先外展，再绕带面或圈的侧缘向食指收拢。
+    const root=hand.thumbRoot,tip=hand.thumbTipPivot;
+    const a=armData.grip?-1.21*th:-.62*th;
+    const b=armData.grip?0:.28+th*.58;
+    const d=armData.grip?.19:-.44+.26*th;
+    root.rotation.set(mix(a,-.204,flat),s*b*(1-flat),s*mix(d,-.67,flat));
+    tip.rotation.set(mix(armData.grip?.52:-.55*th,.015,flat),0,s*(armData.grip?.54:.17));
+    if(ring){
+      const az=.63+.28*sq,ax=.34-.17*sq,dx=.074+.087*sq,dz=.71+.041*sq;
+      _vA.set(-s*Math.cos(ax)*Math.cos(az),-Math.sin(ax),Math.cos(ax)*Math.sin(az));
+      root.quaternion.slerp(_qTmp.setFromUnitVectors(_vDir.set(0,-1,0),_vA),ring);
+      _vA.set(s*Math.cos(dz)*Math.sin(dx),-Math.sin(dz),Math.cos(dz)*Math.cos(dx));
+      _qTmp.setFromUnitVectors(_vDir,_vA);
+      _qTmp.premultiply(_qThumb.copy(root.quaternion).invert());
+      tip.quaternion.slerp(_qTmp,ring);
+    }else if(armData.grip){
+      // 拇指压在弯曲的手指外缘，掌内保留穿带空间。
+      _vA.set(s*.001,-.012,.031).normalize();
+      root.quaternion.setFromUnitVectors(_vDir.set(0,-1,0),_vA);
+      _vA.set(s*.017,-.015,.014).normalize();
+      tip.quaternion.setFromUnitVectors(_vDir,_vA).premultiply(_qThumb.copy(root.quaternion).invert());
     }
   }
 
@@ -881,18 +1175,76 @@ export class CoachRig {
     this.headNode.position.set(kin.headPos[0], kin.headPos[1], kin.headPos[2]);
     this.headNode.quaternion.set(kin.headWorldQ[0], kin.headWorldQ[1], kin.headWorldQ[2], kin.headWorldQ[3]);
     this.headNode.scale.setScalar(hScale);
+    const sec=sample.tSec,id=sample.clipId;
+    const ring=id==='ring-gentle-squeeze-proto',band=id.startsWith('band-');
+    const flow=id==='tai-chi-24'||id.startsWith('baduanjin');
+    const busy=ring||band||flow;
+    let follow=0,lower=0;
     if(!soft && sample.posture!=='wall' && !sample.posture.startsWith('floor')){
-      this.torsoNode.scale.z*=1+.012*Math.sin(sample.tSec*1.5);
-      this.headNode.rotation.x+=.012*Math.sin(sample.tSec*1.5-.7);
+      // 视线随手先行，头部只跟随一小段。双手交接时经正中转向另一侧。
+      const phase=sec*1.46+.19*Math.sin(sec*.43);
+      if(ring){
+        follow=(sample.side.mirrored?1:-1)*(1-2*ease((sec-18.65)/6.8));
+        lower=.68+.29*ease((sec-18.3)/2.9)*ease((26.3-sec)/3.1);
+      }else if(band){
+        follow=-(sample.rig.pinShift||0)*.83;
+        lower=.28+.37*(1-kin.bandTension);
+      }else if(flow){
+        const handL=kin.armL.palm,handR=kin.armR.palm;
+        follow=clamp((handL[0]+handR[0]-2*kin.chestPos[0])/(hScale*.69),-1,1);
+        lower=clamp((kin.chestPos[1]-(handL[1]+handR[1])*.5)/(hScale*.67),-.66,.53)*.6;
+      }
+      const chestCycle=flow?Math.sin(sec*(id==='tai-chi-24'?1.47:1.148)):band?.55*Math.sin(phase)+.45*(1-2*kin.bandTension):Math.sin(phase);
+      this.torsoNode.scale.z*=1+.018*chestCycle;
+      this.headNode.rotateY(-follow*(flow?.045:.097));
+      this.headNode.rotateX(.012*Math.sin(phase-.7)-.134*lower);
     }
+    const blink=soft?1:1-.91*Math.max(0,Math.cos(sec*1.17+.18*Math.sin(sec*.56)+.5))**198;
+    for(const eg of this.eyeGroups)eg.scale.y=blink;
+    const glance=soft?0:(busy?.00075:.0024)*Math.sin(sec*.79+.3)+.0038*follow;
+    const focusY=soft?0:.00088*Math.cos(sec*.67)-.0046*lower;
+    for(const eye of this.gazes)eye.position.set(glance,focusY,0);
 
-    // Gentle calm eye blink (disabled in reduced-motion / soft mode)
-    const blink = soft ? 1 : 1 - 0.92 * Math.pow(Math.max(0, Math.cos(sample.tSec * 1.18 + 0.6)), 220);
-    for (const eg of this.eyeGroups) eg.scale.y = blink;
+    // Subtle target-area focus halo (only active during live play when focusParts provided and !soft)
+    if (this.focusAuras) {
+      const parts = opts.playing === true && !soft && sample.phase === 'active' && Array.isArray(opts.focusParts) ? opts.focusParts : null;
+      if (!parts || !parts.length) {
+        this.focusAuras[0].visible = false;
+        this.focusAuras[1].visible = false;
+      } else {
+        const pulse = 0.88 + 0.18 * Math.sin(sec * 2.4);
+        this.focusAuraMat.opacity = 0.22 + 0.16 * (0.5 + 0.5 * Math.sin(sec * 2.4));
+        const has = k => parts.includes(k);
+        let p0 = null, p1 = null, sc = 1;
+        if(has('hands')||id==='seated-forearm'){p0=kin.armL.palm;p1=kin.armR.palm;sc=.78;}
+        else if(has('arms')&&(id.includes('curl')||id.includes('triceps'))){p0=kin.armL.elbow;p1=kin.armR.elbow;sc=.86;}
+        else if(has('chest') && (id.includes('press')||id.includes('pushup')||id==='seated-chest-open')){p0=kin.chestPos;sc=1.25;}
+        else if(has('arms')||has('back')){p0=kin.armL.shoulder;p1=kin.armR.shoulder;sc=.92;}
+        else if(has('chest')){p0=kin.chestPos;sc=1.25;}
+        else if (has('ankles')) { p0 = kin.legL.ankle; p1 = kin.legR.ankle; sc = 0.78; }
+        else if (has('legs')) { p0 = kin.legL.knee; p1 = kin.legR.knee; sc = 0.95; }
+        else if(has('torso')){p0=kin.pelvisPos;sc=1.32;}
+        // 全身套路和站桩不标示单一肌群，提示双脚支撑位置。
+        else if(has('full')){p0=kin.legL.ankle;p1=kin.legR.ankle;sc=.74;}
+        const pts = [p0, p1];
+        for (let i = 0; i < 2; i++) {
+          const a = this.focusAuras[i], pt = pts[i];
+          if (pt) {
+            a.visible = true;
+            a.position.set(pt[0], pt[1], pt[2]);
+            a.scale.setScalar(hScale * sc * pulse);
+          } else {
+            a.visible = false;
+          }
+        }
+      }
+    }
 
     // 2. Legs & High-Contrast Feet
     const rThigh = 0.068 * hScale * mix(1, bWidth, 0.5);
     const rShin = 0.052 * hScale * mix(1, bWidth, 0.4);
+    this.legShapeL(kin.legL.hip,kin.legL.knee,kin.legL.ankle,rThigh);
+    this.legShapeR(kin.legR.hip,kin.legR.knee,kin.legR.ankle,rThigh);
     orientLimbSegment(this.thighL.mesh, kin.legL.hip, kin.legL.knee, rThigh, rThigh);
     orientLimbSegment(this.thighR.mesh, kin.legR.hip, kin.legR.knee, rThigh, rThigh);
     orientLimbSegment(this.shinL.mesh, kin.legL.knee, kin.legL.ankle, rShin, rShin);
@@ -918,15 +1270,20 @@ export class CoachRig {
     // 3. Arms & Articulated Hands
     const rArm = 0.048 * hScale * mix(1, bWidth, 0.45);
     const rFore = 0.038 * hScale * mix(1, bWidth, 0.35);
+    this.armShapeL(kin.armL.shoulder,kin.armL.elbow,kin.armL.wrist,rArm);
+    this.armShapeR(kin.armR.shoulder,kin.armR.elbow,kin.armR.wrist,rArm);
     orientLimbSegment(this.upperArmL.mesh, kin.armL.shoulder, kin.armL.elbow, rArm, rArm);
     orientLimbSegment(this.upperArmR.mesh, kin.armR.shoulder, kin.armR.elbow, rArm, rArm);
     orientLimbSegment(this.forearmL.mesh, kin.armL.elbow, kin.armL.wrist, rFore, rFore);
     orientLimbSegment(this.forearmR.mesh, kin.armR.elbow, kin.armR.wrist, rFore, rFore);
 
-    this.upperArmL.joint.position.set(...kin.armL.shoulder);
-    this.upperArmL.joint.scale.setScalar(rArm * 1.22);
-    this.upperArmR.joint.position.set(...kin.armR.shoulder);
-    this.upperArmR.joint.scale.setScalar(rArm * 1.22);
+    // 肩部过渡片朝向衣领，不再由袖顶凸出单独的球形关节。
+    for(const [patch,arm,side] of [[this.upperArmL.joint,kin.armL,-1],[this.upperArmR.joint,kin.armR,1]]){
+      patch.quaternion.copy(this.torsoNode.quaternion);
+      _vA.set(-side*.021,-.008,0).multiplyScalar(hScale).applyQuaternion(patch.quaternion);
+      patch.position.fromArray(arm.shoulder).add(_vA);
+      patch.scale.set(rArm*1.37,rArm*.836,rArm*1.27);
+    }
     this.forearmL.joint.position.set(...kin.armL.elbow);
     this.forearmL.joint.scale.setScalar(rFore * 1.06);
     this.forearmR.joint.position.set(...kin.armR.elbow);
@@ -934,67 +1291,102 @@ export class CoachRig {
 
     this._applyHandArticulation(this.handL, kin.armL, kin.fingerCurlL, kin.thumbOpposeL, hScale);
     this._applyHandArticulation(this.handR, kin.armR, kin.fingerCurlR, kin.thumbOpposeR, hScale);
+    if(sample.clipId?.startsWith('baduanjin')){
+      // 开弓时食指向上，拇指自然打开，余指保持弯曲。
+      for(const [hand,open] of [[this.handL,sample.rig.indexOpenL],[this.handR,sample.rig.indexOpenR]]){
+        hand.indexFinger.proxPivot.rotation.x*=1-open;
+        hand.indexFinger.distPivot.rotation.x*=1-open;
+        hand.indexFinger.tipPivot.rotation.x*=1-open;
+        hand.thumbRoot.rotation.z-=hand.sideSign*.27*open;
+      }
+    }
 
-    // 4. D_band Prototype Prop: Anchored Catenary Band between Left & Right Palm Anchors
-    const showBand = sample.support.leftHand === 'band' && sample.support.rightHand === 'band';
-    this.bandGroup.visible = showBand;
-    this.loopBand.visible=sample.clipId==='band-seated';
+    // 宽带相对切线投影并平行传递，端点在弯指之间收窄。中段随负荷收束。
+    const route=kin.trainingBand;
+    this.longBand.visible=!!route;
+    if(route){
+      const pos=this.longBand.geometry.attributes.position;
+      const width=(.0215-.0035*clamp(kin.bandTension))*hScale;
+      const profile=[-1,-.86,-.74,.66,.86,1];
+      let previous;
+      for(let i=0;i<route.length;i++){
+        const p=route[i],tangent=vecNorm(vecSub(route[Math.min(36,i+1)],route[Math.max(0,i-1)]));
+        const edge=clamp(Math.min(i,36-i)/4);
+        let ref=[0,1,.13];
+        if(kin.footBand){
+          const shoe=clamp((8-Math.abs(i-18))/4);
+          ref=[mix(.67,0,shoe)*(i<18?-1:1),0,mix(.61,1,shoe)];
+        } else if(sample.clipId==='band-triceps')ref=[.09,1,.13];
+        const fold=Math.min(i,36-i);
+        if(fold<3)ref=quatRotateVec((i<18?kin.armL:kin.armR).handQ,sample.clipId==='band-chest-press'?[1,0,0]:[0,1,0]);
+        if(i===3||i===34)previous=null;
+        let across=vecSub(ref,vecScale(tangent,vecDot(ref,tangent)));
+        if(vecLen(across)<.05)across=previous||[1,0,0];
+        if(previous&&vecDot(across,previous)<0)across=vecScale(across,-1);
+        across=vecNorm(across);
+        if(kin.footBand&&i>=16&&i<=20)across=[0,0,1];
+        previous=across;
+        const half=width*(.32+.68*ease((fold-1.5)/4.5));
+        // 对侧边缘正对镜头时也必须看得到织带。两条封闭边随张力略微变薄，
+        // 脚下压紧处单独限厚，不能沿负 Y 轴穿过地板。
+        const normal=vecNorm(vecCross(tangent,across));
+        const thick=Math.min(.0044*hScale*(1-.18*clamp(kin.bandTension))*(.72+.28*edge),
+          Math.max(.00025,p[1]-.0001));
+        for(let j=0;j<6;j++){
+          const v=profile[j]*half,x=p[0]+v*across[0],y=p[1]+v*across[1],z=p[2]+v*across[2];
+          pos.setXYZ(12*i+j,x+thick*normal[0],Math.max(0,y+thick*normal[1]),z+thick*normal[2]);
+          pos.setXYZ(12*i+11-j,x-thick*normal[0],Math.max(0,y-thick*normal[1]),z-thick*normal[2]);
+        }
+      }
+      pos.needsUpdate=true;
+    }
+    const ankleBand=['band-side-tap','band-hip-back','band-knee-extend'].includes(sample.clipId);
+    this.loopBand.visible=sample.clipId==='band-seated'||sample.clipId==='band-march'||sample.clipId==='band-loop-step'||ankleBand;
     if(this.loopBand.visible){
       const pos=this.loopBand.geometry.attributes.position;
       for(let j=0;j<2;j++){
         const leg=j?kin.legL:kin.legR;
         // 花边和带面分别沿大腿取截面，腿张开时远近两侧不会悬空。
         for(let edge=0;edge<4;edge++){
-          const along=[.865,.845,.66,.64][edge];
-          const x=mix(leg.hip[0],leg.knee[0],along),y=mix(leg.hip[1],leg.knee[1],along),z=mix(leg.hip[2],leg.knee[2],along);
-          const radius=rThigh*(1.005+.18*(.865-along))+(edge===0||edge===3?0:.003*hScale);
+          const centre=ankleBand?.697:.752;
+          const reach=ankleBand?[.078,.061,-.061,-.078][edge]:[.1125,.0925,-.0925,-.1125][edge];
+          const along=centre+reach*(1-.103*clamp(kin.bandTension));
+          const a0=ankleBand?leg.knee:leg.hip,a1=ankleBand?leg.ankle:leg.knee;
+          const x=mix(a0[0],a1[0],along),y=mix(a0[1],a1[1],along),z=mix(a0[2],a1[2],along);
+          const rim=edge===0||edge===3;
+          const thickness=(rim?.00175:.00315)-.00034*clamp(kin.bandTension);
+          const radius=rThigh*legProfile(along+(ankleBand?1:0))+hScale*thickness;
+          // 在各自腿骨的正交截面内求外侧和切向，伸腿、抬膝和后伸时环带随肢段转动。
+          const other=j?kin.legR:kin.legL;
+          const b0=ankleBand?other.knee:other.hip,b1=ankleBand?other.ankle:other.knee;
+          const axis=vecNorm(vecSub(a1,a0)),towards=vecSub([x,y,z],b0.map((q,k)=>mix(q,b1[k],along)));
+          const tangent=vecNorm(vecCross(axis,towards)),outside=vecNorm(vecCross(tangent,axis));
           for(let k=0;k<=12;k++){
-            const a=(k/12+j)*Math.PI,i=(13*j+k)*4+edge;
-            pos.setXYZ(i,x+Math.sin(a)*radius*1.07,y+Math.cos(a)*radius,z);
+            const a=k/12*Math.PI,i=(13*j+k)*4+edge;
+            const offset=vecAdd(vecScale(outside,Math.sin(a)*radius),vecScale(tangent,Math.cos(a)*radius));
+            pos.setXYZ(i,x+offset[0],y+offset[1],z+offset[2]);
           }
         }
       }
       pos.needsUpdate=true;
+      this.loopBand.geometry.computeVertexNormals();
     }
-    if (showBand) {
-      const p0 = kin.armL.palm;
-      const p1 = kin.armR.palm;
-      const tension = clamp(kin.bandTension, 0, 1);
-      const sag = mix(0.16, 0.008, tension) * hScale;
-      // Subtle color shift from calm sage (slack) to warm amber-teal (under gentle tension)
-      this.bandMat.color.setRGB(.90+.10*tension,.235+.19*tension,.038);
-      const N = this.bandSegments.length;
-      let prev = p0;
-      for (let i = 1; i <= N; i++) {
-        const u = i / N;
-        const drop = 4 * u * (1 - u) * sag;
-        const cur = [
-          mix(p0[0], p1[0], u),
-          mix(p0[1], p1[1], u) - drop,
-          mix(p0[2], p1[2], u) - 0.02 * Math.sin(u * Math.PI) * hScale
-        ];
-        orientLimbSegment(this.bandSegments[i - 1], prev, cur, 1.0, 0.35);
-        prev = cur;
-      }
-    }
-
-    // 5. E_ring Prototype Prop: Deformable Elastic Grip Ring inside Active Palm Socket
-    const showRing = kin.ringRigSide === 'left' || kin.ringRigSide === 'right';
-    this.ringMesh.visible = showRing;
-    if (showRing) {
-      const targetHand = kin.ringRigSide === 'left' ? this.handL : this.handR;
-      if (this.ringMesh.parent !== targetHand.ringSocket) {
-        targetHand.ringSocket.add(this.ringMesh);
-      }
-      const sq = clamp(kin.ringSqueeze, 0, 1);
-      // Volume-preserving elliptical squeeze matching finger closure & full round release
-      this.ringMesh.position.set(0, 0, 0);
-      this.ringMesh.rotation.set(-.16, .15, 0);
-      this.ringMesh.scale.set(1 + 0.16 * sq, 1 - 0.28 * sq, 1.0);
-    } else if (this.ringMesh.parent !== this.root) {
-      this.root.add(this.ringMesh);
-      this.ringMesh.position.set(0, 0.9, 0);
-      this.ringMesh.scale.setScalar(0.001);
+    // 手环在相遇的两掌之间完成交接，两个握点都由当前骨架实时算出。
+    const showRing=sample.clipId==='ring-gentle-squeeze-proto';
+    this.ringMesh.visible=showRing;
+    if(showRing){
+      const first=sample.side.mirrored?kin.armR:kin.armL,second=first===kin.armR?kin.armL:kin.armR;
+      const blend=clamp((sample.tSec-21.53)/1.94),u=blend*blend*(3-2*blend);
+      const sq=clamp(kin.ringSqueeze);
+      const form=ringForm(sq);
+      const centre=a=>vecAdd(a.wrist,quatRotateVec(a.handQ,[0,form.cy*hScale,form.cz*hScale]));
+      const a=centre(first),b=centre(second);
+      this.ringMesh.position.set(...a.map((n,i)=>mix(n,b[i],u)));
+      // 两掌边缘较掌心薄，圈体横移时顺势下沉约 1.5 mm。
+      this.ringMesh.position.y-=.0015*hScale*4*u*(1-u);
+      this.ringMesh.quaternion.fromArray(slerpQuat(first.handQ,second.handQ,u));
+      this.ringMesh.rotateX(form.tilt);
+      this.ringMesh.scale.set(form.x*hScale,form.y*hScale,form.z*hScale);
     }
 
     // 6. Update Contact-Error Telemetry (V34)
@@ -1033,12 +1425,11 @@ export class CoachRig {
   }
 
   dispose() {
+    this.loopBand.material.map.dispose();
     this.root.traverse(obj => {
       if (obj.geometry) obj.geometry.dispose();
     });
-    for (const g of this._geometries) g.dispose();
     for (const m of this._materials) m.dispose();
-    this._geometries.length = 0;
     this._materials.length = 0;
     this.root.clear();
   }
@@ -1095,10 +1486,53 @@ function buildStableChair() {
     chair.add(post);
   }
   const backSlat = new T.Mesh(new T.BoxGeometry(0.42, 0.16, 0.030), wood);
+  backSlat.name='coachSeatBack';
   backSlat.position.set(0, COACH_CHAIR_SEAT_Y + 0.36, 0.235);
   chair.add(backSlat);
 
   return chair;
+}
+
+// 日光方向固定。以最近一次更新阴影的姿态为基准，防止慢动作的误差逐帧累加。
+// 主视角照常逐帧绘制，脚下及手掌的接触阴影也逐帧跟随，不受这张光照图的影响。
+class CoachShadowPose {
+  constructor(rig,sun){
+    const reach=(sun.shadow.camera.right-sun.shadow.camera.left)/sun.shadow.mapSize.x;
+    this.tolerance=reach*.25;
+    // 各骨骼的局部包围半径，用来把旋转、缩放变化估算成位移。
+    this.parts=[
+      [rig.headNode,.28],[rig.torsoNode,.66],[rig.pelvisNode,.22],
+      [rig.handL.wrist,.17],[rig.handR.wrist,.17],[rig.footL,.22],[rig.footR,.22],
+      [rig.upperArmL.mesh,.36],[rig.upperArmR.mesh,.36],[rig.forearmL.mesh,.36],[rig.forearmR.mesh,.36],
+      [rig.thighL.mesh,.49],[rig.thighR.mesh,.49],[rig.shinL.mesh,.49],[rig.shinR.mesh,.49],
+      [rig.ringMesh,.07]
+    ].map(([node,radius])=>({node,radius,p:new T.Vector3(),q:new T.Quaternion(),s:new T.Vector3()}));
+  }
+  moved(){
+    const d=this.tolerance;
+    for(const {node,radius,p,q,s} of this.parts){
+      if(!node.visible)continue;
+      const shift=p.distanceTo(node.position);
+      if(shift>=d)return true;
+      const arc=2*Math.sqrt(Math.max(0,1-Math.abs(q.dot(node.quaternion))**2));
+      if(shift+radius*(arc+s.distanceTo(node.scale))>=d)return true;
+    }
+    return false;
+  }
+  update(sample,opts){
+    const age=sample.tSec-this.time;
+    if(this.id===sample.clipId&&this.posture===sample.posture&&this.mirror===sample.side.mirrored&&
+       this.soft===!!opts.soft&&age>=0&&age<.1&&(age===0||opts.playing)&&!this.moved())return false;
+    this.time=sample.tSec;
+    this.id=sample.clipId;
+    this.posture=sample.posture;
+    this.mirror=sample.side.mirrored;
+    this.soft=!!opts.soft;
+    for(const {node,p,q,s} of this.parts){
+      p.copy(node.position);q.copy(node.quaternion);s.copy(node.scale);
+    }
+    return true;
+  }
 }
 
 export class CoachStage {
@@ -1116,6 +1550,7 @@ export class CoachStage {
     this.renderer.toneMapping = T.NoToneMapping;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = T.PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate=false;
     this.scene = new T.Scene();
     this.scene.background = new T.Color('#dce8df'); // Calm bright daylight porch backdrop for 2m contrast
 
@@ -1140,8 +1575,73 @@ export class CoachStage {
     this._buildPorchEnvironment();
     this.rig = new CoachRig(opts.look, opts.style);
     this.scene.add(this.rig.root);
+    this.shadowPose=new CoachShadowPose(this.rig,sun);
+
+    // Free camera orbit / zoom interaction (drag to rotate, scroll to zoom, double-click to reset)
+    this._orbitYaw = 0;
+    this._orbitPitch = 0;
+    this._orbitZoom = 1;
+    this._cameraTarget = new T.Vector3(0, 0.84, 0);
+    this._drag = null;
+    this.onOrbitChange = typeof opts.onOrbitChange === 'function' ? opts.onOrbitChange : null;
+    this._bindOrbit();
 
     this.resize();
+  }
+
+  _bindOrbit() {
+    if (!this.canvas || typeof this.canvas.addEventListener !== 'function') return;
+    this._onPointerDown = e => {
+      if (e.button !== 0 || this.disposed) return;
+      this._drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      try { this.canvas.setPointerCapture?.(e.pointerId); } catch (_) {}
+    };
+    this._onPointerMove = e => {
+      if (!this._drag || e.pointerId !== this._drag.id || this.disposed) return;
+      const dx = e.clientX - this._drag.x, dy = e.clientY - this._drag.y;
+      this._drag.x = e.clientX; this._drag.y = e.clientY;
+      this._orbitYaw = clamp(this._orbitYaw - dx * 0.008, -Math.PI, Math.PI);
+      this._orbitPitch = clamp(this._orbitPitch + dy * 0.006, -0.45, 0.72);
+      this.onOrbitChange?.(this.isOrbited());
+    };
+    this._onPointerUp = e => {
+      if (!this._drag || e.pointerId !== this._drag.id) return;
+      try { this.canvas.releasePointerCapture?.(e.pointerId); } catch (_) {}
+      this._drag = null;
+    };
+    this._onWheel = e => {
+      if (this.disposed) return;
+      e.preventDefault();
+      this._orbitZoom = clamp(this._orbitZoom * (1 + Math.sign(e.deltaY) * 0.08), 0.65, 1.55);
+      this.onOrbitChange?.(this.isOrbited());
+    };
+    this._onDblClick = () => {
+      if (this.disposed || !this.isOrbited()) return;
+      this.resetOrbit();
+      this.onOrbitChange?.(false);
+    };
+    this.canvas.addEventListener('pointerdown', this._onPointerDown);
+    this.canvas.addEventListener('pointermove', this._onPointerMove);
+    this.canvas.addEventListener('pointerup', this._onPointerUp);
+    this.canvas.addEventListener('pointercancel', this._onPointerUp);
+    this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
+    this.canvas.addEventListener('dblclick', this._onDblClick);
+  }
+
+  isOrbited() {
+    return Math.abs(this._orbitYaw) > 1e-3 || Math.abs(this._orbitPitch) > 1e-3 || Math.abs(this._orbitZoom - 1) > 1e-3;
+  }
+
+  resetOrbit() {
+    this._orbitYaw = 0;
+    this._orbitPitch = 0;
+    this._orbitZoom = 1;
+    this._drag = null;
+  }
+
+  _look(x, y, z) {
+    this._cameraTarget.set(x, y, z);
+    this.camera.lookAt(x, y, z);
   }
 
   _buildPorchEnvironment() {
@@ -1182,6 +1682,9 @@ export class CoachStage {
    * Standing camera frames 76% figure height (strictly within 72%–80% V33 target) with full margin.
    */
   setCameraPreset(preset) {
+    if(this._kitPortrait){this.camera.clearViewOffset();this.camera.zoom=1;this._kitPortrait=false;}
+    this._inspection=0;this.camera.near=.05;
+    this.resetOrbit();
     this.cameraPreset = preset || 'front_standing';
     this._updateCamera();
   }
@@ -1199,44 +1702,84 @@ export class CoachStage {
     const d = Math.max(baseDist, horizDist);
 
     const p = this.cameraPreset;
-    if (p === 'seated_band') {
+    if(p==='side_squat'){
+      this.camera.position.set(.917*d,1.100*hScale,-.42*d);this._look(0,.84*hScale,0);
+    }else if(p==='side_press'||p==='side_elbow'){
+      const ds=Math.max(.91*baseDist,.96*horizDist);
+      this.camera.position.set((p==='side_press'?.92:.48)*ds,1.093*hScale,(p==='side_press'?-.45:-.90)*ds);
+      this._look(0,.63*hScale,-.113*hScale);
+    }else if(p==='band_wide'||p==='band_oblique'||p==='band_knee'){
+      const wide=p==='band_wide',a=wide?.125:p==='band_knee'?.32:.65;
+      const ds=Math.max(baseDist*.88,horizDist*(wide?1.13:.94));
+      this.camera.position.set(Math.sin(a)*ds,(p==='band_knee'?1.35:1.11)*hScale,-Math.cos(a)*ds);
+      this._look(0,.66*hScale,-.18*hScale);
+    } else if(p==='rear_hip'){
+      this.camera.position.set(.41*d,1.32*hScale,.95*d);
+      this._look(0,.86*hScale,-.14*hScale);
+    } else if (p === 'seated_legs') {
+      // 斜前方展示屈伸膝的纵深，保留双脚和座椅支撑点。
+      const ds = Math.max(baseDist*.95,horizDist*.92);
+      this.camera.position.set(.29*ds,1.19*hScale,-.96*ds);
+      this._look(0,.62*hScale,-.25*hScale);
+    } else if (p === 'seated_turn') {
+      this.camera.position.set(0,1.15*hScale,-Math.max(baseDist*.9,horizDist*.92));
+      this._look(0,.64*hScale,-.06*hScale);
+    } else if (p === 'seated_hands') {
+      // 同时看清双手，不必盯着角落的小画面。椅面和放松时的双手也在画面中。
+      const ds = Math.max(baseDist*.58,horizDist*.54);
+      this.camera.position.set(.05*hScale,.96*hScale,-ds);
+      this._look(0,.94*hScale,-.11*hScale);
+    } else if (p === 'standing_oblique') {
+      // 微侧视角使前举和弯举的轨迹清楚，避免正面透视下手臂被前臂遮挡。
+      this.camera.position.set(.43*d,1.03*hScale,-.90*d);
+      this._look(0,.86*hScale,-.08*hScale);
+    } else if (p === 'seated_band') {
       // 固定在稍高的三分之四正面，手掌、环带和脚底都要留在上下操作条之间。
       const ds = Math.max(baseDist*.89,horizDist*.92);
       this.camera.position.set(.71*hScale,1.64*hScale,-ds);
-      this.camera.lookAt(0,.63*hScale,-.11*hScale);
+      this._look(0,.63*hScale,-.11*hScale);
     } else if (p === 'front_seated' || p === 'seated_ring_inset') {
       // Angled front-3/4 so head, all 4 wheel-less chair legs & both flat shoe soles sit 100% clear of chrome
       const ds = Math.max(baseDist * 0.90, horizDist * 0.92);
       this.camera.position.set(0.76 * hScale, 0.98 * hScale, -ds);
-      this.camera.lookAt(0, 0.64 * hScale, -0.05);
+      this._look(0, 0.64 * hScale, -0.05);
+    } else if (p === 'brocade') {
+      const ds=Math.max(1.19*baseDist,1.24*horizDist);
+      this.camera.position.set(0,1.03*hScale,-ds);
+      this._look(0,.97*hScale,0);
     } else if (p === 'front_calm') {
       this.camera.position.set(.12*hScale,1.02*hScale,-d*1.02);
-      this.camera.lookAt(0,.873*hScale,0);
+      this._look(0,.873*hScale,0);
+    } else if(p==='rear_tap'){
+      this.camera.position.set(d*.37,1.12*hScale,d*.98);
+      this._look(0,.86*hScale,-.19);
     } else if (p === 'side_front_wall') {
       // Camera sits strictly on the OPEN coach side of COACH_WALL_PLANE_Z (-0.64m) looking oblique-side:
       // keeps head crown ndcTopY <= 0.82 (never clipped!) AND shoe soles clear above bottom bar!
       const dw = Math.max(3.98 * hScale, horizDist * 1.02);
       this.camera.position.set(dw * 0.92, 1.04 * hScale, 0.34 * dw);
-      this.camera.lookAt(0, 0.88 * hScale, COACH_WALL_PLANE_Z * 0.48);
+      this._look(0, 0.88 * hScale, COACH_WALL_PLANE_Z * 0.48);
     } else if (p === 'side_floor') {
       // Fixed oblique side angle framing BOTH upright standing prep/exit (topNDC <= 0.85) AND floor mat pushup cleanly!
       const df = Math.max(3.78 * hScale, horizDist * 1.13);
       this.camera.position.set(df * 0.94, 1.15 * hScale, -df * 0.24);
-      this.camera.lookAt(0, 0.53 * hScale, .18*hScale);
+      this._look(0, 0.53 * hScale, .18*hScale);
     } else {
       // front_standing / front_band: straight-on fixed mirror view at 74% figure height with full head & sole margin
       this.camera.position.set(0, 0.94 * hScale, -d);
-      this.camera.lookAt(0, 0.84 * hScale, 0);
+      this._look(0, 0.84 * hScale, 0);
     }
     this.camera.updateProjectionMatrix();
   }
 
   resize() {
     if (this.disposed || !this.renderer || !this.canvas) return;
-    const w = Math.max(1, this.canvas.clientWidth || this.canvas.width || 640);
-    const h = Math.max(1, this.canvas.clientHeight || this.canvas.height || 360);
-    this.renderer.setPixelRatio(Math.min(1.6,Math.sqrt(2150000/(w*h)),typeof devicePixelRatio === 'number' ? devicePixelRatio : 1));
-    this.renderer.setSize(w, h, false);
+    const w = Math.max(1, this.canvas.clientWidth || this.width || this.canvas.width || 640);
+    const h = Math.max(1, this.canvas.clientHeight || this.height || this.canvas.height || 360);
+    const dpr=Math.min(1.6,Math.sqrt(2150000/(w*h)),typeof devicePixelRatio === 'number' ? devicePixelRatio : 1);
+    if(this.width===w&&this.height===h&&this.renderer.getPixelRatio()===dpr)return;
+    this.width=w;this.height=h;
+    this.renderer.setDrawingBufferSize(w,h,dpr);
     this.camera.aspect = w / h;
     this._updateCamera();
   }
@@ -1247,51 +1790,186 @@ export class CoachStage {
    */
   renderSample(sample, opts = {}) {
     if (this.disposed || !this.renderer) return null;
+    const {width:w,height:h}=this;
     const posture = sample.posture || 'standing';
     this.chair.visible = posture === 'seated';
     this.wallGroup.visible = posture === 'wall';
 
     const kin = this.rig.applySample(sample, opts);
+    // 八段锦仅在折髋、转身、向前出拳及提踵时缓转至斜侧面。沿时间轴求绝对机位，暂停不漂移。
+    if(opts.formView){
+      // 在同一画布上重看。三台固定机位保留全身，另可手选脚步或上肢示意。
+      const foot=opts.formView==='feet',angle=foot ? .35:opts.formView==='left'? .55:opts.formView==='right'?-.55:0;
+      const {hScale}=kin.scale;
+      const hands=opts.formView==='hands';
+      const frame=foot?Math.max(1.31,1.14/this.camera.aspect):hands?Math.max(1.62,2.19/this.camera.aspect):Math.max(2.54,2.19/this.camera.aspect);
+      const ds=hScale*frame/(2*Math.tan(this.camera.fov*Math.PI/360));
+      this.camera.position.set(Math.sin(angle)*ds,(foot ? .85:hands?1.48:1.14)*hScale,-Math.cos(angle)*ds);
+      this.camera.lookAt(0,(foot ? .435:hands?1.34:.967)*hScale,-.05*hScale);
+    }else if(this.cameraPreset==='front_calm'&&!opts.hideInset&&this.canvas.parentElement?.classList.contains('coachCanvasWrap')){
+      const {hScale}=kin.scale,portrait=w<=h;
+      const reserve=portrait?Math.min(.64,(w<570?348:307)/h):0;
+      const size=Math.max(2.56,2.16/this.camera.aspect,1.96/(1-reserve));
+      const dx=portrait?0:-w*clamp(.345+.86*h/(size*w)-.5,.04,.16);
+      const dy=portrait?-Math.min(.13*h,82):0,view=this.camera.view;
+      if(!view?.enabled||view.fullWidth!==w||view.fullHeight!==h||view.offsetX!==dx||view.offsetY!==dy)
+        this.camera.setViewOffset(w,h,dx,dy,w,h);
+      const ds=hScale*size/(2*Math.tan(this.camera.fov*Math.PI/360));
+      this.camera.position.set(.11*ds,1.12*hScale,-.994*ds);
+      this._look(0,.862*hScale,-.03*hScale);
+    }else if(this.cameraPreset==='brocade' && sample.clipId?.startsWith('baduanjin')){
+      const ease=x=>{x=clamp(x);return x*x*(3-2*x);};
+      const sec=sample.tSec;
+      // 仅在换式的中立段缓慢调整；长练的六轮折髋保持同一视角，避免中段突然切镜。
+      const full=sample.clipId==='baduanjin-full';
+      const a=opts.soft?0:.48*ease((sec-(full?317:93))/7)
+        -.13*ease((sec-(full?412:108))/7)+.20*ease((sec-(full?473:129))/6)
+        -.55*ease((sec-(full?491:147))/7);
+      const {hScale}=kin.scale;
+      const live=!opts.hideInset&&this.canvas.parentElement?.classList.contains('coachCanvasWrap');
+      const portrait=live&&w<=h;
+      const reserve=portrait?Math.min(.64,(w<570?348:307)/h):0;
+      const size=Math.max(1.19*1.80/.74,1.24*1.75/this.camera.aspect,2.12/(1-reserve));
+      if(live){
+        const dx=portrait?0:-w*clamp(.346+.91*h/(size*w)-.5,.04,.163);
+        const dy=portrait?-Math.min(.13*h,82):0;
+        const view=this.camera.view;
+        if(!view?.enabled || view.fullWidth!==w || view.fullHeight!==h || view.offsetX!==dx || view.offsetY!==dy)
+          this.camera.setViewOffset(w,h,dx,dy,w,h);
+      }
+      const ds=hScale*size/(2*Math.tan(this.camera.fov*Math.PI/360));
+      this.camera.position.set(Math.sin(a)*ds,(1.03+.22*a)*hScale,-Math.cos(a)*ds);
+      this._look(0,(.97-.12*a)*hScale,0);
+    }
 
+    // 只允许用户显式改机位。绝对坐标求构图，暂停检查时切换不会改变播放头与镜像方向。
+    const inspection=opts.inspection===1||opts.inspection===-1?opts.inspection:0;
+    if(inspection){
+      const wall=posture==='wall',floor=posture.startsWith('floor'),seat=posture==='seated',H=kin.scale.hScale;
+      const span=Math.max(seat?2.31:floor?2.86:2.88,(floor?2.54:2.06)/this.camera.aspect);
+      const d=H*span/(2*Math.tan(this.camera.fov*Math.PI/360));
+      const a=wall?1.19:floor?1.32:.925;
+      // 廊柱和盆栽可能恰好位于观察者与教练之间，仅在用户选择的侧机位裁掉前景。
+      const near=Math.max(.05,d-H*2.01);
+      if(this.camera.near!==near){this.camera.near=near;this.camera.updateProjectionMatrix();}
+      this.camera.position.set(inspection*d*Math.sin(a),H*(seat?1.22:floor?1.28:1.15),(wall?1:-1)*d*Math.cos(a));
+      this._look(0,H*(seat?.669:floor?.61:.91),wall?COACH_WALL_PLANE_Z*.41:floor?.10:seat?-.09:0);
+    }else if(this._inspection){
+      this.camera.near=.05;this.camera.updateProjectionMatrix();
+      if(!opts.formView&&this.cameraPreset!=='brocade'&&this.cameraPreset!=='front_calm')this._updateCamera();
+    }
+    this._inspection=inspection;
+    const kitPortrait=typeof opts.detail==='function'&&!opts.hideInset&&w<761&&w<=h;
+    if(kitPortrait){
+      const dist=this.camera.position.length(),tall=posture==='seated'?1.60:1.9;
+      const zoom=Math.min(1,.381*(2*Math.tan(this.camera.fov*Math.PI/360))*dist/(tall*kin.scale.hScale));
+      const dy=-h*.153;
+      if(!this._kitPortrait||this.camera.zoom!==zoom||this.camera.view?.fullWidth!==w||this.camera.view?.fullHeight!==h){
+        this.camera.zoom=zoom;this.camera.setViewOffset(w,h,0,dy,w,h);this._kitPortrait=true;
+      }
+    } else if(this._kitPortrait){
+      this.camera.zoom=1;this.camera.clearViewOffset();this._kitPortrait=false;
+    }
+    if (!opts.formView && !inspection && this.cameraPreset !== 'brocade' && this.cameraPreset !== 'front_calm') {
+      this._updateCamera();
+    }
+    if (!opts.formView && this.isOrbited()) {
+      const target = this._cameraTarget;
+      const off = _vA.subVectors(this.camera.position, target);
+      const r = Math.max(0.6, off.length() * this._orbitZoom);
+      const baseYaw = Math.atan2(off.x, off.z);
+      const basePitch = Math.asin(clamp(off.y / Math.max(0.001, off.length()), -0.95, 0.95));
+      const yaw = baseYaw + this._orbitYaw;
+      const pitch = clamp(basePitch + this._orbitPitch, -0.35, 1.12);
+      const horiz = r * Math.cos(pitch);
+      this.camera.position.set(target.x + horiz * Math.sin(yaw), Math.max(0.18, target.y + r * Math.sin(pitch)), target.z + horiz * Math.cos(yaw));
+      this.camera.lookAt(target);
+    }
+    if (this.rig?.focusAuras) {
+      for (const aura of this.rig.focusAuras) if (aura.visible) aura.quaternion.copy(this.camera.quaternion);
+    }
     // Position soft ground shadow under pelvis X/Z
     this.contactShadow.position.set(kin.pelvisPos[0], 0.002, kin.pelvisPos[2]);
     this.contactShadow.scale.set(posture==='seated'?1.2:.98,posture.startsWith('floor')?2:1,1);
     for(let side=0;side<2;side++){
       const leg=side?kin.legR:kin.legL,shadow=this.footShadows[side];
-      shadow.position.set(leg.ankle[0],.0025,leg.ankle[2]-.04);
-      shadow.material.uniforms.alpha.value=.57*clamp(1-leg.soleY*5);
+      const foot=kin.scale.hScale,roll=leg.pitch||0,turn=ease(Math.abs(roll)/.27);
+      const depth=mix(-.044,roll>0?.074:-.162,turn);
+      const lift=clamp(leg.soleY/(.12*foot));
+      shadow.position.set(leg.ankle[0],.0025,leg.ankle[2]+foot*(depth*Math.cos(roll)-.116*Math.sin(roll)));
+      shadow.scale.set((.256+.089*lift)*foot,(.411-.226*turn+.078*lift)*foot,1);
+      shadow.material.uniforms.alpha.value=.57*(1-.83*lift);
+      const arm=side?kin.armR:kin.armL,contact=this.handShadows[side];
+      const wall=arm.ikMode==='wall',ground=arm.ikMode==='floor';
+      contact.visible=wall||ground;
+      if(contact.visible){
+        const [x,y,z]=arm.palm;
+        contact.position.set(x,wall?y:.0028,wall?COACH_WALL_PLANE_Z+.001:z);
+        contact.rotation.set(wall?0:-Math.PI/2,0,0);
+        contact.scale.set(.17*foot,.244*foot,1);
+        contact.material.uniforms.alpha.value=wall?.33:.52;
+      }
     }
-
-    const w = Math.max(1, this.canvas.clientWidth || this.canvas.width || 640);
-    const h = Math.max(1, this.canvas.clientHeight || this.canvas.height || 360);
 
     this.renderer.setScissorTest(false);
     this.renderer.setViewport(0, 0, w, h);
+    this.renderer.shadowMap.needsUpdate=this.shadowPose.update(sample,opts);
     this.renderer.render(this.scene, this.camera);
 
-    // E_ring auxiliary close-up hand inset (automatically hidden on narrow windows < 760px per 04-休息跟练.md 3.4!)
-    const showInset = this.cameraPreset === 'seated_ring_inset' && w >= 760 && h >= 440 && !opts.hideInset;
-    if (showInset) {
-      const ringPos = this.rig.getActiveRingWorldPos();
-      if (ringPos) {
-        const insetSize = Math.round(Math.min(w * 0.24, h * 0.30, 220));
-        const pad = 18;
-        const ix = w - insetSize - pad;
-        const iy = pad + 84;
-        this.insetCamera.aspect = 1;
-        const offset=_vA.set(kin.ringRigSide==='left'?-.086:.086,.035,-.27);
-        offset.applyQuaternion((kin.ringRigSide==='left'?this.rig.handL:this.rig.handR).wrist.quaternion);
-        this.insetCamera.position.copy(ringPos).add(offset);
-        this.insetCamera.lookAt(ringPos);
-        this.insetCamera.updateProjectionMatrix();
-
+    // 镜头区域由本次页面提供。与主画面使用相同骨架样本和深度测试，绝不平移主机位。
+    const inset=!opts.hideInset&&typeof opts.detail==='function'&&opts.detail(w,h);
+    if(inset){
+      const {x,y,size,kind}=inset;
+      const H=kin.scale.hScale;
+      const middle=(a,b,u=.5)=>a.map((v,k)=>mix(v,b[k],u));
+      const on=(leg,ankle)=>ankle?middle(leg.knee,leg.ankle,.70):middle(leg.hip,leg.knee,.754);
+      let centre,offset;
+      switch(kind){
+        case 'wall':{
+          centre=kin.armR.palm.slice();
+          // 视线始终位于墙的正面，避免从墙后看手指。
+          centre[2]=Math.max(centre[2],COACH_WALL_PLANE_Z+.03);
+          offset=[.63,.205,.265];break;
+        }
+        case 'ground':centre=kin.armR.palm;offset=[.54,.31,-.37];break;
+        case 'stance':centre=middle(kin.legL.ankle,kin.legR.ankle);offset=[.24,.83,1.08];break;
+        case 'arc':centre=middle(kin.armL.palm,kin.armR.palm);offset=[.57,.61,-Math.max(1.1,vecLen(vecSub(kin.armL.palm,kin.armR.palm))*2.06/H)];break;
+        case 'grip':centre=kin.armR.palm;offset=sample.clipId==='band-chest-press'?[-.376,.243,-.171]:[.323,.216,-.302];break;
+        case 'back':centre=kin.chestPos.slice();centre[1]-=.11*H;offset=[.86,.34,1.08];break;
+        case 'pin':centre=middle(kin.armL.palm,kin.armR.palm);offset=[.21,1.24,-.82];break;
+        case 'ring':{
+          centre=this.rig.ringMesh.position.toArray();
+          // 从当前托圈手的上方观察，经双手交汇的中线上方缓移至下一侧。
+          const hand=opts.soft?0:(sample.side.mirrored?1:-1)*(1-2*ease((sample.tSec-19)/7));
+          offset=[.119*hand,.296,-.189];break;
+        }
+        case 'wrist':centre=kin.armR.palm;offset=[.24,.24,-.56];break;
+        case 'palm':centre=middle(kin.armL.palm,kin.armR.palm);offset=[.4,.14,-.63];break;
+        case 'thigh':
+        case 'ankle':{
+          const left=on(kin.legL,kind==='ankle'),right=on(kin.legR,kind==='ankle');
+          centre=middle(left,right);offset=kind==='thigh'?[.26,1.22,-.92]:[.73,.69,sample.posture==='wall'?1.14:-1.14];break;
+        }
+        case 'neck':centre=kin.chestPos;offset=[.26,.24,1.23];break;
+        case 'squat':centre=kin.legR.knee;offset=[2.31,.52,-.56];break;
+        default:centre=middle(kin.legL.ankle,kin.legR.ankle);offset=[.14,.86,-1.12];
+      }
+      centre=centre.slice();centre[1]-=H*Math.hypot(...offset)*.071;
+      this.insetCamera.position.set(...centre.map((v,i)=>v+H*offset[i]));
+      this.insetCamera.lookAt(...centre);this.insetCamera.aspect=1;
+      this.insetCamera.updateProjectionMatrix();
+      const showSlat=this.chair.getObjectByName('coachSeatBack');
+      if(showSlat&&kind==='back')showSlat.visible=false;
+      try{
+        // 复用主机位刚刚更新的骨骼矩阵和阴影图。
+        this.scene.matrixWorldAutoUpdate=false;
         this.renderer.setScissorTest(true);
-        this.renderer.setScissor(ix, iy, insetSize, insetSize);
-        this.renderer.setViewport(ix, iy, insetSize, insetSize);
-        this.renderer.clearDepth();
-        this.renderer.render(this.scene, this.insetCamera);
-        this.renderer.setScissorTest(false);
-        this.renderer.setViewport(0, 0, w, h);
+        this.renderer.setScissor(x,y,size,size);this.renderer.setViewport(x,y,size,size);
+        this.renderer.clearDepth();this.renderer.render(this.scene,this.insetCamera);
+      }finally{
+        if(showSlat)showSlat.visible=true;
+        this.scene.matrixWorldAutoUpdate=true;
+        this.renderer.setScissorTest(false);this.renderer.setViewport(0,0,w,h);
       }
     }
 
@@ -1305,6 +1983,15 @@ export class CoachStage {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    if (this.canvas && this._onPointerDown) {
+      this.canvas.removeEventListener('pointerdown', this._onPointerDown);
+      this.canvas.removeEventListener('pointermove', this._onPointerMove);
+      this.canvas.removeEventListener('pointerup', this._onPointerUp);
+      this.canvas.removeEventListener('pointercancel', this._onPointerUp);
+      this.canvas.removeEventListener('wheel', this._onWheel);
+      this.canvas.removeEventListener('dblclick', this._onDblClick);
+    }
+    this.shadowPose=null;
     if (this.rig) {
       this.scene.remove(this.rig.root);
       this.rig.dispose();

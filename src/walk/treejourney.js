@@ -2,6 +2,7 @@
 // v1.35 · 时间轴、树牌和休息入口共用一份宿主投影。书签只由宿主持久化。
 import {track,dateText,weekKey} from './atlas.js';
 import {addCalendarDays,treeStage} from './growth.js';
+import {MemoryWood} from './memorywood.js';
 
 const $=id=>document.getElementById(id);
 const mins=ms=>ms>0&&ms<60000?'不足 1 分钟':Math.floor(ms/60000)+' 分钟';
@@ -26,6 +27,7 @@ export class TreeJourney{
     this.compare.title='同一机位比较今天和七天前，按当前工作记录重建';
     this.height=action(row,'groveHigh','俯看林段',()=>this.changeView());
     this.fly=action(row,'flyWeek','飞过本周',()=>this.flyWeek());
+    this.memorial=new MemoryWood(this,row);
     this.fly.title='从本周一看到今天，随时按 Esc 停止。本周没有新树时，短看新芽或木屋';
     this.openTree=action(row,'journeyTree','查看树牌',()=>{const t=this.focused();if(t)this.app.showTree(t.id)});
     this.previous=action(row,'roundPrev','上一棵',()=>this.step(-1));
@@ -92,6 +94,7 @@ export class TreeJourney{
   }
   clear(){
     clearTimeout(this.timer);this.pending=false;this.data=null;
+    this.memorial.leave();
     this.reset();this.sync();
   }
   reset(){
@@ -226,6 +229,7 @@ export class TreeJourney{
     const roundText=d?.latest?.exactRound?'看这轮成果':'最近成果';
     if(this.roundBtn.textContent!==roundText)this.roundBtn.textContent=roundText;
     this.row.hidden=!a.inReplay;
+    this.memorial.sync();
     if(!a.inReplay){this.period.value='all';this.reset();return;}
     if(r.effectiveFilter===null)this.period.value='all';
     const t=this.focused(),b=d?.remembered;

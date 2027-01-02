@@ -45,12 +45,9 @@ static class RestIconOffscreenTests
 
     static void CheckTheme(Assembly app, string output, bool natural)
     {
-        Window mini;
-        using (Stream xaml = app.GetManifestResourceStream("Forestime.MiniWidget.xaml"))
-        {
-            Assert(xaml != null, "Compiled app must include the mini window XAML");
-            mini = (Window)XamlReader.Load(xaml);
-        }
+        var loader=app.GetType("Forestime.DesktopViews",true).GetMethod("Load", BindingFlags.Static | BindingFlags.NonPublic);
+        var mini=(Window)loader.MakeGenericMethod(typeof(Window)).Invoke(null,new object[]{"MiniWidget"});
+        Assert(mini!=null,"Mini window loaded from the current build");
         Button next = (Button)mini.FindName("MiniNext");
         Button toggle = (Button)mini.FindName("MiniToggle");
         Button close = (Button)mini.FindName("MiniClose");

@@ -18,10 +18,23 @@ namespace Forestime
         DateTime lastDate;
         long lastWork = -1, lastRest = -1;
         int lastTrees = -1;
-        public string DirectoryPath { get; private set; }
-        public string LastError { get; private set; }
-        public string AutomaticPath { get { return Path.Combine(DirectoryPath, AutomaticName); } }
-        public bool UsingFallback { get { return !SamePath(DirectoryPath, preferred); } }
+        // 一次发布目录与错误，界面只读快照，不必等写盘锁。
+        internal sealed class ReportStatus
+        {
+            internal readonly string DirectoryPath, AutomaticPath, Error;
+            internal readonly bool UsingFallback;
+            internal ReportStatus(string dir,string preferred,string error){
+                DirectoryPath=dir; AutomaticPath=Path.Combine(dir,AutomaticName);
+                UsingFallback=!SamePath(dir,preferred); Error=error??"";
+            }
+        }
+        readonly object reportGate=new object();
+        volatile ReportStatus status;
+        internal ReportStatus Status { get { return status; } }
+        public string DirectoryPath { get { return status.DirectoryPath; } }
+        public string LastError { get { return status.Error; } }
+        public string AutomaticPath { get { return status.AutomaticPath; } }
+        public bool UsingFallback { get { return status.UsingFallback; } }
         string TempPrefix { get { return ".ft-" + ownerId + "-"; } }
 
         public ReviewLog(string dataDirectory, string preferredDirectory, string ownerId)
@@ -30,7 +43,7 @@ namespace Forestime
             this.ownerId = ownerId;
             preferred = Path.GetFullPath(preferredDirectory);
             fallback = Path.Combine(this.dataDirectory, "logs", ownerId);
-            DirectoryPath = preferred;
+            status=new ReportStatus(preferred,preferred,null);
         }
 
         static bool SamePath(string a, string b)
@@ -192,14 +205,32 @@ namespace Forestime
         {
             PrepareDirectory(directory);
             WriteAtomic(Path.Combine(directory, AutomaticName), true, writer => WriteRows(writer, work, asOf, null));
-            DirectoryPath = directory;
+            status=new ReportStatus(directory,preferred,null);
         }
-        internal void CategoriesChanged() { lastWork = -1; }
+        int categoryGeneration, loggedGeneration;
+        internal void CategoriesChanged() { System.Threading.Interlocked.Increment(ref categoryGeneration); }
+
+        internal bool NeedsUpdate { get { return CategoryRevision!=System.Threading.Volatile.Read(ref loggedGeneration); } }
+        internal int CategoryRevision { get { return System.Threading.Volatile.Read(ref categoryGeneration); } }
 
         public bool Sync(WorkStatistics work, DateTime utcNow, bool force)
         {
+            return SyncSnapshot(work,utcNow,force,CategoryRevision);
+        }
+
+        internal bool SyncSnapshot(WorkStatistics work,DateTime utcNow,bool force,int revision)
+        {
+            lock(reportGate){
+                // 同总工时、同树数时分类仍可能已被更正。过期快照不能覆盖新日志或签收新修订。
+                if(revision!=CategoryRevision)return false;
+                return WriteReport(work,utcNow,force,revision);
+            }
+        }
+
+        bool WriteReport(WorkStatistics work,DateTime utcNow,bool force,int currentGeneration)
+        {
             DateTimeOffset asOf = work.LocalMoment(utcNow);
-            if (!force && String.IsNullOrEmpty(LastError) && lastDate == asOf.Date && lastWork == work.TotalTicks
+            if (!force && currentGeneration == loggedGeneration && String.IsNullOrEmpty(LastError) && lastDate == asOf.Date && lastWork == work.TotalTicks
                 && lastRest == work.TotalRestTicks && lastTrees == work.TreeCount && File.Exists(AutomaticPath)) return true;
             try
             {
@@ -209,13 +240,14 @@ namespace Forestime
                     if (!IsFileError(ex) || IsSharingConflict(ex) || SamePath(DirectoryPath, fallback)) throw;
                     SyncDirectory(fallback, work, asOf);
                 }
+                System.Threading.Volatile.Write(ref loggedGeneration,currentGeneration);
                 lastDate = asOf.Date; lastWork = work.TotalTicks; lastRest = work.TotalRestTicks; lastTrees = work.TreeCount;
-                LastError = ""; return true;
+                return currentGeneration==CategoryRevision;
             }
             catch (Exception ex)
             {
                 if (!IsFileError(ex)) throw;
-                LastError = IsSharingConflict(ex) ? "自动日志被其他程序占用，关闭该 CSV 后将重试。" : "自动日志暂未更新。 " + ex.Message;
+                status=new ReportStatus(DirectoryPath,preferred,IsSharingConflict(ex) ? "自动日志被其他程序占用，关闭该 CSV 后将重试。" : "自动日志暂未更新。 " + ex.Message);
                 return false;
             }
         }
@@ -244,12 +276,13 @@ namespace Forestime
             int removed = 0, failed = 0;
             List<string> paths = new List<string> { Path.Combine(dataDirectory, "state.json.tmp"), Path.Combine(dataDirectory, StateStore.ReminderBackupTemp) };
             try {
+                DataTransfer.RegularPath(dataDirectory);
                 CollectTemps(dataDirectory, paths);
                 if (Directory.Exists(dataDirectory)) {
-                    foreach (string prefix in new[]{"three-lines.json.","mimo-key.dpapi.","nutstore-password.dpapi."}) {
+                    foreach (string prefix in new[]{"three-lines.json.","mimo-key.dpapi.","deepseek-key.dpapi.","router-text.dpapi.","nutstore-password.dpapi."}) {
                         foreach(string path in Directory.GetFiles(dataDirectory,prefix+"*.tmp")) {
                             string name=Path.GetFileName(path);
-                            if(name.Length==prefix.Length+36 && CloudData.GuidKey(name.Substring(prefix.Length,32))) paths.Add(path);
+                            if(IsOurTemporaryFile(name,prefix)) paths.Add(path);
                         }
                     }
                     foreach(string path in Directory.GetFiles(dataDirectory,"diary-merge-*.json")) {
@@ -263,6 +296,7 @@ namespace Forestime
             {
                 try
                 {
+                    DataTransfer.RegularPath(Path.Combine(directory,OwnerFile));
                     if (!IsOwned(directory)) continue;
                     CollectTemps(directory, paths);
                 }
@@ -272,8 +306,8 @@ namespace Forestime
             {
                 try
                 {
+                    DataTransfer.RegularPath(path);
                     if (!File.Exists(path)) continue;
-                    if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) continue;
                     File.Delete(path); removed++;
                 }
                 catch (Exception ex) { if (!IsFileError(ex)) throw; failed++; }
@@ -293,11 +327,14 @@ namespace Forestime
         // 先暂存属于本配置的自动报表，再提交空历史。若归档或状态写入失败，原报表回到原位。
         public bool ResetHistory(StateStore store, SavedState state, WorkStatistics work, DateTime utcNow, out string message, bool keepPrivateDiary=false)
         {
+            store.WaitForSave();
+            if (store.WriteBlocked) { message=store.LastError; return false; }
             List<KeyValuePair<string, string>> parked = new List<KeyValuePair<string, string>>();
             WorkRecords empty = work.EmptyHistory(utcNow);
             WorkRecords oldWork = state.Work;
             TreeMemoryPin oldPin = state.TreePin;
             string oldRound = state.TreeRoundSession;
+            string oldStep=state.ReturnStep,oldStepOwner=state.ReturnStepOwner;
             List<ReminderRecord> oldHistory = state.History;
             List<TaskEntry> oldTasks = state.Notebook.Entries;
             string oldPlan = state.Notebook.DraftPlan;
@@ -323,6 +360,7 @@ namespace Forestime
                 }
                 state.Work = empty; state.History = new List<ReminderRecord>();
                 state.TreePin = null; state.TreeRoundSession = null;
+                state.ReturnStep = state.ReturnStepOwner = null;
                 state.Notebook.Entries = new List<TaskEntry>(); state.Notebook.DraftPlan = "";
                 state.DraftTaskName = null;
                 state.NextWork = null;
@@ -338,6 +376,7 @@ namespace Forestime
             {
                 state.Work = oldWork; state.History = oldHistory;
                 state.TreePin = oldPin; state.TreeRoundSession = oldRound;
+                state.ReturnStep=oldStep;state.ReturnStepOwner=oldStepOwner;
                 state.Notebook.Entries = oldTasks; state.Notebook.DraftPlan = oldPlan;
                 state.DraftTaskName = oldDraftName;
                 state.NextWork = oldNext;
@@ -353,7 +392,7 @@ namespace Forestime
                     catch (Exception rollback)
                     {
                         if (!IsFileError(rollback)) throw;
-                        LastError = "部分自动文件尚待恢复。"; message += " " + LastError;
+                        status=new ReportStatus(DirectoryPath,preferred,"部分自动文件尚待恢复。"); message += " " + LastError;
                     }
                 }
                 return false;

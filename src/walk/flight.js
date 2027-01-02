@@ -1,5 +1,43 @@
 // SPDX-License-Identifier: MPL-2.0
+import {sanctuaryZ} from './atlas.js';
+import { cloudChain, chainIslets } from './outeranchors.js';
 import * as T from './three.module.min.js';
+import {islandHeight,islandFlightFloor} from './futureisland.js';
+
+// Protect both the pilot and the longer third-person camera boom around the floating cliffs.
+const floatingShelves=[[-4.5,sanctuaryZ(-42),27.5,9.2],[24,sanctuaryZ(-66),38.5,11.8],[cloudChain.x,cloudChain.z,cloudChain.y,10.8],...chainIslets.map(s=>[s.x,s.z,s.y,s.clearance])];
+// 障碍物范围跟随岛链移动，飞行员与镜头使用同一组外接范围。
+const shelfMinX=Math.min(...floatingShelves.map(([x,,,r])=>x-r-15));
+const shelfMaxX=Math.max(...floatingShelves.map(([x,,,r])=>x+r+15));
+const shelfMinZ=Math.min(...floatingShelves.map(([,z,,r])=>z-r-15));
+const shelfMaxZ=Math.max(...floatingShelves.map(([,z,,r])=>z+r+15));
+function nearIslet(islet,x,z,extra=0){
+  return Math.hypot(x-islet.x,z-islet.z)<islet.clearance+extra;
+}
+// 落点提示与实际降落共用主岛落脚范围。避开古樱、长椅和边缘灯柱。
+function placeChainLanding(x,z,out){
+  let dx=clamp(x-cloudChain.x,-5,5), dz=clamp(z-cloudChain.z,-5,5);
+  if((dx*dx+(dz+3.2)**2)<1.6)dz=-1.8;
+  if(dz>4.4&&Math.abs(dx)<1.45)dz=4.4;
+  if((dx+3.6)**2+(dz-3.8)**2<.36)dx=-2.9;
+  out.x=cloudChain.x+dx;out.y=cloudChain.y;out.z=cloudChain.z+dz;
+}
+function clearShelf(x,z,y,previous,camera=false){
+  if(y<12||z>shelfMaxZ||z<shelfMinZ||x>shelfMaxX||x<shelfMinX)return y;
+  for(const [cx,cz,deck,r] of floatingShelves){
+    const dx=cx-x,dz=cz-z,sq=dx*dx+dz*dz;
+    if(sq>(r+15)**2)continue;
+    const d=Math.sqrt(sq)-r;
+    if(previous<deck-11.2){
+      if(d<1.6)y=Math.min(y,deck-11.4);
+    }else{
+      const ramp=1-smooth(0,15,d);
+      const treeClearance=(cx===-4.5||cx===24)?4.2*(1-smooth(3,11,Math.sqrt(sq))):0;
+      y=Math.max(y,deck-12+ramp*(camera?15.8:14.1)+treeClearance);
+    }
+  }
+  return y;
+}
 import { Traveler, normalizeTravelerStyle } from './traveler.js';
 import { Airscape } from './airscape.js';
 import { clamp, track, facing, terrain, dwellings, smooth, mix, riverS, lakeRadius, lakeY, streamY } from './atlas.js';
@@ -164,18 +202,28 @@ function mergeFraming(def) {
 }
 
 function trail(scene) {
+  const tip=new T.Vector3(),flow=new T.Vector3();
   const count = 88, g = new T.BufferGeometry(), positions = new Float32Array(count * 3), life = new Float32Array(count), tintAttr = new Float32Array(count * 3);
   g.setAttribute('position', new T.BufferAttribute(positions, 3));
   g.setAttribute('life', new T.BufferAttribute(life, 1));
   g.setAttribute('color', new T.BufferAttribute(tintAttr, 3));
   const mat = new T.ShaderMaterial({
     transparent: true, depthWrite: false, blending: T.AdditiveBlending, vertexColors: true,
-    customProgramCacheKey: () => 'flight-trail-v1',
-    vertexShader: `attribute float life;varying float age;varying vec3 vCol;void main(){
+    uniforms:{flow:{value:flow},power:{value:0}},
+    customProgramCacheKey: () => 'flight-trail-v2',
+    vertexShader: `uniform vec3 flow;uniform float power;
+      attribute float life;varying float age;varying vec3 vCol;varying vec2 direction;varying float stretch;
+      void main(){
       age=life;vCol=color;vec4 v=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*v;
-      gl_PointSize=clamp((3.+life*5.)*7./max(1.,-v.z),1.,13.);}`,
-    fragmentShader: `varying float age;varying vec3 vCol;void main(){
-      float d=length(gl_PointCoord-.5)*2.;
+      vec3 drift=mat3(modelViewMatrix)*flow;
+      vec2 projected=drift.xy+v.xy*drift.z/max(.1,-v.z);
+      direction=projected/max(.001,length(projected));
+      stretch=power*smoothstep(.1,5.,length(projected))*life;
+      gl_PointSize=clamp((3.+life*5.+10.*stretch)*7./max(1.,-v.z),1.,13.+9.*stretch);}`,
+    fragmentShader: `varying float age;varying vec3 vCol;varying vec2 direction;varying float stretch;void main(){
+      vec2 v=vec2(gl_PointCoord.x-.5,.5-gl_PointCoord.y)*2.;
+      float offset=dot(v,vec2(direction.y,-direction.x));
+      float d=length(v+vec2(direction.y,-direction.x)*offset*stretch*3.4);
       gl_FragColor=vec4(vCol,age*pow(max(0.,1.-d),1.35));
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -187,14 +235,16 @@ function trail(scene) {
     update(dt, p, f) {
       spark.visible = f.active && !p.soft;
       if (!spark.visible) { life.fill(0); return; }
+      const power=mat.uniforms.power.value=f.boost*smooth(11,24,f.speed);
+      flow.set(f.vx,f.vertical,f.vz);
       for (let i = 0; i < count; i++) if (life[i] > 0) {
-        life[i] = Math.max(0, life[i] - dt * 0.86);
+        life[i] = Math.max(0, life[i] - dt * (.86+power*1.18));
         positions[3 * i + 1] -= dt * 0.57;
         positions[3 * i] += Math.sin(i * 379 + p.elapsed * 2) * dt * 0.35;
       }
       delay -= dt;
       if (delay <= 0 && f.air > 0.19) {
-        delay = f.speed > 4 ? 0.032 : 0.089;
+        delay = f.speed > 4 ? 0.032-.017*power : 0.089;
         const isSword = f.getFlightMode?.() === 'sword';
         const spec = isSword ? SWORD_TRAIL_SPEC : (p.delight?.styleSpec?.() || DEFAULT_TRAIL_SPEC);
         const rich = f.earned || (p.delight?.trailStyle > 0) || isSword;
@@ -206,6 +256,15 @@ function trail(scene) {
           positions[slot3] = p.x + Math.cos(p.yaw) * w;
           positions[slot3 + 1] = (isSword ? (actorFootY - 0.05 * hScale) : (p.y + 1.12)) + Math.random() * 0.19 - w * f.bank * (isSword ? 0.28 : 0.48);
           positions[slot3 + 2] = p.z + Math.sin(p.yaw) * w;
+          // 直接跟踪左右翼尖末段，转弯、压翼和不同身高共用同一套关节坐标。
+          if(!isSword&&f.actor?.root.visible&&f.air>.65){
+            const joint=f.actor.sides[side<0?0:1].wingTip;
+            joint.localToWorld(tip.set(side*.58,.066,.44));
+            const followTip=smooth(.65,1,f.air)*(.74+.26*power);
+            positions[slot3]=mix(positions[slot3],tip.x,followTip);
+            positions[slot3+1]=mix(positions[slot3+1],tip.y,followTip);
+            positions[slot3+2]=mix(positions[slot3+2],tip.z,followTip);
+          }
           if (spec.prism) {
             const hue = (p.elapsed * 0.45 + slot * 0.07) % 1;
             tintAttr[slot3] = 0.72 + 0.28 * Math.sin(hue * TAU);
@@ -217,7 +276,7 @@ function trail(scene) {
             tintAttr[slot3 + 1] = mix(spec.a[1], spec.b[1], k);
             tintAttr[slot3 + 2] = mix(spec.a[2], spec.b[2], k);
           }
-          life[slot] = (rich ? 0.96 : 0.63) * f.air; slot = (slot + 1) % count;
+          life[slot] = (rich ? 0.96 : 0.63+.27*power) * f.air; slot = (slot + 1) % count;
         }
         g.attributes.color.needsUpdate = true;
       }
@@ -259,6 +318,7 @@ export class Flight {
     this._THREE = T;
     if (park) park._THREE = T;
     this.first = false; this.earned = false; this.air = 0; this.phase = 'ground';
+    this.boost = 0;
     this.cruise = false; this.downLook = false; this.oblique = false; this.glide = null;
     this.cameraMode = 'follow'; // 'follow' | 'orbit' | 'oblique' | 'topdown'
     this.scenicBlend = 0;
@@ -317,7 +377,7 @@ export class Flight {
     this._leapAheadX = -999999;
     this._leapAheadZ = -999999;
     this._liftCache = { x: -999999, z: -999999, cx: -999999, cz: -999999, total: -1, lift: 0 };
-    this._leapOpts = { x: 0, y: 0, z: 0, yaw: 0, speed: 0, groundY: 0, aheadGroundY: 0, skyPlace: null, flying: false, indoor: false, sprinting: false };
+    this._leapOpts = { x: 0, y: 0, z: 0, yaw: 0, speed: 0, groundY: 0, aheadGroundY: 0, skyPlace: null, flying: false, indoor: false, sprint: false };
     this._leapTrig = { trigger: true, dropHeight: 0, deployMode: 'wing', launchSpeed: 0, forwardX: 0, forwardZ: 0 };
     this._actorOpts = {
       time: 0, earned: false, speed: 0, disp: 0, air: 0, bank: 0, climb: 0, soft: false,
@@ -398,6 +458,7 @@ export class Flight {
   setFlightMode(modeId) {
     const res = this.modeCtrl.setMode(modeId);
     if (!res.ok) return res;
+    if (res.mode==='cruise') this.park.resetSprint?.();
     this._glidePitch = null;
     this.cruise = res.mode === 'cruise';
     if (Number.isFinite(this.park.y)) {
@@ -508,7 +569,7 @@ export class Flight {
         return { ok: false, reason: 'no_leaves' };
       }
     } else if (emoteId === 'cliff_gaze' && !p.indoor) {
-      if (!p.skyPlace && Math.hypot(p.x + 37.0, p.z + 84.0) < 7.8) {
+      if (!p.skyPlace && Math.hypot(p.x + 37.0, p.z - sanctuaryZ(-84)) < 7.8) {
         this.message('水晶秘窟岩穹幽深，走出洞口迎风远眺更开阔');
         return { ok: false, reason: 'enclosed' };
       }
@@ -721,7 +782,11 @@ export class Flight {
   message(text) { this.park.events.notice?.(text); }
 
   setPhase(phase) {
+    this.park.airMotion?.reset();
+    if(this.phase==='flying'&&phase!=='flying'&&!this.park._warpApplying)
+      this.park.cancelFlightWork?.(false);
     this._glidePitch = null;
+    this.boost=0;this.park.resetSprint?.();
     this.phase = phase; this.park.keys.clear(); this.resetOrbit(); this.park.lastStill = null;
     if (phase !== 'ground') this.cancelEmote('flight');
     this.park.events.flight?.(phase);
@@ -759,13 +824,13 @@ export class Flight {
         res.ok = false; res.reason = 'roof'; return res;
       }
     }
-    if (Math.hypot(x + 38, z + 112) < 8.5) { res.ok = false; res.reason = 'worldtree'; return res; }
-    if (Math.hypot(x - 16.8, z + 11.5) < 5.1) { res.ok = false; res.reason = 'pavilion'; return res; }
+    if (Math.hypot(x + 38, z - sanctuaryZ(-112)) < 8.5) { res.ok = false; res.reason = 'worldtree'; return res; }
+    if (Math.hypot(x - 16.8, z - sanctuaryZ(-11.5)) < 5.1) { res.ok = false; res.reason = 'pavilion'; return res; }
     // 飞瀑东侧的岩壁伸出潭面。地面高度只描述岩壁下的地表，不能直接当作展翼空间。
-    if (Math.hypot(x - 26.1, z + 22.2) < 7.45) { res.ok = false; res.reason = 'falls'; return res; }
-    if (Math.hypot(x - 37.5, z + 39.8) < 6.25) { res.ok = false; res.reason = 'windmill'; return res; }
-    if (Math.hypot(x + 37.0, z + 84.0) < 8.2) { res.ok = false; res.reason = 'grotto'; return res; }
-    if (Math.hypot(x - 37.2, z + 94.2) < 3.1 || Math.hypot(x - 41.8, z + 92.0) < 2.6) { res.ok = false; res.reason = 'cliff'; return res; }
+    if (Math.hypot(x - 26.1, z - sanctuaryZ(-22.2)) < 7.45) { res.ok = false; res.reason = 'falls'; return res; }
+    if (Math.hypot(x - 37.5, z - sanctuaryZ(-39.8,'meadow')) < 6.25) { res.ok = false; res.reason = 'windmill'; return res; }
+    if (Math.hypot(x + 37.0, z - sanctuaryZ(-84)) < 8.2) { res.ok = false; res.reason = 'grotto'; return res; }
+    if (Math.hypot(x - 37.2, z - sanctuaryZ(-94.2)) < 3.1 || Math.hypot(x - 41.8, z - sanctuaryZ(-92)) < 2.6) { res.ok = false; res.reason = 'cliff'; return res; }
     if (Math.hypot(x + 74.0, z + 92.0) < 10.5) { res.ok = false; res.reason = 'deepcavern'; return res; }
     if (Math.hypot(x - 54.4, z + 160.3) < 3.2) { res.ok = false; res.reason = 'hotspring'; return res; }
     if (Math.hypot(x - 77.6, z + 77.6) < 3.2) { res.ok = false; res.reason = 'bamboospring'; return res; }
@@ -820,6 +885,7 @@ export class Flight {
   }
 
   launch() {
+    this.park.interruptWarp?.();
     if (this.active) return;
     const p = this.park;
     if (this.cinematic.active) this.cinematic.stop('flight');
@@ -849,7 +915,7 @@ export class Flight {
     const inCoreTrail = p.z <= 6 && Math.abs(p.x - track(clamp(-p.z, 0, p.worldLength()))) <= 1.22;
     const blocked = !head.ok || (!inCoreTrail && !p.canStand(p.x, p.z)) || p.z > b.maxZ;
     if (blocked) {
-      const prefer = head.reason === 'worldtree' ? { cx: -38, cz: -112, minR: 8.8 } : null;
+      const prefer = head.reason === 'worldtree' ? { cx: -38, cz: sanctuaryZ(-112), minR: 8.8 } : null;
       const safe = this._findNearbyClearSpot(p.x, p.z, prefer);
       if (!safe) {
         this.message('头顶或周围空间受限，请走到附近开阔处再展翼起飞');
@@ -905,8 +971,8 @@ export class Flight {
     this._clearOcarinaBeforeFlight();
     this.modeCtrl.resetTransient();
     const toBridge = targetId === 'skybridge';
-    const start = toBridge ? { x: 1.5, y: 28.8, z: -47.5 } : { x: 18.2, y: 39.5, z: -61.2 };
-    const end = toBridge ? { x: 20.85, y: 38.5, z: -61.65 } : { x: -7.9, y: 27.5, z: -39.8 };
+    const start = toBridge ? { x: 1.5, y: 28.8, z: sanctuaryZ(-47.5) } : { x: 18.2, y: 39.5, z: sanctuaryZ(-61.2) };
+    const end = toBridge ? { x: 20.85, y: 38.5, z: sanctuaryZ(-61.65) } : { x: -7.9, y: 27.5, z: sanctuaryZ(-39.8) };
     this.stopCourse(); this.clearBursts();
     this.arrivalFraming = null;
     p.mode = 'free'; p.keys.clear(); p.skyPlace = null; p.telescopeMode = false; p.spyglassMode = false;
@@ -940,6 +1006,8 @@ export class Flight {
 
   launchAt(x, z, targetAlt = 24, yaw = 0, pitch = -0.32) {
     const p = this.park;
+    p.interruptWarp?.();
+    if(!p._warpApplying)p.cancelFlightWork?.(false);
     if (this.cinematic.active) this.cinematic.stop('flight');
     this._clearOcarinaBeforeFlight();
     this.modeCtrl.resetTransient();
@@ -954,6 +1022,8 @@ export class Flight {
     const b = OPEN_WORLD_BOUNDS;
     p.x = clamp(x, b.minX, b.maxX);
     p.z = clamp(z, -Math.max(-b.minZ, p.worldLength() + 1), b.maxZ);
+    // 旧版收藏可能指向北侧带外。沿其经线停在山脊，不横移到另一处山谷。
+    if(p.z<b.minZ&&Math.abs(p.x-track(-p.z))>52)p.z=b.minZ;
     p.yaw = yaw; p.pitch = clamp(pitch, -1.49, 0.38);
     const ground = p.walkHeight(p.x, p.z);
     this.alt = clamp(Math.max(targetAlt, ground + 12), skyLaunchMin, skyMax);
@@ -976,12 +1046,12 @@ export class Flight {
       return out;
     }
     const res = out || {};
-    if (Math.hypot(x - 24.0, z + 66.0) < 11.5 && y > 32.5) {
-      res.valid = true; res.x = clamp(x, 18.2, 29.5); res.y = 38.5; res.z = clamp(z, -71.5, -61.5); res.toSky = 'skybridge';
-    } else if ((Math.hypot(x + 66.0, z + 72.0) < 10.8 || Math.hypot(x + 79.5, z + 64.5) < 6.5 || Math.hypot(x + 53.0, z + 82.5) < 6.0) && y > 28.5) {
-      res.valid = true; res.x = clamp(x, -71.0, -61.0); res.y = 33.5; res.z = clamp(z, -77.0, -67.0); res.toSky = 'cloudchain';
-    } else if (Math.hypot(x + 4.5, z + 42.0) < 10.8 && y > 22.5) {
-      res.valid = true; res.x = clamp(x, -9.1, 0.1); res.y = 27.5; res.z = clamp(z, -46.5, -36.6); res.toSky = 'skyisland';
+    if (Math.hypot(x - 24.0, z - sanctuaryZ(-66.0)) < 11.5 && y > 32.5) {
+      res.valid = true; res.x = clamp(x, 18.2, 29.5); res.y = 38.5; res.z = clamp(z, sanctuaryZ(-71.5), sanctuaryZ(-61.5)); res.toSky = 'skybridge';
+    } else if ((Math.hypot(x-cloudChain.x,z-cloudChain.z)<10.8 || nearIslet(chainIslets[0],x,z) || nearIslet(chainIslets[1],x,z)) && y > 28.5) {
+      res.valid = true; placeChainLanding(x,z,res); res.toSky = 'cloudchain';
+    } else if (Math.hypot(x + 4.5, z - sanctuaryZ(-42.0)) < 10.8 && y > 22.5) {
+      res.valid = true; res.x = clamp(x, -9.1, 0.1); res.y = 27.5; res.z = clamp(z, sanctuaryZ(-46.5), sanctuaryZ(-36.6)); res.toSky = 'skyisland';
     } else {
       const b = OPEN_WORLD_BOUNDS;
       const lx = clamp(x, b.minX, b.maxX);
@@ -996,6 +1066,7 @@ export class Flight {
   }
 
   land() {
+    this.park.interruptWarp?.();
     if (!this.active || this.phase === 'landing') return;
     const p = this.park;
     this.stopCourse(); this.cruise = false; this.oblique = false; this.downLook = false; this.cameraMode = 'follow'; this.targetPitch = null;
@@ -1008,33 +1079,33 @@ export class Flight {
     const leadScale = leadLen > 8.5 ? 8.5 / leadLen : 1;
     const predX = p.x + rawLeadX * leadScale, predZ = p.z + rawLeadZ * leadScale;
 
-    if ((Math.hypot(predX - 24.0, predZ + 66.0) < 11.5 || Math.hypot(p.x - 24.0, p.z + 66.0) < 12.5) && p.y > 32.5) {
-      let lx = clamp(Math.hypot(predX - 24, predZ + 66) < 10 ? predX : p.x, 18.2, 29.5);
-      let lz = clamp(Math.hypot(predX - 24, predZ + 66) < 10 ? predZ : p.z, -71.5, -61.5);
-      if (Math.hypot(lx - 24, lz + 66) < 1.8 || Math.hypot(lx - 24, lz + 66) > 7.9) { lx = 19.6; lz = -62.5; }
+    if ((Math.hypot(predX - 24.0, predZ - sanctuaryZ(-66.0)) < 11.5 || Math.hypot(p.x - 24.0, p.z - sanctuaryZ(-66.0)) < 12.5) && p.y > 32.5) {
+      let lx = clamp(Math.hypot(predX - 24, predZ - sanctuaryZ(-66)) < 10 ? predX : p.x, 18.2, 29.5);
+      let lz = clamp(Math.hypot(predX - 24, predZ - sanctuaryZ(-66)) < 10 ? predZ : p.z, sanctuaryZ(-71.5), sanctuaryZ(-61.5));
+      if (Math.hypot(lx - 24, lz - sanctuaryZ(-66)) < 1.8 || Math.hypot(lx - 24, lz - sanctuaryZ(-66)) > 7.9) { lx = 19.6; lz = sanctuaryZ(-62.5); }
       this.drop = { x: lx, z: lz, y: 38.5, fromX: p.x, fromY: p.y, fromZ: p.z, toSky: 'skybridge',
         yaw: p.yaw, pitch: p.pitch, air: this.air, approach: Math.max(0.26, Math.hypot(lx - p.x, lz - p.z) / 8.8) };
       this.elapsed = 0; this.setPhase('landing');
       return;
     }
-    const chainX = -66.0, chainY = 33.5, chainZ = -72.0;
-    const nearSat1 = Math.hypot(predX + 79.5, predZ + 64.5) < 6.5 || Math.hypot(p.x + 79.5, p.z + 64.5) < 6.8;
-    const nearSat2 = Math.hypot(predX + 53.0, predZ + 82.5) < 6.0 || Math.hypot(p.x + 53.0, p.z + 82.5) < 6.3;
+    const {x:chainX,z:chainZ}=cloudChain;
+    const nearSat1 = nearIslet(chainIslets[0],predX,predZ) || nearIslet(chainIslets[0],p.x,p.z,.3);
+    const nearSat2 = nearIslet(chainIslets[1],predX,predZ) || nearIslet(chainIslets[1],p.x,p.z,.3);
     if ((Math.hypot(predX - chainX, predZ - chainZ) < 10.8 || Math.hypot(p.x - chainX, p.z - chainZ) < 11.8 || nearSat1 || nearSat2) && p.y > 28.5) {
-      let lx = clamp(Math.hypot(predX - chainX, predZ - chainZ) < 9.5 ? predX : p.x, chainX - 5.2, chainX + 5.2);
-      let lz = clamp(Math.hypot(predX - chainX, predZ - chainZ) < 9.5 ? predZ : p.z, chainZ - 5.2, chainZ + 5.2);
-      if (Math.hypot(lx - chainX, lz - chainZ) > 7.1) { lx = -62.2; lz = -69.2; }
+      const lead = Math.hypot(predX-chainX,predZ-chainZ)<9.5;
+      const spot={};
+      placeChainLanding(lead?predX:p.x,lead?predZ:p.z,spot);
       if (nearSat1 || nearSat2) this.message('卫星浮岛较小，已平稳引导降落在云海浮岛链主岛');
-      this.drop = { x: lx, z: lz, y: chainY, fromX: p.x, fromY: p.y, fromZ: p.z, toSky: 'cloudchain',
-        yaw: p.yaw, pitch: p.pitch, air: this.air, approach: Math.max(0.26, Math.hypot(lx - p.x, lz - p.z) / 8.8) };
+      this.drop = { ...spot, fromX: p.x, fromY: p.y, fromZ: p.z, toSky: 'cloudchain',
+        yaw: p.yaw, pitch: p.pitch, air: this.air, approach: Math.max(0.26, Math.hypot(spot.x - p.x, spot.z - p.z) / 8.8) };
       this.elapsed = 0; this.setPhase('landing');
       return;
     }
-    const skyX = -4.5, skyY = 27.5, skyZ = -42.0;
+    const skyX = -4.5, skyY = 27.5, skyZ = sanctuaryZ(-42);
     if ((Math.hypot(predX - skyX, predZ - skyZ) < 10.8 || Math.hypot(p.x - skyX, p.z - skyZ) < 11.8) && p.y > 22.5) {
       let lx = clamp(Math.hypot(predX - skyX, predZ - skyZ) < 9.5 ? predX : p.x, skyX - 4.6, skyX + 4.6);
       let lz = clamp(Math.hypot(predX - skyX, predZ - skyZ) < 9.5 ? predZ : p.z, skyZ - 4.5, skyZ + 5.4);
-      if (Math.hypot(lx - skyX, lz - (skyZ - 1.2)) < 1.4 || Math.hypot(lx - skyX, lz - skyZ) > 7.2) { lx = -4.5; lz = -36.6; }
+      if (Math.hypot(lx - skyX, lz - (skyZ - 1.2)) < 1.4 || Math.hypot(lx - skyX, lz - skyZ) > 7.2) { lx = -4.5; lz = sanctuaryZ(-36.6); }
       this.drop = { x: lx, z: lz, y: skyY, fromX: p.x, fromY: p.y, fromZ: p.z, toSky: 'skyisland',
         yaw: p.yaw, pitch: p.pitch, air: this.air, approach: Math.max(0.26, Math.hypot(lx - p.x, lz - p.z) / 8.8) };
       this.elapsed = 0; this.setPhase('landing');
@@ -1056,7 +1127,7 @@ export class Flight {
       if (near) { chosen = { x: near.x, z: near.z }; shifted = near.dist > 0.5; }
     }
     if (!chosen) {
-      this.vx = 0; this.vz = 0; this.speed = 0;
+      // 拒降时保留水平惯性，由正常飞行阻尼接管，避免越过水面时突然停住。
       this.message('脚下为水面或屋顶区域，请飞至身旁开阔地面或林径上方再按 F 降落');
       return;
     }
@@ -1064,7 +1135,7 @@ export class Flight {
     if (shifted) this.message('已自动调整至身旁开阔空地平稳降落');
     // 只有林径附近才转向主路。在瀑布北侧和风车旁留出跟拍镜头的空间。
     let arrivalYaw = Math.abs(lx-track(-lz))<3.4 && lz<=6 ? facing(-lz) : p.yaw;
-    for(const [cx,cz,r] of [[26.1,-22.2,7.1],[37.5,-39.8,5.8]]){
+    for(const [cx,cz,r] of [[26.1,sanctuaryZ(-22.2),7.1],[37.5,sanctuaryZ(-39.8,'meadow'),5.8]]){
       const rearX=lx-Math.sin(arrivalYaw)*4.4,rearZ=lz+Math.cos(arrivalYaw)*4.4;
       if(Math.hypot(rearX-cx,rearZ-cz)<r)arrivalYaw=Math.atan2(cx-lx,lz-cz);
     }
@@ -1084,7 +1155,8 @@ export class Flight {
       this.targetPitch = null;
       this.cameraMode = 'orbit';
     }
-    if (this.park.soft) {
+    this.park.interruptWarp?.();
+    if (this.park.soft || this.active && this.park.steadyFlight) {
       this.turn = wrap(this.turn + dx); this.tilt = clamp(this.tilt + dy, -1.27, 1.27);
       this.turnVel = this.tiltVel = 0;
     } else {
@@ -1226,6 +1298,7 @@ export class Flight {
   }
 
   cruiseSwitch() {
+    this.park.resetSprint?.();
     this.glide = null;
     this.cruise = !this.cruise;
     this.sign = -this.park.z > this.park.map.length - 4 ? -1 : 1;
@@ -1275,6 +1348,7 @@ export class Flight {
   _sampleWaterSurface(x, z, out = null) {
     const p = this.park;
     const res = out || {};
+    if(x>146&&p.garden?.enabled&&islandHeight(x,z)!==null){res.overWater=false;res.waterY=-99;return res;}
     const b = OPEN_WORLD_BOUNDS;
     const inCore = x >= b.coreMinX && x <= b.coreMaxX && z >= b.coreMinZ && z <= b.coreMaxZ;
     if (!inCore) {
@@ -1289,9 +1363,9 @@ export class Flight {
     // Frozen winter water (season === 4) has solid ice — never triggers liquid water-skimming wakes!
     if (p.season === 4) { res.overWater = false; res.waterY = -99; return res; }
     // Mirror Pool: exclude center dry stone island (r <= 2.2m)
-    const mirrorR = Math.hypot(x + 38.5, z + 29.8);
+    const mirrorR = Math.hypot(x + 38.5, z - sanctuaryZ(-29.8));
     if (mirrorR > 2.2 && mirrorR < 7.2) {
-      res.overWater = true; res.waterY = sanctuaryFloorY(-38.5, -29.8, p.total) + 0.065; return res;
+      res.overWater = true; res.waterY = sanctuaryFloorY(-38.5, sanctuaryZ(-29.8), p.total) + 0.065; return res;
     }
     // Lake: exclude wooden lakeside viewing pier
     if (p.total >= 365 && lakeRadius(x, z) < 1.08) {
@@ -1299,7 +1373,7 @@ export class Flight {
       if (!onPier) { res.overWater = true; res.waterY = lakeY; return res; }
     }
     // Waterfall plunge pool: exclude stone arch bridge
-    if (Math.hypot(x - 21.5, z + 22.2) < 6.8) {
+    if (Math.hypot(x - 21.5, z - sanctuaryZ(-22.2)) < 6.8) {
       const onFallsBridge = x >= 16.2 && x <= 18.3 && z >= -26.2 && z <= -18.2;
       if (!onFallsBridge) { res.overWater = true; res.waterY = streamY; return res; }
     }
@@ -1472,12 +1546,12 @@ export class Flight {
     } else {
       this.takeoffCrouch = 0; this.landingFlare = 0; this.landingBend = 0;
       const ks = p.keys;
-      const f = ((ks.has('KeyW') || ks.has('ArrowUp')) ? 1 : 0) - ((ks.has('KeyS') || ks.has('ArrowDown')) ? 1 : 0);
+      const f = ((ks.has('KeyW') || ks.has('ArrowUp') || ks.has('SprintForward')) ? 1 : 0) - ((ks.has('KeyS') || ks.has('ArrowDown')) ? 1 : 0);
       const side = (ks.has('KeyD') ? 1 : 0) - (ks.has('KeyA') ? 1 : 0);
       const up = (ks.has('Space') ? 1 : 0) - (ks.has('KeyC') ? 1 : 0);
       const spin = (ks.has('ArrowRight') ? 1 : 0) - (ks.has('ArrowLeft') ? 1 : 0);
       const pitchIn = (ks.has('KeyR') ? 1 : 0) - (ks.has('KeyT') ? 1 : 0);
-      const sprint = ks.has('ShiftLeft') || ks.has('ShiftRight');
+      const sprint = p.sprintRequested ?? (ks.has('ShiftLeft') || ks.has('ShiftRight'));
       if (f || side || up || spin || pitchIn) this.steer(!!pitchIn);
 
       if (this.glide) {
@@ -1502,7 +1576,12 @@ export class Flight {
         // Ensure smooth air ramp if deployed via cliff leap
         if (this.air < 1) this.air = Math.min(1, this.air + dt * 1.4);
 
-        this._stepFlying(dt, f, side, up, spin, pitchIn, sprint);
+        // 冲刺接近低空、悬崖或浮岛时沿航向细分采样。高速不减少避障频率。
+        const forward=sprint && (f||side||up||this.modeCtrl.getMode()==='glide');
+        const near=p.y<48 && (this.speed>16 || this.boost>.2);
+        const count=near ? Math.max(1,Math.ceil(dt*Math.max(16,this.speed)/.64)) : 1;
+        for(let i=0;i<count;i++)
+          this._stepFlying(dt/count, f, side, up, spin, pitchIn, !!forward);
       }
     }
 
@@ -1554,11 +1633,20 @@ export class Flight {
     if(!watchGlide)this._glidePitch=null;
     si.yaw = p.yaw; si.pitch = this._glidePitch ?? p.pitch; si.bank = this.bank; si.alt = this.alt;
     si.inputF = f; si.inputSide = side; si.inputUp = up; si.inputSpin = spin; si.inputPitch = pitchIn;
-    si.sprint = sprint; si.soft = p.soft; si.time = p.time?.value || this.elapsed;
+    // 贴水与低空以可控为先。方向大幅改变时暂时卸力，抬升到开阔处才完全加速。
+    const clearance=waterInfo.overWater?p.y-waterInfo.waterY:aglNow;
+    const turnLoad=Math.max(Math.abs(spin),Math.min(1,Math.abs(p.yawVel||0)*4));
+    const power=sprint?(.40+.60*smooth(2,13,clearance))*(1-.25*turnLoad):0;
+    const prior=this.boost;
+    this.boost=follow(prior,power,power>prior?5.2:8.8,dt);
+    if(!power&&this.boost<.001)this.boost=0;
+    si.sprint = sprint; si.boost=(prior+this.boost)*.5;
+    si.soft = p.soft; si.time = p.time?.value || this.elapsed;
     si.groundY = groundY; si.waterY = waterInfo.waterY; si.overWater = waterInfo.overWater;
     si.canopyDist = canopyDist; si.birdsNear = birdsNear; si.landingCandidate = landingCandidate;
     si.worldLength = p.worldLength(); si.courseTarget = courseTarget;
     si.downLook = this.downLook; si.oblique = this.oblique;
+    si.lookSteer = !!p.lookSteer && !this.downLook && !this.oblique;
 
     const res = this.modeCtrl.stepMode(dt, si, this._stepOut);
     if(watchGlide){
@@ -1574,9 +1662,13 @@ export class Flight {
       const nextWater=this._sampleWaterSurface(p.x,p.z,this._waterBuf);
       minAirY=nextWater.overWater ? nextWater.waterY+.55 : nextGround+1.6;
     }
-    p.y = clamp(res.y, minAirY, skyMax);
+    if(p.x>146&&p.garden?.enabled){
+      const floor=islandFlightFloor(p.x,p.z);
+      minAirY=Math.max(minAirY,floor+1.28);
+    }
+    p.y = clamp(clearShelf(p.x,p.z,res.y,p.y), minAirY, skyMax);
     this.vx = res.vx; this.vz = res.vz; this.vertical = res.vy;
-    this.speed = res.speed; this.alt = Math.max(res.alt,minAirY);
+    this.speed = res.speed; this.alt = Math.max(clearShelf(p.x,p.z,res.alt,p.y),minAirY);
     p.yaw = res.yaw;
 
     if (this.targetPitch !== null && this.modeCtrl.getMode() !== 'cruise') {
@@ -1599,6 +1691,10 @@ export class Flight {
     }
     if (res.sfxEvent) {
       p.events.sfx?.(res.sfxEvent, 0);
+    }
+    if (res.nearEdge && !this.cruise && p.elapsed - (this._edgeNoticeAt || -99) > 8) {
+      this._edgeNoticeAt = p.elapsed;
+      this.message('外林云深风回 · 顺风转向折返山谷');
     }
     // Canopy weaving leaf flutter burst
     if (res.maneuver.canopyWeave > 0.42 && !p.soft && p.elapsed - this._canopyBurstAt > 0.45) {
@@ -1924,8 +2020,8 @@ export class Flight {
     const dx = -Math.sin(azimuth), dz = Math.cos(azimuth);
     let available = targetDist;
     if (p.skyPlace) {
-      const sky = p.skyPlace === 'skybridge' ? { x: 24.0, z: -66.0, r: 1.45 }
-        : p.skyPlace === 'skyisland' ? { x: -4.5, z: -43.2, r: 1.05 } : null;
+      const sky = p.skyPlace === 'skybridge' ? { x: 24.0, z: sanctuaryZ(-66.0), r: 1.45 }
+        : p.skyPlace === 'skyisland' ? { x: -4.5, z: sanctuaryZ(-43.2), r: 1.05 } : null;
       if (sky) {
         const bx = sky.x - p.x, bz = sky.z - p.z, d = dx * bx + dz * bz;
         if (d > 0 && d < available + 1 && Math.abs(bx * dz - bz * dx) < sky.r + 0.25) available = Math.min(available, d - sky.r - 0.28);
@@ -2129,7 +2225,10 @@ export class Flight {
 
     // 回看定位采用独立观察镜头，避免第三人称旅人正好挡在幼苗和树牌前。
     const inspecting = p.replayLocked && p.replayInspect;
-    const third = !inspecting && !this.first && !p.indoor && p.mode !== 'sit' && !p.telescopeMode && !p.spyglassMode;
+    const gardenFoot=!active&&p.garden?.here;
+    // 室内与临崖台阶改用旅人视角。穿过窄桥时缩短镜头，避免横梁和崖壁挡住人物。
+    const gardenInterior=gardenFoot&&(p.z<29.15||p.x<160.4&&p.x>155.6&&p.z<46.25);
+    const third = !gardenInterior && !inspecting && !this.first && !p.indoor && p.mode !== 'sit' && !p.telescopeMode && !p.spyglassMode;
     const above = active ? mix(p.y - p.eye(), p.y, a) : p.y - p.eye();
     const x = p.x, z = p.z;
 
@@ -2227,7 +2326,7 @@ export class Flight {
       else this.heading = turn(this.heading, p.yaw, 7.5, dt);
 
       // Check Cliff Leap -> Mid-Air Wing Unfurl / Sword Summon when stepping off sky outer rim or steep ground cliff ledge!
-      const moveHeld = p.keys.has('KeyW') || p.keys.has('ArrowUp') || p.keys.has('KeyA') || p.keys.has('KeyD') || p.keys.has('KeyS');
+      const moveHeld = p.keys.has('KeyW') || p.keys.has('ArrowUp') || p.keys.has('KeyA') || p.keys.has('KeyD') || p.keys.has('KeyS') || p.keys.has('SprintForward');
       if (!p.indoor && !p.weekTour && !this.cinematic.active && moveHeld && dt > 0) {
         if (p.skyPlace) {
           const sky = this._findLandmark(p.skyPlace);
@@ -2253,8 +2352,8 @@ export class Flight {
               }
             }
           }
-        } else if (rawSpeed > 1.15) {
-          const sprinting = p.keys.has('ShiftLeft') || p.keys.has('ShiftRight') || rawSpeed >= 3.8;
+        } else if (rawSpeed > 1.15 && !p.onGardenDeck) {
+          const sprinting = p.sprintRequested || rawSpeed >= 3.8;
           const probeDist = sprinting ? 2.8 : 1.2;
           const aheadX = x + Math.sin(this.heading) * probeDist;
           const aheadZ = z - Math.cos(this.heading) * probeDist;
@@ -2267,7 +2366,7 @@ export class Flight {
               const lo = this._leapOpts;
               lo.x = x; lo.y = above; lo.z = z; lo.yaw = this.heading; lo.speed = rawSpeed;
               lo.groundY = above; lo.aheadGroundY = aheadY; lo.skyPlace = null;
-              lo.flying = false; lo.indoor = false; lo.sprinting = sprinting;
+              lo.flying = false; lo.indoor = false; lo.sprint = sprinting;
               const leapCheck = this.modeCtrl.checkCliffLeap(lo);
               if (leapCheck.trigger) {
                 this.launchFromCliffLeap(leapCheck);
@@ -2286,7 +2385,11 @@ export class Flight {
         }
       }
     } else {
-      this.heading = turn(this.heading, p.yaw, 8, dt);
+      // 高速横飞时肩线微微朝向航迹，镜头仍由玩家转向。倒飞时保持正向。
+      const drift=this.boost>.01 && this.speed>2
+        ? clamp((this.vx*Math.cos(p.yaw)+this.vz*Math.sin(p.yaw))/this.speed,-1,1)
+        : 0;
+      this.heading = turn(this.heading, p.yaw+drift*.32*this.boost, 8, dt);
     }
     const headingDelta = jumped ? 0 : wrap(this.heading - prevHeading);
     this.lastX = x; this.lastZ = z;
@@ -2300,6 +2403,7 @@ export class Flight {
       actor.root.rotation.y = -this.heading;
       const ao = this._actorOpts;
       ao.time = t; ao.earned = this.earned; ao.speed = this.speed; ao.disp = disp; ao.air = a;
+      ao.boost = this.boost;
       ao.bank = this.bank; ao.climb = this.climb; ao.soft = p.soft; ao.headingDelta = headingDelta;
       ao.footDiffL = ao.footDiffR = 0;
       ao.support = !p.skyPlace && !p.replayLocked && (!active ||
@@ -2356,7 +2460,41 @@ export class Flight {
           camera.position.z -= fwdZ * Math.sin(finalPitch) * pan;
           camera.position.y += Math.cos(finalPitch) * pan;
         }
+        const cam=camera.position;
+        // Test the whole camera arm instead of letting its end emerge on the
+        // opposite side of a cliff. Retract immediately, extend gently. Input,
+        // traveller coordinates, wing pose and landing remain on the same clock.
+        if(!p.streamOptions?.legacy){
+          const arm=rayDir.copy(cam).sub(target);
+          const len=arm.length();
+          let available=len;
+          if(len>1.4&&Math.min(target.y,cam.y)<48){
+            arm.multiplyScalar(1/len);
+            available=this._analyticalRegionalOcclusion(target.x,target.y,target.z,arm.x,arm.y,arm.z,len);
+            const nearIsland=p.garden?.enabled&&x>129&&z>1&&z<74;
+            for(let d=1.25;d<available;d+=.44){
+              const sx=x+arm.x*d,sy=target.y+arm.y*d,sz=z+arm.z*d;
+              if(Math.abs(clearShelf(sx,sz,sy,p.y,true)-sy)>.005||
+                 nearIsland&&islandFlightFloor(sx,sz)+.65>sy||
+                 sy<20&&p.groundHeight(sx,sz)+.38>sy){
+                available=d-.42;
+                break;
+              }
+            }
+          }
+          const allowed=clamp(available/Math.max(.001,len),Math.min(1,1.22/Math.max(.001,len)),1);
+          const prev=this._flightArm??1;
+          const scale=this._flightArm=jumped||p.soft||allowed<prev?allowed:follow(prev,allowed,p.steadyFlight?2.9:5.2,dt);
+          if(scale<.999)cam.lerp(target,1-scale);
+        }
+        const safeY=Math.max(clearShelf(cam.x,cam.z,cam.y,p.y,true),p.garden?.enabled?islandFlightFloor(cam.x,cam.z)+.65:-Infinity,
+          !p.streamOptions?.legacy&&cam.y<20?p.groundHeight(cam.x,cam.z)+.38:-Infinity);
+        if(Math.abs(safeY-cam.y)>.001){
+          cam.y=safeY;
+          finalPitch=Math.atan2(target.y-cam.y,Math.max(.3,Math.hypot(cam.x-x,cam.z-z)));
+        }
       } else {
+        this._flightArm=1;
         const viewPitch = clamp(p.pitch + this.tilt - 0.165 + pitchOff, -1.42, 0.64);
         const armPitch = Math.min(viewPitch, 0.12);
         rear.set(-fwdX * Math.cos(armPitch), -Math.sin(armPitch), -fwdZ * Math.cos(armPitch));
@@ -2420,13 +2558,25 @@ export class Flight {
       }
     } else {
       camera.position.set(x, p.y, z);
+      if(gardenInterior&&z<29.15)camera.position.y=Math.max(camera.position.y,p.walkHeight(x,z)+1.38);
     }
 
-    const modeFov = p.soft ? 0 : (1 - scenic) * Math.max(clamp(this.speed / 21, 0, 1) * a * 7.5, (this.modeCtrl.fovDelta || 0) * a);
-    const targetFov = inspecting ? 66 : p.spyglassMode ? p.spyglassFov : p.telescopeMode ? 34 : 67 + modeFov;
+    if(gardenFoot&&show&&!gardenInterior){
+      const narrow=z<44.7||x<156;
+      const length=narrow?2.35:3.15;
+      const pos=camera.position,dx=pos.x-x,dz=pos.z-z,dist=Math.hypot(dx,dz);
+      const f=Math.min(1,length/Math.max(.01,dist));
+      pos.x=x+dx*f;pos.z=z+dz*f;
+      pos.y=Math.min(pos.y,this.camFootY+(narrow?2.07:2.45));
+      finalPitch=clamp(p.pitch+this.tilt-.22,-1.25,.62);
+      if(pos.z<29.2&&z>29.14&&pos.z<z)pos.y=Math.max(pos.y,p.walkHeight(pos.x,pos.z)+.6);
+    }
+    const modeFov = p.soft || p.steadyFlight ? 0 : (1 - scenic) * Math.max(clamp(this.speed / 21, 0, 1) * a * 7.5, (this.modeCtrl.fovDelta || 0) * a);
+    const runFov=!p.soft&&third&&!active&&p.runBlend>0?2.1*smooth(3.2,6.8,this.speed)*p.runBlend:0;
+    const targetFov = inspecting ? 66 : p.spyglassMode ? p.spyglassFov : p.telescopeMode ? 34 : 67 + modeFov + runFov;
     const fov = p.soft || dt === 0 ? targetFov : follow(camera.fov, targetFov, 7.5, dt);
     if (Math.abs(fov - camera.fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
-    const roll = p.soft || inspecting ? 0 : -this.bank * a * 0.042 * (1 - scenic);
+    const roll = p.soft || p.steadyFlight || inspecting ? 0 : -this.bank * a * 0.042 * (1 - scenic);
     camera.rotation.set(finalPitch, -finalAzimuth, roll, 'YXZ');
     camera.updateMatrixWorld();
 

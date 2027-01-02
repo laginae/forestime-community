@@ -8,6 +8,9 @@ import hashlib
 import re
 import subprocess
 import sys
+import os
+sys.dont_write_bytecode = True
+from bundle import STEM, VARIANTS, MAC, binary_files, contents, sources, sha
 
 root = Path(__file__).resolve().parent.parent
 manifest = root / 'tools/release-files.txt'
@@ -28,19 +31,33 @@ patterns = {
     'consumer-email':rb'(?i)[a-z0-9_.+-]{2,}@(qq|gmail|outlook|hotmail|163|126|icloud|yahoo|protonmail)\.com\b',
 }
 rules = {key:re.compile(value) for key,value in patterns.items()}
-allow_json = {'extensions/worlds/tea.json','extensions/spirits/iris.json','mobile/iosApp/Forestime/Assets.xcassets/Contents.json','mobile/iosApp/Forestime/Assets.xcassets/AppIcon.appiconset/Contents.json'}
+allow_json = {'catalog/exercises.json','catalog/cues.json','extensions/worlds/moon.json','extensions/worlds/tea.json','extensions/spirits/iris.json','mobile/iosApp/Forestime/Assets.xcassets/Contents.json','mobile/iosApp/Forestime/Assets.xcassets/AppIcon.appiconset/Contents.json'}
 def fail(code):
     issues[code]+=1
 
 def check_path(name, arch=False):
-    if arch and name in ('Forestime.exe','candidate/Forestime.exe','community-web-data/.keep'):return
+    if arch and name in ('Forestime.exe','Windows/Forestime.exe','community-web-data/.keep'):return
     path=PurePosixPath(name)
     if not name or path.is_absolute() or path.as_posix()!=name or '\\' in name or ':' in name or '..' in path.parts or sensitive.search(name):
         fail('disallowed path')
     if name.lower().endswith('.json') and name not in allow_json: fail('unexpected data file')
 
+# Upstream Microsoft images contain their own CodeView paths. Only skip their
+# exact, reviewed binary spans for the PDB-path rule. All other checks still scan all bytes.
+public_webview={'Microsoft.Web.WebView2.Core.dll': 'd684f9f3d91fe7c8e210fae55a335533d49822974a59413993a2ce0c10d11a9e', 'Microsoft.Web.WebView2.Wpf.dll': '6daa2406988aace9d65a3fbb92f313253ff305a9d4ec01bd5fd166b0c1c49cfd'}
+def check_symbols(data):
+    for name,expected in public_webview.items():
+        binary=(root/'vendor/webview2'/name).read_bytes()
+        if sha(binary)!=expected:
+            fail('changed upstream dependency')
+            continue
+        data=data.replace(binary,b'')
+    if re.search(rb'(?i)[A-Z]:[\\/][^\0\r\n]{0,400}\.pdb\x00',data):fail('absolute symbol path')
+
 def check_bytes(data):
     # A compact signal set, to be supplemented with human review and platform scanning.
+    if data[:2]==b'MZ':
+        check_symbols(data)
     if b'\0' in data: data=data.replace(b'\0',b'')
     for kind,pattern in rules.items():
         if pattern.search(data): fail(kind)
@@ -76,6 +93,12 @@ def history():
         if kind in (b'commit',b'tag'):
             for mail in re.findall(rb'(?m)^(?:author|committer|tagger) .*? <([^>]+)>',d):
                 if not mail.lower().endswith((b'@users.noreply.github.com',b'@example.invalid')):fail('review public commit email')
+    # Inspect historical names separately, including deleted files and refs.
+    for path in git('log','--format=','--name-only','-z','--all').split(b'\0'):
+        if path.strip():
+            check_bytes(path)
+            if sensitive.search(path.decode('utf-8','replace')):fail('sensitive historical filename')
+    check_bytes(git('for-each-ref','--format=%(refname)'))
     print('History objects:',len(ids))
 
 def files():
@@ -97,42 +120,48 @@ def files():
     print('Source files:',len(names))
     return set(names)
 
-def expected_members(variant,names):
-    if variant=='应用与源码':return names|{'candidate/Forestime.exe'}
-    common={'LICENSE','PRIVACY.md','SECURITY.md','CHANGELOG.md','THIRD_PARTY_NOTICES.md',
-            '新手指南.md','licenses/three-LICENSE.txt','licenses/ambience-CREDITS.txt',
-            'extensions/README.md','extensions/spirits/iris.json','extensions/worlds/tea.json'}
-    if variant=='Windows-绿色分享版':
-        return common|{'Forestime.exe','便携模式启动.bat','使用与迁移说明.txt','使用说明.txt',
-                       'licenses/webview2-LICENSE.txt','licenses/webview2-NOTICE.txt'}
-    return (common|{'双击启动-macOS.command','双击启动-Windows浏览器版.bat','使用与数据迁移说明.txt',
-                     'community-web-data/.keep','app/walk/bridge.js','app/server.py','app/server.mjs',
-                     'app/index.html','app/style.css','app/app.js'}|
-            {'app/walk/'+Path(p).name for p in names if p.startswith(('src/walk/','vendor/three/','assets/ambience/'))})
-
-def archive(file,names,variant):
-    with ZipFile(file) as z:
-        if z.testzip() or len(z.namelist())!=len(set(z.namelist())):fail('archive integrity')
-        members=set();bases=set()
-        for entry in z.infolist():
-            if entry.is_dir() or (entry.external_attr>>16)&0o170000==0o120000:fail('unexpected link or directory')
-            top,_,name=entry.filename.partition('/')
-            bases.add(top)
-            if top!=file.stem:fail('unexpected package root')
-            if name=='community-web-data/.keep' and entry.file_size:fail('profile data present')
-            check_path(name,True); members.add(name)
-            data=z.read(entry)
-            check_bytes(data)
-            if name in ('LICENSE','PRIVACY.md','SECURITY.md','THIRD_PARTY_NOTICES.md') and data!=(root/name).read_bytes():fail('notice mismatch')
-            if name in ('Forestime.exe','candidate/Forestime.exe') and data!=(root/'release/Forestime.exe').read_bytes():fail('binary mismatch')
-            if '应用与源码' in top and name!='candidate/Forestime.exe':
-                if name not in names or (root/name).read_bytes()!=data:fail('source mismatch')
-        if len(bases)!=1 or not {'LICENSE','THIRD_PARTY_NOTICES.md','PRIVACY.md'}<=members:fail('required notices')
-        if members!=expected_members(variant,names):fail('archive contents differ from expected inventory')
-    print('Package bytes, SHA-256:',file.stat().st_size,hashlib.sha256(file.read_bytes()).hexdigest())
+def verify_packages(directory,binaries):
+    s=sources()
+    bins=binary_files(binaries)
+    variants=list(VARIANTS)
+    if (directory/(STEM+'-'+MAC+'.zip')).is_file(): variants.append(MAC)
+    paths=[directory/(STEM+'-'+v+'.zip') for v in variants]
+    expected={p.name for p in paths}|{'SHA256SUMS.txt'}
+    if {p.name for p in directory.iterdir()}!=expected or any(p.is_symlink() or not p.is_file() for p in directory.iterdir()):
+        fail('unexpected files outside packages')
+        return
+    if (directory/'SHA256SUMS.txt').read_bytes()!=''.join(sha(p.read_bytes())+'  '+p.name+'\n' for p in sorted(paths)).encode():fail('digest inventory')
+    for variant,file in zip(variants,paths):
+        if variant==MAC:
+            native='Forestime Light Community.app/Contents/'
+            required={k:s[k] for k in ('LICENSE','CHANGELOG.md','PRIVACY.md','SECURITY.md','THIRD_PARTY_NOTICES.md')}
+            required.update({k:v for k,v in s.items() if k.startswith('mac-light/')})
+            required['README.md']=s['mac-light/使用说明.md']
+            required.update({native+'Info.plist':s['mac-light/Info.plist'],native+'Resources/ForestimeLight.icns':s['mac-light/ForestimeLight.icns'],
+                             native+'MacOS/ForestimeLight':None,native+'_CodeSignature/CodeResources':None})
+        else:required=contents(s,bins,variant)
+        with ZipFile(file) as z:
+            if len(z.infolist())!=len(required) or sum(i.file_size for i in z.infolist())>320*1024*1024:
+                fail('unexpected archive size');continue
+            if len(set(z.namelist()))!=len(required) or z.testzip():fail('archive integrity')
+            actual=set()
+            for item in z.infolist():
+                first,_,n=item.filename.partition('/')
+                if first!=file.stem or item.is_dir() or (item.external_attr>>16)&0o170000!=0o100000:fail('root or file type')
+                if n not in required:fail('undeclared package member');continue
+                if n!='ForestimeLight.exe':check_path(n,True)
+                data=z.read(item)
+                check_bytes(data)
+                if required[n] is not None and data!=required[n]:fail('payload differs from reviewed sources')
+                if n.endswith(('.command','/MacOS/ForestimeLight')) and (item.external_attr>>16)&0o777!=0o755:fail('executable permissions')
+                if n.endswith('/MacOS/ForestimeLight') and (data[:8]!=bytes.fromhex('cafebabe00000002') or b'app.forestime.community.light.mac' not in data):fail('Mac identity')
+                actual.add(n)
+            if actual!=set(required):fail('archive file list')
+        print('Reviewed',variant,len(required))
 
 def main():
     cli=argparse.ArgumentParser()
+    cli.add_argument('--binary-dir',type=Path,default=root/'release')
     cli.add_argument('--history',action='store_true')
     cli.add_argument('--index',action='store_true')
     cli.add_argument('--packages',type=Path)
@@ -147,11 +176,7 @@ def main():
             if row and not row.startswith((b'100644 ',b'100755 ')):fail('symbolic link or submodule')
     if args.history:history()
     if args.packages:
-        version=re.search(r'AssemblyFileVersion\("(\d+\.\d+\.\d+)\.0"\)',(root/'src/AssemblyInfo.cs').read_text('utf-8')).group(1)
-        for variant in ('Windows-绿色分享版','macOS-离线分享版','应用与源码'):
-            p=args.packages/('Forestime-Community-v'+version+'-'+variant+'.zip')
-            if not p.is_file():fail('missing desktop package')
-            else:archive(p,names,variant)
+        verify_packages(args.packages,args.binary_dir)
     if issues:
         print('Review required. Matched contents omitted:',dict(issues),file=sys.stderr);return 1
     print('PASS local release checks');return 0

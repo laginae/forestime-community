@@ -320,7 +320,7 @@ namespace Forestime
         {
             var book = new ProjectBook { Revision = projectRev };
             bool dup;
-            var p = book.CreateProject("示例写作", 0, 0, out dup);
+            var p = book.CreateProject("花园图", 0, 0, out dup);
             p.CreatedUtcTicks = 1;
             var d = book.CreateProject("日常", 1, 1, out dup);
             d.CreatedUtcTicks = 2;

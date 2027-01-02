@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import * as T from './three.module.min.js';
-import {clamp, mix, smooth, random, track, floorY, riverS, streamY, lakeY, dwellings} from './atlas.js';
+import {sanctuaryZ, terrain, clamp, mix, smooth, random, track, floorY, riverS, streamY, lakeY, dwellings} from './atlas.js';
 import {TAU, rgb, disposeGroup} from './geometry.js';
 import {openWorldFloorY} from './openworld.js';
 import {advanceWeather} from './seasonlight.js';
@@ -117,13 +117,13 @@ function buildSunbeamMesh(count, park, sunDir, light, season, weather, tier = 0)
     pushShaft(x, y, z, w, h, rnd() * TAU);
   }
 
-  // 千年世界树圣殿树冠透射光柱（(-38, -112)）
+  // 千年世界树冠透射光随北移后的圣坛。
   const wtRays = count >= 10 ? 5 : 3;
-  const wtBaseY = floorY(-38, -112, park.total || 0) + 0.6;
+  const wtBaseY = terrain(-38, sanctuaryZ(-112), park.total || 0) + 0.85 + 0.6;
   for (let i = 0; i < wtRays; i++) {
     const a = (i / wtRays) * TAU + 0.45;
     const rr = 3.2 + rnd() * 4.5;
-    pushShaft(-38 + Math.cos(a) * rr, wtBaseY, -112 + Math.sin(a) * rr, 1.45 + rnd() * 0.8, 22.0 + rnd() * 3.5, 5.2 + i * 1.1);
+    pushShaft(-38 + Math.cos(a) * rr, wtBaseY, sanctuaryZ(-112) + Math.sin(a) * rr, 1.45 + rnd() * 0.8, 22.0 + rnd() * 3.5, 5.2 + i * 1.1);
   }
 
   // 开放世界重点区域林间光柱点缀（深竹山泉、古老遗迹）
@@ -727,12 +727,12 @@ function buildMoonReflection(park, total) {
     }
   }
   // 水镜月光微点（Points 不是 isMesh，零碰撞 R11）
-  const mirrorY = floorY(-38.5, -29.8, total) + 0.095;
+  const mirrorY = terrain(-38.5, sanctuaryZ(-29.8), total) + 0.08 + 0.065 + 0.03;
   for (; idx < count; idx++) {
     const u = (idx - (count - 12)) / 12;
     pos[idx * 3] = -38.5 + (rnd() - 0.5) * 2.2;
     pos[idx * 3 + 1] = mirrorY;
-    pos[idx * 3 + 2] = -24.5 - u * 9.5;
+    pos[idx * 3 + 2] = sanctuaryZ(-24.5) - u * 9.5;
     seed[idx] = rnd() * TAU;
   }
 

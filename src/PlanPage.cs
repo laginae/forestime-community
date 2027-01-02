@@ -12,7 +12,8 @@ namespace Forestime
     {
         List<TaskEntry> GroupFor(TaskEntry entry)
         {
-            return Notes.Entries.Where(e => e.RoundKey == entry.RoundKey)
+            // 允许只更正一轮工时。原组号相同但计划已不同的轮次，不应共用勾选和估时。
+            return Notes.Entries.Where(e => e.RoundKey == entry.RoundKey && e.PlannerId == entry.PlannerId)
                 .OrderBy(e => e.Started).ThenBy(e => e.Id, StringComparer.Ordinal).ToList();
         }
 
@@ -188,6 +189,8 @@ namespace Forestime
                     { pane.Status.Text = "任务关联或用时已更新，请核对后再保存。"; draw(); return; }
                     foreach (var round in current) round.TaskEstimateMinutes = null;
                     current[0].TaskEstimateMinutes = minutes;
+                    var scheduled = settings.Planner.Find(entry.PlannerId);
+                    if (scheduled != null) scheduled.Estimate = minutes;
                     PlanSaved(pane); draw();
                 }, false);
                 line.Children.Add(ToolPane.Label("例：50 分钟 或 2番茄。每个番茄按 25 分钟折算。", false));
@@ -242,6 +245,7 @@ namespace Forestime
         {
             string entryProj = Projects.ResolveProjectionKey(Projects.ProjectIdForNote(entry.Id));
             var candidates = Notes.Entries.Where(e => e.Mode != TimerMode.Alarm && e.RoundKey != entry.RoundKey &&
+                e.PlannerId == entry.PlannerId &&
                 e.Title == entry.Title && (entry.ExplicitName || entry.Title != TaskEntry.ModeLabel(entry.Mode) + "任务") &&
                 String.Equals(Projects.ResolveProjectionKey(Projects.ProjectIdForNote(e.Id)), entryProj, StringComparison.Ordinal))
                 .GroupBy(e => e.RoundKey).Select(g => g.OrderByDescending(e => e.Started).First())
@@ -258,7 +262,8 @@ namespace Forestime
                 {
                     if (!Notes.Entries.Contains(entry) || picker.SelectedIndex < 0) return;
                     var other = candidates[picker.SelectedIndex];
-                    if (!Notes.Entries.Contains(other) || other.Title != entry.Title || other.RoundKey == entry.RoundKey) { redraw(); return; }
+                    if (!Notes.Entries.Contains(other) || other.Title != entry.Title || other.RoundKey == entry.RoundKey ||
+                        GroupFor(entry).Concat(GroupFor(other)).Any(e=>e.PlannerId!=entry.PlannerId)) { redraw(); return; }
                     var joining = GroupFor(other);
                     foreach (var round in GroupFor(entry).Concat(joining)) round.SeparateRound = false;
                     foreach (var round in joining) round.RoundGroupId = entry.RoundKey;

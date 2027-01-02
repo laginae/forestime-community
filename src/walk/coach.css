@@ -1,0 +1,581 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* 局部观察规则随页面装入，严格模式下不插入 <style>。 */
+#coachLayer:not(.activeDemo) .kitDetailFrame,.kitDetailFrame[hidden],.kitDiagram[hidden]{display:none!important}
+.kitDetailFrame{position:absolute;pointer-events:none;box-sizing:border-box;border:2px solid #e5efd9;border-radius:3px;outline:2px solid #122c2240;box-shadow:0 4px 14px #10291c44;z-index:1}
+.kitDetailFrame span{position:absolute;bottom:0;left:0;right:0;padding:5px 7px;background:#0f302bed;color:#ffedbf;line-height:1.38;font-size:13px;font-weight:600;text-align:left;border-top:1px solid #f4e8cc4a}
+#coachLayer .kitSwitch{border:1px solid #dbf4c576;color:#f7f9dc;background:#1f5044;border-radius:14px;line-height:1.4;padding:3px 9px;font-size:13px;cursor:pointer;white-space:nowrap}
+#coachLayer .kitSwitch:hover,#coachLayer .kitSwitch[aria-pressed="true"]{background:#f9e9b4;color:#24423b}
+#coachLayer .kitSwitch:focus-visible{outline:2px solid #ebd683;outline-offset:3px}
+.kitDiagram{display:flex;gap:7px;align-items:center;color:#fff0c3;padding:4px 0 1px;line-height:1.5;border-top:1px solid #ffffff36;margin-top:6px;font-size:14px;text-align:left}
+.kitDiagram canvas{width:86px!important;height:50px!important;position:static!important;flex-shrink:0}
+#coachLayer.largeText .kitDiagram{font-size:17px}
+#coachLayer .kitDiagram canvas{min-height:0!important;min-width:0!important;max-height:50px!important}
+@media(max-width:760px) and (orientation:portrait){
+  #coachLayer.coachPlaying .coachCaptionBox.stageSide:has(.kitSwitch){align-self:center;width:100%;max-width:465px;max-height:31vh;overflow:auto;text-align:center;margin:0}
+  #coachLayer.coachPlaying .coachCaptionBox.stageSide:has(.kitSwitch) .coachPhaseRow{justify-content:center;gap:4px;flex-wrap:wrap}
+  #coachLayer .kitDiagram{font-size:13px;text-align:left;justify-content:center}
+  #coachLayer .kitSwitch{font-size:12px;padding:2px 7px}
+}
+@media(max-height:540px) and (orientation:landscape){
+  #coachLayer .kitDiagram{display:block;text-align:left;font-size:12px}
+  #coachLayer .kitDiagram canvas{display:block;margin:auto}
+}
+#coachLayer .coachSafetyList{padding-left:20px;margin:4px 0 9px;line-height:1.6}
+/* 林间选课。宽屏把队列与筛选并排，窄屏保留可收起的组合栏。 */
+#coachLayer .coachLibrary{
+  --ink:#214a39;--dim:#546e5d;--line:#d8e3d4;--paper:#fffcf4;--soft:#edf2e6;
+  width:min(510px,100%);display:flex;flex-direction:column;min-height:0;overflow:hidden;
+  padding:clamp(13px,2vw,23px);border-color:#ffffffe0;background:#f9faf2;color:var(--ink);
+}
+#coachLayer:has(.coachLibrary):not(.portrait){
+  background:radial-gradient(ellipse at 83% 16%,#8ca1899e,transparent 49%),linear-gradient(155deg,#325b4c,#1a372f);
+}
+/* 重新采样时旧画布还在显示。即便 portrait 暂时移除，卡片也留在人物左边。 */
+@media(min-width:870px) and (min-height:500px){
+  #coachLayer:has(.coachCanvasWrap:not([hidden])) .coachLibrary[data-page="home"]{
+    align-self:flex-start;width:min(435px,41vw);margin-left:clamp(6px,3vw,74px);
+  }
+}
+#coachLayer .coachLibrary[data-page="browse"]{width:min(1120px,100%);height:100%}
+#coachLayer .coachLibrary[data-page="mine"]{width:min(640px,100%)}
+#coachLayer .coachLibrary :where(button,summary,select,input):focus-visible{
+  outline:2px solid #456e40;outline-offset:2px;box-shadow:0 0 0 3px #ffffffe8;
+}
+#coachLayer .coachLibrary button{
+  white-space:normal;text-align:center;padding:6px 10px;min-height:30px;
+  border-radius:10px;font-size:13px;line-height:1.32;box-shadow:none;
+}
+#coachLayer .coachLibrary button:hover:not(:disabled){background:#e1ebd9}
+#coachLayer .coachLibrary [aria-pressed=true]{background:#dcebd2;color:#214d36}
+#coachLayer .coachLibrary .libLink{color:#3b664e;font-weight:550;padding:4px 7px}
+#coachLayer .coachLibrary .libMain,#coachLayer .coachLibrary .libSmallStart{
+  padding:10px 16px;background:#35664d;color:#fff;font-size:14px;font-weight:650;border-radius:12px;
+}
+#coachLayer .coachLibrary .libSmallStart{padding:6px 10px;font-size:13px}
+#coachLayer .coachLibrary :is(.libMain,.libSmallStart):hover:not(:disabled){background:#204936}
+#coachLayer .coachLibrary .libIcon{border-radius:10px;font-size:19px;padding:0;width:30px;min-width:30px;height:30px;line-height:1}
+#coachLayer .coachLibrary .libIcon[aria-pressed=true]{color:#845f1c;background:#f8eac6}
+#coachLayer .coachLibrary .libIcon.libAdd[aria-pressed=true]{background:#dcebd2;color:#214d36}
+#coachLayer .coachLibrary .libMobile{display:none}
+#coachLayer .coachLibrary h1,#coachLayer .coachLibrary h2{color:var(--ink);margin:0;text-wrap:balance}
+#coachLayer .coachLibrary h1{font-size:clamp(19px,2vw,24px)}
+#coachLayer .coachLibrary h2{font-size:18px;line-height:1.35}
+#coachLayer .coachLibrary small{font-size:12px;color:var(--dim);line-height:1.45;display:block}
+#coachLayer .coachLibrary small.libWarn,#coachLayer .coachLibrary .warning{color:#905027}
+#coachLayer .coachLibrary small.libReady{color:#427450}
+#coachLayer .coachLibrary .libDisclaimer{color:#626c5d;line-height:1.45}
+#coachLayer .coachLibrary [data-scroll]{overflow:auto;overscroll-behavior:contain;scrollbar-color:#b4c8b0 transparent;scrollbar-width:thin}
+.libBody{min-height:0;display:flex;flex-direction:column}
+.libHeader,.libRow,.libEdit,.libTileActions,.libField,.libKicker,.libTabs,.libTrack,.libUpdate{display:flex;align-items:center;gap:6px}
+.libHeader,.libRow,.libUpdate{justify-content:space-between;flex-wrap:wrap}
+.libHeader{margin-bottom:12px;gap:10px}
+.libTabs{padding:3px;background:var(--soft);border-radius:12px;gap:3px}
+#coachLayer .coachLibrary .libTabs button{font-size:14px;padding:6px 11px}
+#coachLayer .coachLibrary .libTabs button[aria-pressed=true]{background:#fffef8;color:#285338;box-shadow:0 1px 5px #18342021}
+.libFlash,.libUpdate{padding:7px 10px;background:#f7ecd2;color:#754c28;border-radius:10px;font-size:12px}
+.libFlash{margin-bottom:9px}
+.libUpdate{padding:3px 5px 3px 9px;flex-wrap:nowrap}
+.libHome,.libMine{padding:3px;display:flex;flex-direction:column;gap:11px}
+.libHome>*{flex-shrink:0}
+.restOptions{padding:2px 8px;color:var(--ink);font-size:13px}
+#coachLayer .briefReport{padding:12px 14px;background:#e9f1e2;border-radius:16px;color:#254b37;margin:10px auto}
+#coachLayer .briefReport .coachControls{gap:5px;margin:8px auto}
+#coachLayer .briefReport input{color:#244534;background:#fff;border-radius:9px;border:1px solid #a7bfa6;max-width:124px;padding:8px;font:inherit;font-size:13px}
+#coachLayer .briefReport small{color:#4a654f}
+#coachLayer .briefReport .reportDuration{display:block;font-size:13px;margin:0 0 6px;font-variant-numeric:tabular-nums}
+#coachLayer .coachFinish .seriesClock{font-size:clamp(19px,3.2vw,36px);font-weight:600;letter-spacing:.01em}
+#coachLayer .coachFinish .seriesInterval h2{font-size:clamp(20px,2.2vw,30px);margin:6px 0}
+#coachLayer.coachPlaying .coachCaptionBox .coachPhaseRow>.coachTag:first-child{font-size:clamp(16px,1.6vw,22px);font-variant-numeric:tabular-nums;font-weight:600}
+#coachLayer.largeText .coachCaptionBox .coachPhaseRow>.coachTag:first-child{font-size:clamp(18px,2.1vw,29px)}
+#coachLayer .coachFinish .coachControls [hidden],#coachLayer .coachFinish .coachControls[hidden]{display:none}
+@media(max-height:525px){
+ #coachLayer .coachFinish .seriesInterval{padding:7px;margin-block:4px}
+ #coachLayer .coachFinish .seriesInterval .coachControls{gap:4px}
+ #coachLayer .coachFinish .seriesInterval .coachControls button{font-size:13px;padding:6px 9px}
+ #coachLayer .coachFinish .seriesInterval h2{font-size:17px;margin:2px 0}
+}
+.restOptions>summary{cursor:pointer;font-weight:600;padding:7px 0}
+.restOptions[open]>*+*{margin-top:9px}
+.restOptions h1{display:none}
+.restHero .libTrack{font-size:12px;color:#30553f;justify-content:flex-start}
+.restHero .restOutline{font-size:13px;line-height:1.55;font-weight:600;color:#234636;margin-bottom:5px}
+#coachLayer .restHero .libHeroDetails{flex-direction:row;gap:8px;align-items:center;margin-top:5px}
+#coachLayer .restHero .libHeroDetails small{font-size:11.5px}
+#coachLayer .restHero .libHeroDetails .libLink{white-space:nowrap}
+#coachLayer .restHero .libMain{flex:1}
+#coachLayer .restHero .libMain~.libLink{background:#fffdf6a8}
+#coachLayer .restHero .libWarn{margin-block:5px}
+#coachLayer .coachLibrary .restHero::before,#coachLayer .coachLibrary .restHero::after{opacity:.38}
+#coachLayer .restHero .libKicker{flex-wrap:wrap}
+@media(max-height:490px){
+ #coachLayer .coachLibrary[data-page=home] .libHeader{margin-bottom:4px}
+ #coachLayer .restHero .libHeroDetails small{display:none}
+ #coachLayer .coachLibrary .restHero .libHeroDetails{margin-top:0}
+}
+#coachLayer .libSort{margin-left:auto;color:#2e5840;background:#eff4eb;border:1px solid #b2cbb8;border-radius:9px;font:inherit;font-size:13px;padding:5px 7px}
+#coachLayer .libSort:focus-visible{outline:2px solid #2e5840;outline-offset:2px}
+#coachLayer .libTitle{flex-wrap:wrap}
+#coachLayer .coachPhaseRow .kitSwitch{font-size:12px}
+@media(pointer:coarse){#coachLayer .libSort{min-height:44px}}
+#coachLayer .coachPhaseRow .kitAngle{max-width:100%;font:inherit;font-size:13px;color:#fff6ce;padding:4px 5px;border:1px solid #fff4c770;background:#214636;border-radius:9px;cursor:pointer;min-height:28px}
+#coachLayer .kitAngle:focus-visible{outline:2px solid #ffda72;outline-offset:2px}
+#coachLayer .kitAngle option{color:#223c32;background:#fffdf2}
+@media(pointer:coarse){#coachLayer .coachPhaseRow .kitAngle{min-height:42px}}
+.libWhy{justify-content:space-between;flex-wrap:wrap;color:var(--dim);font-size:13px}
+#coachLayer .coachLibrary .libWhy .libLink{font-size:12px;min-height:26px;padding:3px 6px}
+.libQuick,.libQuickBox,.libGuideSample{display:grid;gap:6px;min-width:0}
+.libQuickBar{display:grid;grid-template-columns:1fr 1fr 1.15fr 1.6fr;gap:4px}
+#coachLayer .coachLibrary .libQuickBar button{
+  font-size:13px;min-width:0;padding:4px 3px;min-height:29px;color:#385d47;
+  background:#fffefa;border:1px solid var(--line);border-radius:10px;
+}
+#coachLayer .coachLibrary .libQuickBar button:is([aria-pressed=true],[aria-expanded=true]){
+  background:#e1eed8;color:#1b5034;border-color:#86ad76;
+}
+.libQuickBox{background:#f0f4e9;border:1px solid var(--line);border-radius:13px;padding:9px 10px 6px}
+.libQuickBox .libField{flex-wrap:wrap}
+.libQuickBox .libChips{flex:1 1 165px}
+.libQuickStatus small{flex:1;min-width:0;overflow-wrap:anywhere}
+#coachLayer .coachLibrary .libHeroDetails .libLink{
+  background:#ffffffad;border:1px solid #cddac2;padding:3px 8px;min-height:26px;margin-bottom:2px;
+}
+#coachLayer .coachLibrary .libHeroDetails small{color:#34513e;font-variant-numeric:tabular-nums}
+.libHomeEmpty>div:first-child{flex:1 0 100%}
+.libGuideSample{border-top:1px solid var(--line);padding-top:8px;margin-top:3px}
+.libGuideRows{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.libGuideRows li{display:grid;grid-template-columns:4.25em minmax(0,1fr);gap:7px;align-items:baseline;line-height:1.5}
+.libGuideRows time{color:#436049;font-size:12px;font-variant-numeric:tabular-nums;text-align:right;background:#ecf2e5;border-radius:7px;padding:2px 6px}
+.libGuideSample summary{cursor:pointer;color:#385942;font-size:12px;padding:4px 0}
+.libGuideSample details[open] summary{margin-bottom:3px}
+/* 为按需加载的姿势图预留高度，避免图形出现后把首条口令挤出可见区域。 */
+.libPreview .libPoseStrip{min-height:130px}
+.libExpandedHero .libMeta{text-wrap:pretty}
+.libHero{
+  position:relative;isolation:isolate;overflow:hidden;border-radius:19px;padding:13px 16px 15px;
+  background:radial-gradient(circle at 81% 32%,#ffdf9e 0 19px,transparent 20px),linear-gradient(112deg,#eaf2dc 22%,#cee3d2);
+}
+.libHero::before,.libHero::after{
+  position:absolute;inset:0;content:"";pointer-events:none;z-index:-1;
+  background:#98bb9682;clip-path:polygon(38% 100%,66% 56%,72% 61%,85% 36%,100% 53%,100% 100%);
+}
+.libHero::after{background:#7197726e;clip-path:polygon(50% 100%,76% 63%,82% 70%,100% 45%,100% 100%)}
+.libGoal{background:#fffef7c7;padding:4px 8px;border-radius:12px;color:#2d6146;font-weight:650}
+.libKicker,.libMeta,.libCost,.libMuted,.libSelected{color:var(--dim);font-size:12px}
+#coachLayer .libHero h2{font-size:clamp(20px,2.1vw,26px);margin:11px 0 4px;max-width:80%}
+.libHero .libMeta{font-size:13px;color:#365441}
+.libHero .libRow:last-child{margin-top:16px}
+.libAlternate{display:grid;grid-template-columns:1fr;gap:8px}
+#coachLayer .coachLibrary .libAlt{
+  background:#fffefa;display:grid;gap:3px;justify-items:start;justify-content:stretch;
+  border:1px solid var(--line);text-align:left;padding:10px 12px;
+}
+.libShortcuts{gap:1px}
+#coachLayer .libBrocadeKey{color:#65542a;background:#faf0d6}
+#coachLayer .libBrocade{border-radius:11px;background:#eff3e8;padding:8px 12px;color:#345942;font-size:13px;flex:1 1 100%}
+#coachLayer .libBrocade summary{cursor:pointer;font-weight:600;list-style-position:inside}
+#coachLayer .libBrocade ol{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,152px),1fr));gap:6px 16px;list-style:none;padding:0;counter-reset:formIndex;margin:9px 0}
+#coachLayer .libBrocade li{display:flex;align-items:center;gap:5px;counter-increment:formIndex;line-height:1.4}
+#coachLayer .libBrocade li::before{content:counter(formIndex);color:#789171;font-variant-numeric:tabular-nums}
+#coachLayer .libBrocade time{font-size:11px;color:#5a7359;font-variant-numeric:tabular-nums;margin-left:auto}
+#coachLayer.brocade .coachCaptionBox.stageSide{width:min(29vw,330px)}
+#coachLayer.brocade .coachCaptionMain{line-height:1.35;overflow-wrap:anywhere}
+#coachLayer.brocade .coachCaptionSub{line-height:1.5}
+#coachLayer.brocade .coachStepCard small{color:#dce7d6}
+@media(max-width:500px){#coachLayer .libShortcuts{justify-content:center;gap:4px}}
+@media(max-aspect-ratio:1/1){
+  #coachLayer.brocade.activeDemo .coachCaptionBox.stageSide{width:min(100%,520px);max-width:100%;align-self:center;text-align:center;padding:9px 14px}
+  #coachLayer.brocade.activeDemo .coachCaptionBox .coachPhaseRow{display:none}
+  #coachLayer.brocade.activeDemo .coachCaptionSub{font-size:13px;line-height:1.35}
+  #coachLayer.brocade.activeDemo .coachCaptionMain{font-size:17px;line-height:1.3}
+  #coachLayer.brocade.activeDemo .lessonMeter{margin-top:7px}
+}
+#coachLayer .coachLibrary .libShortcuts button:last-child{background:var(--soft);padding-inline:10px}
+.libGrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(245px,29%);gap:16px;min-height:0;height:100%}
+#coachLayer .coachLibrary[data-page="browse"] .libBody{flex:1}
+.libLeft,.libSet{min-width:0;min-height:0}
+.libLeft{padding:3px 7px 4px 3px}
+.libSet{display:flex;flex-direction:column;background:#eaf0e4;border-radius:17px;padding:14px;overflow:hidden}
+#coachLayer .libSet h2{font-size:16px}
+.libSetBody{display:flex;flex-direction:column;min-height:0;gap:10px;padding:3px 3px 4px 2px;margin:6px -3px 0 -2px}
+.libSetBody>*,.libSet>.libRow{flex:none}
+#coachLayer .coachLibrary .libSet .libMain{flex:none;margin-top:6px}
+.libSet .libStep,.libSet .libSwap,.libSet .libEdit :is(button,summary){scroll-margin-block:6px}
+.libFilters{display:grid;gap:8px;border-bottom:1px solid var(--line);padding-bottom:11px}
+.libField{align-items:flex-start;color:var(--dim)}
+.libField>strong{font-size:12px;padding-top:6px;min-width:34px}
+.libField small{align-self:center;flex:1}
+:lang(en) .libField>strong{min-width:54px}
+.libSearch{
+  border:1px solid var(--line);padding:7px 11px;background:#fffef9;min-width:120px;flex:1;line-height:1.35;border-radius:11px;
+  font:inherit;font-size:13px;color:var(--ink);cursor:text;user-select:text;
+}
+.libSearch::placeholder{color:#718274}
+.libChips{display:flex;align-items:center;flex-wrap:wrap;gap:3px}
+#coachLayer .coachLibrary .libChips button{padding:5px 8px;min-height:28px;min-width:28px;border-radius:9px}
+#coachLayer .coachLibrary .libChips button[aria-pressed=true]{background:#35664d;color:#fff}
+#coachLayer .coachLibrary .libChips button[aria-pressed=true]:hover{background:#2e5942}
+.libToggles{justify-content:flex-start;gap:6px}
+.libToggles button:first-child{margin-right:auto;background:#edf1e7}
+.libMatches{display:grid;gap:8px;padding-top:9px}
+.libMatches>.libRow>strong{font-size:12px;color:var(--dim)}
+.libEmpty{background:#f4ecd9;color:#79512e;border-radius:12px;padding:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px}
+.libTile{
+  display:flex;justify-content:space-between;align-items:center;gap:6px;background:#fffef9;
+  border:1px solid var(--line);border-left:4px solid #80a887;border-radius:13px;padding:11px 10px 11px 12px;
+  flex-wrap:wrap;
+}
+.libTile[data-goal=cardio]{border-left-color:#cf955d}
+.libTile[data-goal=strength]{border-left-color:#538584}
+.libTile[data-goal=calm]{border-left-color:#9c91b5}
+.libTileBody{display:grid;gap:3px;min-width:150px;flex:1 1 210px}
+.libTitle{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;line-height:1.35}
+.libCost{font-variant-numeric:tabular-nums;white-space:nowrap}
+.libTileActions{gap:2px;margin-left:auto;justify-content:flex-end;flex-wrap:wrap}
+.libSummary{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;font-size:13px;color:#2a613f}
+.libDuration,.libTimeline,.libPreview,.libTemplate,.libConditions[open]{display:grid;gap:6px}
+.libWindows{display:grid;grid-template-columns:1.23fr repeat(5,1fr);gap:3px;border:1px solid var(--line);border-radius:13px;padding:3px;background:#edf2e8}
+#coachLayer .coachLibrary .libWindows button{min-height:30px;padding:5px 3px;color:#415e51;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+#coachLayer .coachLibrary .libWindows button[aria-pressed=true]{background:#35664d;color:white;box-shadow:0 1px 4px #2649311a}
+#coachLayer .coachLibrary .libWindows button[aria-pressed=true]:hover{background:#28543e}
+.libDurationHint{padding-left:5px}
+.libLeft>.libDuration{margin-bottom:10px}
+.libPreview,.libTimeline{background:#ffffffb5;border:1px solid var(--line);border-radius:12px;padding:11px 12px}
+.libPreview{font-size:13px}
+.libPoseStrip{display:flex;justify-content:center;gap:5px;text-align:center}
+.libPoseStrip>div{border-radius:10px;background:#f0f5eb;min-width:0;flex:1;padding:2px 1px 4px}
+.libPoseStrip svg{width:100%;height:auto;max-width:122px;display:block;margin:auto}
+.libTimeline{border:0;font-variant-numeric:tabular-nums;background:#ffffff9e}
+.libTimeline:has(.warning){background:#fff5e5}
+.libTimeline .libSummary b{font-size:15px}
+.libBar{width:100%;height:6px;overflow:hidden;border-radius:8px;display:flex;gap:2px}
+.libBar .demo{background:#629674}
+.libBar .switch{background:#d9a765}
+.libBar .buffer{background:#bcc9ba}
+.libConditions{font-size:12px;color:#3c6551}
+.libConditions summary{cursor:pointer;line-height:1.5;overflow-wrap:anywhere}
+.libConditions small{border-left:2px solid var(--line);padding-left:6px}
+.libVerify{background:#fffefaad;border-radius:9px;padding:6px}
+.libEmpty>.libVerify{flex-basis:100%}
+.libVerify small{margin-right:3px}
+#coachLayer .coachLibrary .libVerify button{color:#2e6046;background:#e6efdf}
+#coachLayer .coachLibrary .libVerify button:hover{background:#d5e4c8}
+.libTopics{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding-bottom:1px}
+#coachLayer .coachLibrary .libTopics button{background:#eaf0e3;color:#33543a;padding:6px 10px;border-radius:15px;font-size:12px;min-height:28px}
+#coachLayer .coachLibrary .libTopics button:hover{background:#dae8d0}
+#coachLayer .coachLibrary .libTopics button[aria-pressed=true]{background:#35664d;color:#fff}
+.libSwaps{cursor:default;display:grid;gap:6px;max-height:192px;padding:6px 1px;margin:4px 0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#coachLayer .coachLibrary .libSwap{display:grid;text-align:left;gap:2px;border-radius:9px;background:var(--soft);color:var(--ink);padding:8px}
+#coachLayer .coachLibrary .libSwap:hover{background:#dce9d5}
+#coachLayer .coachLibrary .libTemplate{background:#fffdf7;border:1px solid var(--line);padding:10px 12px;gap:4px}
+#coachLayer .coachLibrary .libTemplate .libLink{padding-left:0;flex:0 0 auto}
+#coachLayer .coachLibrary .libTemplate .libRow:first-child{flex-wrap:nowrap}
+#coachLayer .coachLibrary .libTemplate .libRow:first-child .libLink{font-size:15px;flex:1}
+#coachLayer .coachLibrary .libTemplate .libRow:nth-child(2) .libLink{background:#e6efdf;padding:6px 12px}
+.libTileActions .libCost,.libTemplate .libRow:nth-child(2) small{font-variant-numeric:tabular-nums}
+.libTemplate:has(.libWarn){border-color:#dbc7a5}
+.libRoute{margin:0;list-style:none;padding:0;display:grid;gap:7px}
+.libStep{cursor:grab;background:#fffcf4;padding:9px 10px 5px;border-radius:12px}
+.libStep:active{cursor:grabbing}
+.libStep b{font-size:13px}
+.libEdit{gap:1px;justify-content:space-between;flex-wrap:wrap}
+.libStep .libEdit{justify-content:flex-end}
+#coachLayer .libStep .libEdit button{min-height:26px;height:26px}
+.libMineHead{padding-top:10px;border-top:1px solid var(--line)}
+.libSaved{background:#eff4e9;padding:5px 8px;border-radius:10px;font-size:13px}
+#coachLayer .libSaved .libLink{flex:1;text-align:left;justify-content:flex-start}
+.libTrack{cursor:pointer;font-size:13px}
+.libTrack input{width:17px;height:17px;accent-color:#386946;flex-shrink:0}
+.libSafety{border-top:1px solid var(--line);padding-top:12px}
+@media(max-height:680px){
+  #coachLayer .coachLibrary{padding:12px 15px}
+  .libHeader,.libHome,.libMine,.libSetBody{gap:7px}
+  .libHeader{margin-bottom:7px}
+  .libHero{padding:10px 13px}
+  #coachLayer .libHero h2,.libHero .libRow:last-child{margin-top:6px}
+  #coachLayer .coachLibrary .libAlt{padding:7px 10px}
+  .libSet{padding:10px}
+  .libStep{padding:6px 8px 3px}
+  .libFilters{gap:4px}
+  .libGrid{gap:9px}
+  .libLeft>.libDuration{margin-bottom:6px}
+  .libTimeline{padding:8px;gap:5px}
+  #coachLayer .coachLibrary .libTopics button{padding:5px 8px}
+  #coachLayer .coachLibrary .libWindows button{padding:4px 2px;min-height:27px}
+  #coachLayer .coachLibrary .libShortcuts .libLink{padding:4px 6px;font-size:12px}
+}
+@media(max-width:790px){
+  .libGrid{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;gap:6px}
+  .libGrid.showSet{grid-template-rows:minmax(0,1fr) fit-content(65%)}
+  #coachLayer .coachLibrary .libMobile{display:flex;font-weight:650;justify-content:flex-start;flex:1}
+  #coachLayer .coachLibrary .libDesktop,.libGrid:not(.showSet) .libSetBody,.libGrid:not(.showSet) .libSet>.libMain{display:none}
+  .libSet{padding:6px 9px}
+  .libSetBody{padding-bottom:7px}
+  .libSet>.libRow{padding:3px 0;background:#eaf0e4}
+  #coachLayer .coachLibrary .libSet .libMain{padding:9px 12px}
+}
+@media(max-width:520px){
+  #coachLayer .coachLibrary .libQuickBar button{font-size:12px;padding-inline:1px}
+  .libQuickBar{gap:3px}
+  .libGuideRows li{font-size:12px;gap:4px}
+  .libGuideRows time{padding-inline:3px}
+  #coachLayer .coachLibrary{padding:10px}
+  #coachLayer .coachLibrary .libTabs button{font-size:12px;padding:5px 7px}
+  .libHeader{gap:4px}
+  .libHeader .coachPace span{display:none}
+  .libHome,.libMine{gap:8px}
+  .libHero .libKicker{max-width:80%;flex-wrap:wrap}
+  .libHero .libRow:last-child{flex-wrap:nowrap}
+  .libHero .libRow:last-child .libMain{flex:none}
+  .libLeft{padding-right:4px}
+  .libField>strong{min-width:30px}
+  .libChips{gap:2px}
+  #coachLayer .coachLibrary .libChips button{font-size:12px;padding:4px 6px}
+  #coachLayer .coachLibrary .libToggles button{font-size:12px;padding-inline:4px}
+  .libSearch{flex-basis:100%}
+  .libTopics{gap:3px}
+  #coachLayer .coachLibrary .libWindows button{font-size:12px;padding-inline:2px}
+  #coachLayer .coachLibrary .libTopics button{padding:4px 7px}
+  .libTimeline{padding:8px}
+  #coachLayer .libTemplate .libRow .libLink{max-width:100%;overflow-wrap:anywhere}
+  .libGrid.showSet{grid-template-rows:minmax(0,1fr) fit-content(73%)}
+  #coachLayer .coachLibrary .libShortcuts{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+  #coachLayer .coachLibrary .libShortcuts button{font-size:12px;padding-inline:4px}
+}
+@media(min-width:521px){
+  :lang(en) #coachLayer .coachLibrary .libShortcuts{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+  :lang(en) #coachLayer .coachLibrary .libShortcuts .libLink{min-height:26px;font-size:12px;padding:4px 6px}
+}
+@media(max-height:545px){
+  .libGrid.showSet{grid-template-rows:minmax(0,1fr) fit-content(78%)}
+  .libSetBody{gap:5px;margin-top:2px}
+}
+@media(min-width:870px) and (max-width:1080px){
+  #coachLayer .coachLibrary[data-page=home] .libHeader .coachPace span{display:none}
+  #coachLayer .coachLibrary[data-page=home] .libTabs button{font-size:13px;padding:5px 7px}
+}
+@media(max-height:680px),(max-width:520px){
+  #coachLayer .coachLibrary .libExpandedHero{padding:10px 12px}
+  #coachLayer .coachLibrary .libExpandedHero h2{margin:0 0 3px;font-size:18px;max-width:88%}
+  .libExpandedHero>.libRow:first-child{position:absolute;right:8px;top:5px}
+  .libExpandedHero .libKicker{display:none}
+  .libExpandedHero .libRow:last-child{margin-top:5px}
+  .libExpandedHero .libMeta{font-size:12px}
+  .libExpandedHero .libHeroDetails small{font-size:12px}
+  .libExpandedHero+.libPreview{gap:4px;padding:10px}
+  .libExpandedHero+.libPreview .libGuideSample{gap:4px}
+}
+@media(prefers-reduced-motion:reduce){#coachLayer .coachLibrary *{transition:none!important}}
+@media(forced-colors:active){
+  #coachLayer .coachLibrary [aria-pressed=true]{outline:2px solid Highlight;outline-offset:-2px}
+  .libTile,.libStep,.libHero,.libSet{border:1px solid CanvasText}
+}
+#coachLayer .practiceMenu .coachSetReview{margin:8px 0 12px;line-height:1.55}
+#coachLayer .practiceMenu .coachSetReview .lessonNote{margin-top:0}
+#coachLayer .coachSetReview:has(p:not([hidden])){background:#fbefd9;border:1px solid #ecd5af;border-radius:12px;padding:10px 12px}
+#coachLayer .practiceMenu .coachSetReview p{margin:3px 0 8px;font-size:13px;color:#855221}
+#coachLayer .practiceMenu .coachSetReview .coachControls{margin:0;gap:6px;flex-wrap:wrap}
+#coachLayer .practiceMenu .coachSetReview .coachBtn{background:#fffaf0;border:1px solid #e6cfab}
+#coachLayer .practiceMenu .coachSetReview button:first-child{background:#396b53;color:white;border-color:transparent}
+#coachLayer .coachFinish{width:min(590px,94vw);padding:clamp(16px,2.6vw,28px)}
+#coachLayer .coachFinish>.coachControls{margin:18px 0 0;gap:8px;display:flex;flex-wrap:wrap}
+#coachLayer .coachFinish>.coachControls button[hidden]{display:none}
+#coachLayer .practiceMenu .coachConfirmActions{display:flex;flex-wrap:wrap;position:sticky;bottom:-1px;padding:9px 0 2px;background:inherit;box-shadow:0 -5px 6px #fcfcf7e8;z-index:2}
+#coachLayer .practiceMenu .coachConfirmActions button.primary{flex:1 1 auto}
+#coachLayer .coachGuideMode{min-width:93px;border-radius:12px;color:#f7faef}
+#coachLayer .coachGuideMode:focus-visible{outline:2px solid #ffe98a;outline-offset:2px}
+@media (max-width:600px){
+ #coachLayer .coachGuideMode{min-width:0;max-width:105px;font-size:12px}
+ #coachLayer .practiceMenu .coachConfirmActions{bottom:0;gap:5px;padding-top:6px}
+ #coachLayer .practiceMenu .coachConfirmActions .coachBtn{min-height:33px;font-size:12px;padding:6px 9px}
+}
+@media(max-height:430px){#coachLayer .practiceMenu .coachConfirmActions{position:static;box-shadow:none}}
+
+/* 短休组合与字幕。选课状态使用各自的作用域，不改变主计时与音量。 */
+#coachLayer .libCriteria{font-size:12px;line-height:1.55;color:#476453;min-width:0}
+#coachLayer .libCriteria summary{cursor:pointer;font-weight:600;width:fit-content;max-width:100%;padding:2px 3px}
+#coachLayer .libCriteria[open]{background:#edf3e8;border-radius:12px;padding:6px 10px}
+#coachLayer .libCriteria .libChips{margin-top:5px}
+#coachLayer .libCriteria button{overflow-wrap:anywhere;max-width:100%;background:#fffdf7;color:#2d5743}
+#coachLayer .libFit{display:grid;gap:6px;font-size:13px;padding:12px 13px;background:#fcfaf2;border:1px solid #c4d4bf;border-radius:14px;line-height:1.5}
+#coachLayer .libFit .libKept{font-size:14px;font-weight:650;color:#27533b}
+#coachLayer .libFit .libSmallStart{width:100%;margin-top:3px}
+#coachLayer .libQuestion{background:#e7eee1;border:1px solid #d6e1cf;color:#29513e;padding:12px 16px;border-radius:15px;margin:9px 0;display:grid;gap:6px;font-size:14px}
+#coachLayer .libQuestion .libEdit{gap:6px;display:flex;flex-wrap:wrap}
+#coachLayer .libQuestion button{padding:6px 12px;min-height:32px;border-radius:12px;border:1px solid #cfddc9;background:#fffef8;color:#274d3c}
+#coachLayer .libQuestion button[aria-pressed=true],#coachLayer .libQuestion button.primary{color:white;background:#34674d;border-color:#34674d}
+#coachLayer .libQuestion button:disabled{opacity:.5}
+#coachLayer .libQuestion .libTrack{font-size:14px}
+#coachLayer .libQuestion .libTrack input{height:19px;width:19px}
+#coachLayer :is(.coachChrome button,.libQuestion input):focus-visible{outline:2px solid #fff2a1;outline-offset:1px;box-shadow:0 0 0 4px #396641}
+#coachLayer .coachTop .coachBtn:is(.coachLarge,.coachRead){transition:none}
+#coachLayer .coachTop .coachBtn[aria-pressed=true]:is(.coachLarge,.coachRead){background:#d8eabf;color:#23452f;border-color:#deefcf}
+#coachLayer .coachTopActions .coachGuideMode[hidden]{display:none}
+#coachLayer .coachLargeNext{display:none}
+#coachLayer.coachPlaying .coachTop,#coachLayer.coachPlaying .coachBottom{flex:none}
+#coachLayer.coachPlaying .coachTop,#coachLayer.coachPlaying .coachTopActions{gap:5px}
+#coachLayer.coachPlaying .coachTopActions button{padding-inline:10px}
+#coachLayer.onlyText{background:radial-gradient(ellipse at 78% 0,#345b47,transparent 72%),#123129}
+#coachLayer.onlyText .coachCaptionBox{width:min(720px,100%);margin:auto;border-radius:24px;background:#173b30;border:1px solid #97ba9844;padding:clamp(14px,3vw,34px);box-shadow:none}
+#coachLayer.onlyText .readHeading{font-size:16px;letter-spacing:.06em;color:#d3e6ce;margin-bottom:14px}
+#coachLayer:is(.largeText,.onlyText) .coachCaptionBox .coachPhaseRow{display:flex;flex-wrap:wrap;gap:5px}
+#coachLayer:is(.largeText,.onlyText) .coachCaptionBox .coachPhaseRow .coachTag{display:inline-block;font-size:clamp(15px,1.6vw,20px);font-variant-numeric:tabular-nums}
+#coachLayer:is(.largeText,.onlyText) .coachCaptionBox .coachPhaseRow .coachTag:nth-child(2){background:#eff2d7;color:#234631}
+#coachLayer:is(.largeText,.onlyText) .coachCaptionBox .coachCaptionMain{font-size:clamp(23px,2.5vw,34px);line-height:1.3;margin-top:6px}
+#coachLayer:is(.largeText,.onlyText) .coachCaptionBox .coachCaptionSub{font-size:clamp(17px,1.6vw,22px);line-height:1.4}
+#coachLayer:is(.largeText,.onlyText) .coachLargeNext:not(:empty){display:block;font-size:clamp(16px,1.6vw,22px);color:#fae3a9;border-top:1px solid #b8d3b73a;margin-top:10px;padding-top:8px}
+#coachLayer:is(.largeText,.onlyText) .coachBottom .coachNext{display:none}
+#coachLayer:is(.largeText,.onlyText) .coachBottom{align-self:center;justify-content:center;width:auto}
+#coachLayer.largeText.onlyText .coachCaptionBox .coachCaptionMain{font-size:clamp(32px,4vw,54px)}
+#coachLayer.largeText.onlyText .coachCaptionBox :is(.coachCaptionSub,.coachLargeNext){font-size:clamp(20px,2vw,28px)}
+#coachLayer.coachPlaying .coachCaptionBox{flex-shrink:0;overflow-wrap:anywhere}
+#coachLayer.coachPlaying:not(.activeDemo) .coachCenter{justify-content:safe center}
+#coachLayer.coachPlaying .coachBottom .coachControls{flex-wrap:wrap}
+#coachLayer.coachPlaying .coachBottom .coachControls button{min-height:35px}
+@media(max-width:880px),(max-height:490px){
+ #coachLayer.coachPlaying .coachTopActions{flex-wrap:wrap;gap:3px}
+ #coachLayer.coachPlaying .coachTopActions button,#coachLayer.coachPlaying .coachTopActions select{font-size:12px;padding:5px 7px;min-height:30px}
+ #coachLayer.coachPlaying .coachTop .coachClockPill{padding:5px 10px}
+ #coachLayer.coachPlaying .coachTop .coachClockPill strong{font-size:21px}
+ #coachLayer.coachPlaying .coachBottom .coachControls{gap:4px;justify-content:center}
+ #coachLayer.coachPlaying .coachBottom .coachControls button{font-size:13px;padding:6px 9px}
+ #coachLayer.coachPlaying .coachBottom{padding:6px 8px;gap:3px;max-width:100%}
+ #coachLayer.coachPlaying .coachBottom .coachPace span{display:none}
+ #coachLayer.coachPlaying .coachChrome{gap:5px}
+ #coachLayer.coachPlaying .coachNoticeBar{max-height:50px;overflow-y:auto}
+ #coachLayer.coachPlaying.onlyText .coachCaptionBox{padding:13px}
+}
+@media(max-height:445px){
+ #coachLayer.coachPlaying .coachTop,#coachLayer.coachPlaying .coachTopActions{gap:3px}
+ #coachLayer.coachPlaying .coachTop .coachClockPill{padding-inline:7px}
+ #coachLayer.coachPlaying .coachTop .coachClockPill>span{display:none}
+ #coachLayer.coachPlaying .coachTop .coachClockPill strong{font-size:17px}
+ #coachLayer.coachPlaying .coachTop .coachBtn{padding-inline:5px}
+ #coachLayer.coachPlaying .coachChrome{padding:6px 10px}
+ #coachLayer.coachPlaying .coachCaptionBox .coachPhaseRow{margin-bottom:4px}
+ #coachLayer.coachPlaying.onlyText .readHeading{display:none}
+ #coachLayer.coachPlaying .coachCaptionBox{padding:7px 11px}
+ #coachLayer.coachPlaying .coachLargeNext:not(:empty){margin-top:6px;padding-top:4px}
+ #coachLayer.coachPlaying .coachNoticeBar{padding:4px;font-size:12px}
+}
+@media(max-width:570px){
+ #coachLayer.coachPlaying .coachBottom .coachNext{display:none}
+ #coachLayer.coachPlaying .coachBottom .coachControls button{white-space:normal;line-height:1.35}
+ #coachLayer.coachPlaying .coachTopActions{justify-content:flex-start}
+ #coachLayer.coachPlaying .coachTop{align-items:flex-start}
+ #coachLayer.coachPlaying .coachTop .coachClockPill{font-size:12px}
+ #coachLayer.coachPlaying .coachTop .coachGuideMode{max-width:104px}
+ #coachLayer.coachPlaying .coachTop .coachBtn{font-size:12px}
+ #coachLayer.coachPlaying .coachStaticSteps{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){#coachLayer *{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
+/* 合并系统缩放、大字、窄屏后按字幕区域实际剩余高度排版。 */
+#coachLayer.onlyText .coachCenter{container:readPane / size}
+@container readPane (max-height:342px){
+ #coachLayer.onlyText .readHeading{display:none}
+ #coachLayer.onlyText .coachCaptionBox{padding:7px 10px}
+ #coachLayer.onlyText .coachCaptionBox .coachPhaseRow{margin-bottom:3px}
+ #coachLayer.onlyText .coachCaptionBox .coachPhaseRow .coachTag{font-size:14px;padding:1px 7px}
+ #coachLayer.onlyText .coachCaptionBox .coachCaptionMain{font-size:clamp(19px,min(5cqw,10cqh),25px);margin-top:4px}
+ #coachLayer.largeText.onlyText .coachCaptionBox .coachCaptionMain{font-size:clamp(23px,min(6cqw,13cqh),34px)}
+ #coachLayer.onlyText .coachCaptionBox .coachCaptionSub,#coachLayer.onlyText .coachCaptionBox .coachLargeNext,#coachLayer.largeText.onlyText .coachCaptionBox :is(.coachCaptionSub,.coachLargeNext){font-size:clamp(15px,7cqh,18px);margin-top:3px;padding-top:3px}
+ #coachLayer.onlyText .coachCaptionBox .lessonMeter{margin-top:5px}
+ #coachLayer.onlyText .coachCaptionBox .coachCheer:empty{display:none}
+}
+
+/* v1.74 · 快速选课。常用情境、唯一首选和一项替代优先于复杂筛选。 */
+#coachLayer .coachLibrary .libScenarios{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+#coachLayer .coachLibrary .libScenarios button{
+  flex:1 0 auto;background:#fdfef9;border:1px solid var(--line);color:#355642;border-radius:16px;padding:5px 9px;font-weight:600
+}
+#coachLayer .coachLibrary .libScenarios button[aria-pressed=true]{background:#e3efda;border-color:#82a575;color:#234a34}
+#coachLayer .libHero>.libStrip{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:7px 0;padding:6px 10px;
+  font-size:12px;font-variant-numeric:tabular-nums;background:#fffef5ce;color:#3e5f4c;border-radius:9px}
+#coachLayer .libStrip b{font-size:14px;color:#1b4738}
+#coachLayer .libHero .libRow:last-child{margin-top:7px}
+#coachLayer .coachLibrary .libAlternate button.libAlt{grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;
+  background:#fffdf7;padding:9px 12px;color:#335844}
+#coachLayer .coachLibrary .libAlternate button.libAlt:hover{background:#e9efde}
+#coachLayer .coachLibrary .libAlt small:last-child{font-weight:600;white-space:nowrap}
+#coachLayer .coachLibrary .libAlt strong{overflow-wrap:anywhere}
+#coachLayer .coachLibrary .libLookPace{padding-bottom:6px;gap:5px;border-bottom:1px solid var(--line)}
+#coachLayer .libLookPace label{color:#386448;font-size:13px}
+#coachLayer .libLookPace select{border:1px solid #bcceb7;background:#fffcf5;color:#234b37;font-weight:600;
+  border-radius:8px;min-height:30px;padding:4px}
+#coachLayer .coachLibrary .libRevisit{background:#eeeede;text-align:left}
+#coachLayer .coachLibrary .libDurationHint{gap:4px;padding-inline:2px}
+#coachLayer .coachLibrary .libDurationHint .libLink{min-height:23px;padding:2px 5px;text-decoration:underline}
+#coachLayer .coachLibrary .libHome{gap:9px}
+#coachLayer .coachLibrary .libDurationHint small{color:#4c644f}
+#coachLayer .coachLibrary .libMain:disabled{opacity:.58}
+#coachLayer .coachLibrary .libHomeEmpty{background:#eff3e7;padding:13px;border-radius:13px}
+/* 下一动作保持可见。窄屏的下一步与主字幕放在一起，底栏仅保留控制按钮。 */
+#coachLayer.coachPlaying .coachCaptionBox{background:#132f29ee}
+#coachLayer.coachPlaying .coachCaptionBox .coachPhaseRow .coachTag:nth-child(2){
+  color:#213b2a;background:#f6ebc8;border:1px solid #fff8e1;border-radius:9px;padding:4px 9px;font-weight:700
+}
+#coachLayer.coachPlaying .coachCaptionBox .coachCaptionSub{color:#f3f8eb}
+#coachLayer.coachPlaying .coachNext{color:#f5f5d9;line-height:1.4;overflow-wrap:anywhere}
+#coachLayer.coachPlaying .coachBottom .lessonMeter{flex-shrink:0}
+#coachLayer.coachPlaying .coachBottom .coachControls [data-key=end-demo]{color:#fff3df;background:#713d2e;border:1px solid #f6cdae}
+#coachLayer.coachPlaying .coachBottom .coachControls [data-key=end-demo]:hover{background:#914e36}
+#coachLayer.coachPlaying .coachBottom .coachControls [data-key=pause-demo]{min-width:6em}
+#coachLayer.coachPlaying .coachBottom .coachControls [data-key=pause-demo]:disabled{opacity:.6}
+#coachLayer.coachPlaying .coachBottom .coachControls button{font-weight:600}
+@media(max-width:570px){
+ #coachLayer.coachPlaying .coachLargeNext:not(:empty){display:block;border-top:1px solid #fff7;padding-top:5px;margin-top:5px;
+   color:#fff0c8;font-size:14px;line-height:1.3;overflow-wrap:anywhere}
+ #coachLayer .coachLibrary .libWindows{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #coachLayer .coachLibrary .libScenarios button{padding:5px 7px;font-size:12px}
+ #coachLayer .coachLibrary .libHome{gap:7px}
+ #coachLayer .coachLibrary .libHero .libMain{padding:9px 11px;font-size:13px}
+ #coachLayer .coachLibrary .libStrip{padding:5px 6px}
+ #coachLayer.coachPlaying .coachCaptionBox.stageSide{max-height:100%;overflow:auto}
+}
+@media(max-height:650px){
+ #coachLayer .coachLibrary .libHome{gap:6px}
+ #coachLayer .coachLibrary .libHero{padding:9px 12px}
+ #coachLayer .coachLibrary .libHero h2{margin:4px 0}
+ #coachLayer .coachLibrary .libStrip{margin:4px 0 0}
+ #coachLayer .coachLibrary .libScenarios button{min-height:25px;padding-block:3px}
+}
+@media(max-width:400px){
+ #coachLayer .coachLibrary .libScenarios{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+ #coachLayer .coachLibrary .libScenarios button{padding:4px 1px;font-size:12px;min-width:0}
+ #coachLayer .coachLibrary .libHero h2{margin:5px 0 4px}
+ #coachLayer .coachLibrary .libHero .libRow:last-child{margin-top:4px}
+ #coachLayer .coachLibrary .libHero .libStrip{gap:2px 5px}
+ #coachLayer .coachLibrary .libHero .libStrip b{font-size:13px}
+}
+@media(forced-colors:active){
+ #coachLayer.coachPlaying :is(.coachCaptionBox,.coachBottom,.coachTop .coachClockPill,.coachNoticeBar),
+ #coachLayer .coachLibrary :is(button,.libStrip,.libAlt){color:CanvasText;background:Canvas;border:1px solid CanvasText}
+ #coachLayer .coachLibrary [aria-pressed=true]{outline:2px solid Highlight;outline-offset:-2px}
+ #coachLayer button:focus-visible,#coachLayer select:focus-visible{outline:3px solid Highlight;outline-offset:1px}
+}
+
+/* v1.99.6 · 呼吸节拍环、重点部位、护栏筛选与久坐联动提示 */
+#coachLayer .coachBreathRow{display:flex;align-items:center;gap:9px;margin:7px 0 4px;padding:6px 10px;border-radius:12px;background:#ffffff14;font-size:13px;color:#e7f3e4}
+#coachLayer .coachBreathOrb{width:14px;height:14px;border-radius:50%;flex:none;background:#8fd4a4;box-shadow:0 0 0 3px #8fd4a444;transition:transform .55s ease,background-color .55s ease,box-shadow .55s ease}
+#coachLayer .coachBreathRow[data-breath=inhale] .coachBreathOrb{transform:scale(1.34);background:#a7e6ba;box-shadow:0 0 0 6px #a7e6ba38}
+#coachLayer .coachBreathRow[data-breath=exhale] .coachBreathOrb{transform:scale(.82);background:#f3d28f;box-shadow:0 0 0 2px #f3d28f33}
+#coachLayer .coachBreathRow[data-breath=rest] .coachBreathOrb{transform:scale(1);background:#9ab3a6;box-shadow:none}
+#coachLayer .coachMuscleTag{margin-left:auto;font-size:12px;padding:2px 8px;border-radius:9px;background:#f4c86a28;color:#fce7b2;white-space:nowrap}
+#coachLayer .coachMoveTimer{font-size:clamp(19px,2vw,26px);font-weight:700;font-variant-numeric:tabular-nums;color:#fff5d6;margin-left:auto;padding:1px 8px;border-radius:9px;background:#ffffff18}
+#coachLayer:is(.largeText,.onlyText) .coachMoveTimer{font-size:clamp(24px,2.8vw,34px)}
+#coachLayer .coachLibrary .libGuardrails{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:4px}
+#coachLayer .coachLibrary .libGuardrails>small{color:#506854;font-weight:600;margin-right:2px}
+#coachLayer .coachLibrary .libGuardrails button{background:#fdfef9;border:1px solid var(--line);color:#355642;border-radius:14px;padding:3px 9px;font-size:12px;font-weight:600}
+#coachLayer .coachLibrary .libGuardrails button[aria-pressed=true]{background:#dfebd7;border-color:#688f62;color:#1e452f}
+#coachLayer .coachLibrary .libSedentaryHint{display:block;color:#2f5c43;background:#e6f0df;border-radius:10px;padding:5px 10px;font-size:12px;font-weight:600}
+#coachCanvas{cursor:grab}
+#coachCanvas:active{cursor:grabbing}
+#coachLayer .courseStudio .libGuardrails{margin:6px 0 8px}
+#coachLayer .briefReport .coachControls .reportPartial{background:#436d58;color:#fff}
+#coachLayer .briefReport .coachControls .reportPartial:hover:not(:disabled){background:#30563f}
+@media (max-height:590px){
+  #coachLayer .coachBreathRow{margin:3px 0;padding:3px 8px;font-size:12px}
+  #coachLayer .briefReport{margin:5px auto;padding:8px 12px}
+  #coachLayer .briefReport .reportDuration{margin-bottom:3px}
+}
+@media (prefers-reduced-motion: reduce){#coachLayer .coachBreathOrb{transition:none}}

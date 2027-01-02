@@ -25,10 +25,36 @@ function primitive(type,sides=6,ratio=1) {
   return unit[name];
 }
 
+const plainVec3=a=>a?.isBufferAttribute&&!a.isInterleavedBufferAttribute&&a.itemSize===3&&a.array instanceof Float32Array;
+// 非索引三角形的三个法线相同。保留 Three.js 的 Float32 中间舍入顺序，
+// 每个三角形只做一次归一化；不改变索引网格、退化三角形或模型的着色。
+export function flatNormals(geo){
+  const {position,normal}=geo.attributes;
+  if(geo.index||!plainVec3(position)||position.count%3!==0||
+     (normal&&(!plainVec3(normal)||normal.count!==position.count))){
+    geo.computeVertexNormals();return;
+  }
+  const p=position.array,size=position.count*3;
+  // 动态模型复用原法线缓冲。重建属性会导致 WebGL 每次创建新缓冲区。
+  const attr=normal||new T.BufferAttribute(new Float32Array(size),3);
+  const n=attr.array;
+  for(let i=0;i<size;i+=9){
+    const a=p[i+6]-p[i+3],b=p[i+7]-p[i+4],c=p[i+8]-p[i+5];
+    const d=p[i]-p[i+3],e=p[i+1]-p[i+4],f=p[i+2]-p[i+5];
+    const x=Math.fround(b*f-c*e),y=Math.fround(c*d-a*f),z=Math.fround(a*e-b*d);
+    const k=1/(Math.sqrt(x*x+y*y+z*z)||1);
+    n[i]=n[i+3]=n[i+6]=x*k;
+    n[i+1]=n[i+4]=n[i+7]=y*k;
+    n[i+2]=n[i+5]=n[i+8]=z*k;
+  }
+  attr.needsUpdate=true;
+  if(!normal)geo.setAttribute('normal',attr);
+}
+
 // Combine the small facets of a tile into a handful of draw calls.
 export class Batch {
-  constructor(seed=42) {
-    this.p=[];this.c=[];this.w=[];
+  constructor(seed=42,packed=false) {
+    if(!packed){this.p=[];this.c=[];this.w=[];}
     this.rand=random(seed);
   }
   vertex(x,y,z,c,wind=0) {
@@ -112,7 +138,7 @@ export class Batch {
     geo.setAttribute('position',new T.Float32BufferAttribute(this.p,3));
     geo.setAttribute('color',new T.Float32BufferAttribute(this.c,3));
     geo.setAttribute('sway',new T.Float32BufferAttribute(this.w,1));
-    geo.computeVertexNormals();
+    flatNormals(geo);
     geo.computeBoundingSphere();
     return geo;
   }
@@ -122,6 +148,82 @@ export class Batch {
     m.castShadow=cast;m.receiveShadow=receive;parent.add(m);
     return m;
   }
+}
+
+// 面向不会在中间步骤修改顶点的地景。写入最终的浮点格式，避免每个区块同时持有
+// 三份膨胀的 JS 数组和三份显存提交副本。交给 Three.js 时仍按准确长度复制，
+// 不将临时预留空间带进常驻几何，后续可复用同一批处理器造下一块。
+export class SceneBatch extends Batch {
+  constructor(seed){
+    super(seed,true);
+    this.count=0;this.capacity=0;
+    this.xyz=this.shades=this.sway=new Float32Array(0);
+  }
+  get p(){return this.xyz.subarray(0,this.count*3);}
+  get c(){return this.shades.subarray(0,this.count*3);}
+  get w(){return this.sway.subarray(0,this.count);}
+  resetBuffers(){this.count=0;}
+  grow(needed){
+    if(needed<=this.capacity)return;
+    let size=Math.max(this.capacity,384);
+    while(size<needed)size*=2;
+    const pos=new Float32Array(size*3),col=new Float32Array(size*3),sw=new Float32Array(size);
+    if(this.count){pos.set(this.p);col.set(this.c);sw.set(this.w);}
+    this.xyz=pos;this.shades=col;this.sway=sw;this.capacity=size;
+  }
+  vertex(x,y,z,c,wind=0){
+    this.grow(this.count+1);
+    const i=this.count*3;
+    this.xyz[i]=x;this.xyz[i+1]=y;this.xyz[i+2]=z;
+    this.shades[i]=c.r;this.shades[i+1]=c.g;this.shades[i+2]=c.b;
+    this.sway[this.count++]=wind;
+  }
+  add(points,x,y,z,w,h,d,color,rotation,wind=0,noise=0){
+    const ink=rgb(color);
+    const rot=!rotation?identity:rotation.isQuaternion?rotation:q.setFromEuler(euler.set(rotation[0],rotation[1],rotation[2]));
+    tmp.compose(position.set(x,y,z),rot,scale.set(w,h,d));
+    const e=tmp.elements,end=this.count+points.length/3;
+    this.grow(end);
+    const pos=this.xyz,col=this.shades;
+    let out=this.count*3;
+    this.sway.fill(wind,this.count,end);
+    for(let i=0;i<points.length;i+=9){
+      const k=noise?1+noise*(this.rand()-.5):1;
+      const r=ink.r*k,g=ink.g*k,b=ink.b*k;
+      for(let p=i;p<i+9;p+=3){
+        const a=points[p],u=points[p+1],v=points[p+2];
+        pos[out]=e[0]*a+e[4]*u+e[8]*v+x;
+        pos[out+1]=e[1]*a+e[5]*u+e[9]*v+y;
+        pos[out+2]=e[2]*a+e[6]*u+e[10]*v+z;
+        col[out++]=r;col[out++]=g;col[out++]=b;
+      }
+    }
+    this.count=end;return this;
+  }
+}
+
+const identityMatrix=new T.Matrix4();
+// 只适用于按世界坐标静置的原始三角形批次。区间保持面序不变，不创建新的网格与绘制调用。
+// 重新进入同一段时可沿用几何的包围盒与切片，不占用可见场景外的长期缓存。
+export function staticDrawBounds(mesh,pad=.85,exclusive=true){
+  const geo=mesh.geometry;
+  if(!geo.boundingBox)geo.computeBoundingBox();
+  mesh.updateWorldMatrix(true,false);
+  const matrix=mesh.matrixWorld;
+  const world=matrix.equals(identityMatrix);
+  const item={mesh,box:geo.boundingBox.clone().applyMatrix4(matrix).expandByScalar(pad)};
+  const pos=geo.attributes.position;
+  if(exclusive&&!geo.index&&plainVec3(pos)&&pos.count>=1536){
+    const rows=item.rows=[];
+    for(let start=0;start<pos.count;start+=768){
+      const end=Math.min(start+768,pos.count);
+      const box=new T.Box3().setFromArray(pos.array.subarray(start*3,end*3));
+      if(!world)box.applyMatrix4(matrix);
+      box.expandByScalar(pad);
+      rows.push({start,end,box});
+    }
+  }
+  return item;
 }
 
 export function naturalMaterial(time,floor=false,atmo=null){
@@ -136,7 +238,7 @@ export function naturalMaterial(time,floor=false,atmo=null){
     atmo.windRippleAmp ||= {value:1};
   }
   const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
-  mat.customProgramCacheKey=()=>floor?'earth-v4':'forest-v4';
+  mat.customProgramCacheKey=()=>floor?'earth-v7':'forest-v6';
   mat.onBeforeCompile=shader=>{
     shader.uniforms.walkTime=time;
     shader.uniforms.breezeTime=atmo?.windPhase||time;
@@ -158,15 +260,18 @@ export function naturalMaterial(time,floor=false,atmo=null){
       shader.uniforms.atmoLampPos=atmo.lampPos;
       shader.uniforms.atmoLampCol=atmo.lampCol;
     }
-    shader.vertexShader='varying vec3 world; varying vec3 worldNormal; varying float leafSway; uniform float walkTime,breezeTime,breezeStrength; attribute float sway;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    // 普通场景的 sway 仍为单分量，WebGL 自动补零。合并树冠的 yz 保存
+    // 原来各自朝向及缩放产生的风向差值，无须为飞行首次编译另一种程序。
+    shader.vertexShader='varying vec3 world; varying vec3 worldNormal; varying float leafSway; uniform float walkTime,breezeTime,breezeStrength; attribute vec3 sway;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       vec3 wp = (modelMatrix*vec4(position,1.0)).xyz;
       world=wp;
       worldNormal=normalize(mat3(modelMatrix)*objectNormal);
-      leafSway=sway;
-      float breeze=sin(1.39*breezeTime+wp.x*.51-wp.z*.22)+sin(.84*breezeTime+wp.z*.45+wp.y*.17)*.45;
-      transformed.x += sway*breeze*breezeStrength;
-      transformed.z -= sway*.37*breeze*breezeStrength;
+      leafSway=sway.x;
+      if(sway.x!=0.){
+        float breeze=sin(1.39*breezeTime+wp.x*.51-wp.z*.22)+sin(.84*breezeTime+wp.z*.45+wp.y*.17)*.45;
+        transformed.xz += (sway.x*(vec2(1.,-.37)+sway.yz))*breeze*breezeStrength;
+      }
     `);
     const atmoDecls=atmo?`
       uniform vec3 atmoSunDir,atmoSunColor,atmoSkyColor,atmoMistColor,atmoCoolMist;
@@ -175,23 +280,27 @@ export function naturalMaterial(time,floor=false,atmo=null){
       uniform vec3 atmoLampCol[6];
     `:'';
     const lampBlock=atmo?`
-      vec3 lampN=normalize(worldNormal)*(gl_FrontFacing?1.:-1.);
-      for(int li=0;li<6;li++){
-        vec4 lp=atmoLampPos[li];
-        if(lp.w>.001){
-          vec3 lv=lp.xyz-world;
-          float d2=dot(lv,lv);
-          if(d2<144.){
-            float att=lp.w/(1.+.21*d2+.016*d2*d2);
-            float ndl=.36+.64*max(0.,dot(lampN,normalize(lv)));
-            outgoingLight+=diffuseColor.rgb*atmoLampCol[li]*att*ndl;
+      // 灯位总是从零连续填入，其余位置清零。日间无灯的片元不遍历空槽。
+      if(atmoLampPos[0].w>0.){
+        vec3 lampN=normalize(worldNormal)*(gl_FrontFacing?1.:-1.);
+        for(int li=0;li<6;li++){
+          vec4 lp=atmoLampPos[li];
+          if(lp.w>.001){
+            vec3 lv=lp.xyz-world;
+            float d2=dot(lv,lv);
+            if(d2<144.){
+              float att=lp.w/(1.+.21*d2+.016*d2*d2);
+              float ndl=.36+.64*max(0.,dot(lampN,normalize(lv)));
+              outgoingLight+=diffuseColor.rgb*atmoLampCol[li]*att*ndl;
+            }
           }
         }
       }
     `:'';
     const mistBlock=atmo?`
-      float distCam=distance(cameraPosition,world);
-      vec3 rayDir=normalize(world-cameraPosition);
+      vec3 toWorld=world-cameraPosition;
+      float distCam=length(toWorld);
+      vec3 rayDir=toWorld/max(distCam,.00001);
       float sunAlign=dot(rayDir,atmoSunDir);
       float lowBand=exp(-max(0.,world.y+.45)*.27);
       float mistDist=smoothstep(10.,68.,distCam);
@@ -219,28 +328,38 @@ export function naturalMaterial(time,floor=false,atmo=null){
         }
       `+shader.fragmentShader.replace('#include <opaque_fragment>',`
         vec2 p=world.xz;
-        float wPh=walkTime*.52+atmoWindPhase*.35;
-        // 随全局风相同步飘移的双层林冠斑驳光影
-        vec2 windDrift=vec2(.22*sin(wPh+p.y*.20)+.08*cos(wPh*1.4-p.x*.15),.17*cos(wPh*.86+p.x*.18));
-        vec2 canopyUv=p*.46+windDrift;
-        float canopyGap=tuft(canopyUv)*.62+tuft(canopyUv*2.35-windDrift*1.15)*.38;
-        float leafFleck=smoothstep(.40,.88,canopyGap);
-        float crispGap=smoothstep(.64,.96,canopyGap);
-        float fiber=tuft(p*15.)-.5;
         float distanceFade=1.-smoothstep(12.,42.,distance(cameraPosition,world));
-        vec3 shadeTint=mix(vec3(.62,.72,.78),vec3(.76,.81,.88),atmoNight);
-        vec3 sunTint=mix(vec3(1.09,1.04,.96),vec3(1.04,1.06,1.12),atmoNight);
-        outgoingLight*=mix(shadeTint,sunTint,mix(.5,leafFleck,.56+atmoDapple*.92));
-        outgoingLight+=diffuseColor.rgb*atmoSunColor*crispGap*atmoDapple*.34*(1.-.68*atmoNight)*distanceFade;
-        // 雨后地面温润微泽反光
-        if(atmoAfterRain>.01){
-          vec3 vDir=normalize(cameraPosition-world);
-          vec3 nUp=normalize(worldNormal);
-          float wetSpec=pow(max(0.,dot(reflect(-vDir,nUp),atmoSunDir)),28.)*atmoAfterRain*.18*distanceFade;
-          outgoingLight*=1.-.08*atmoAfterRain;
-          outgoingLight+=atmoSunColor*wetSpec*(1.-atmoNight*.65);
+        vec3 shadeTint=mix(vec3(.42,.57,.65),vec3(.69,.76,.83),atmoNight);
+        vec3 sunTint=mix(vec3(1.21,1.14,.99),vec3(1.04,1.06,1.12),atmoNight);
+        if(distanceFade>0.){
+          float wPh=walkTime*.52+atmoWindPhase*.35;
+          // 随全局风相同步飘移的双层林冠斑驳光影
+          vec2 windDrift=vec2(.22*sin(wPh+p.y*.20)+.08*cos(wPh*1.4-p.x*.15),.17*cos(wPh*.86+p.x*.18));
+          vec2 canopyUv=p*.46+windDrift;
+          float canopyGap=tuft(canopyUv)*.62+tuft(canopyUv*2.35-windDrift*1.15)*.38;
+          float leafFleck=smoothstep(.40,.88,canopyGap);
+          float crispGap=smoothstep(.64,.96,canopyGap);
+          float fiber=distanceFade>.02?tuft(p*15.)-.5:0.;
+          outgoingLight*=mix(shadeTint,sunTint,mix(.49,leafFleck,(.35+atmoDapple*1.48)*distanceFade));
+          // Mottled cool patches below the canopy and sun-warmed edges on the footpath.
+          float warmPath=smoothstep(.05,.29,diffuseColor.r-diffuseColor.b);
+          outgoingLight*=mix(vec3(1.),mix(vec3(.82,.96,.93),vec3(1.08,1.01,.91),warmPath),distanceFade*(1.-atmoNight)*.68);
+          outgoingLight+=diffuseColor.rgb*atmoSunColor*crispGap*atmoDapple*.46*(1.-.68*atmoNight)*distanceFade;
+          outgoingLight+=diffuseColor.rgb*vec3(.155,.132,.09)*(warmPath*atmoNight)*distanceFade;
+          // 雨后地面温润微泽反光
+          if(atmoAfterRain>.01){
+            vec3 vDir=normalize(cameraPosition-world);
+            vec3 nUp=normalize(worldNormal);
+            float wetSpec=pow(max(0.,dot(reflect(-vDir,nUp),atmoSunDir)),28.)*atmoAfterRain*.18*distanceFade;
+            outgoingLight*=1.-.08*atmoAfterRain;
+            outgoingLight+=atmoSunColor*wetSpec*(1.-atmoNight*.65);
+          }
+          outgoingLight*=1.+(.115*fiber+.050*(scatter(floor(p*82.))-.5))*distanceFade;
+        }else{
+          // 距离权重已经为零。保留基础色调和雨后压暗，灯光与雾仍在原步骤计算。
+          outgoingLight*=mix(shadeTint,sunTint,.49);
+          if(atmoAfterRain>.01)outgoingLight*=1.-.08*atmoAfterRain;
         }
-        outgoingLight*=1.+(.115*fiber+.050*(scatter(floor(p*82.))-.5))*distanceFade;
         `+lampBlock+mistBlock+`
         #include <opaque_fragment>
       `);
@@ -253,13 +372,14 @@ export function naturalMaterial(time,floor=false,atmo=null){
         vec3 nrm=normalize(worldNormal)*(gl_FrontFacing?1.:-1.);
         float foliage=smoothstep(0.,.024,leafSway);
         float rim=pow(1.-clamp(dot(nrm,viewDir),0.,1.),2.65);
-        float backSun=pow(clamp(dot(-viewDir,atmoSunDir),0.,1.),3.0);
+        float align=clamp(dot(-viewDir,atmoSunDir),0.,1.);
+        float backSun=align*align*align;
         float sunWrap=smoothstep(-.35,.75,dot(nrm,atmoSunDir));
-        vec3 sssColor=mix(diffuseColor.rgb,atmoSunColor,.42);
+        vec3 sssColor=mix(diffuseColor.rgb,atmoSunColor,.22);
         outgoingLight+=sssColor*atmoSunColor*backSun*(.22+.78*foliage)*atmoSssStrength*(.45+.55*rim);
         float upRim=smoothstep(-.2,.85,nrm.y);
         vec3 rimTone=mix(atmoSkyColor,atmoSunColor,.35*sunWrap+atmoDuskGlow*.38);
-        outgoingLight+=rimTone*rim*(.35+.65*upRim)*(atmoRimStrength+atmoDuskGlow*.14)*(.38+.62*foliage);
+        outgoingLight+=rimTone*rim*(.35+.65*upRim)*(atmoRimStrength+atmoDuskGlow*.08)*(.31+.44*foliage);
         `+lampBlock+mistBlock+`
         #include <opaque_fragment>
       `);
@@ -313,7 +433,7 @@ function crown(b,x,y,z,w,h,d,base,rot,twigs,leafTone,snow,blossom,far,style='oak
   }
   for(let j=start;j<b.p.length;j+=3){
     const dy=(b.p[j+1]-y)/Math.max(h,.1),dx=(b.p[j]-x)/Math.max(w,.1),dz=(b.p[j+2]-z)/Math.max(d,.1);
-    const light=clamp(1.03+.29*dy+.07*dx+.08*dz,.52,1.44);
+    const light=clamp(.93+.42*dy+.12*dx+.08*dz,.40,1.50);
     const bounce=Math.max(0,-dy)*.14;
     b.c[j]=b.c[j]*light+bounce*rgb(base).r;
     b.c[j+1]*=light;b.c[j+2]*=light+.09*bounce;
@@ -623,21 +743,22 @@ export function buildTree(species,season,variant=0,far=false,stage=3) {
   const twist=(traits()-.5)*.42;
   const forked=traits()<(species===0?.26:species===3?.55:.48);
   const airiness=.92+traits()*.18;
-  const hueShift=(traits()-.5)*.14;
+  const hueShift=(traits()-.5)*.32;
 
   const rawBark=['#634337','#624a3a','#8a6242','#5e3f3c'][species];
   const bark=winter?tint(rawBark,'#8b9aa4',.16):autumn?tint(rawBark,'#7a4c2e',.10):tone(rawBark,.94+traits()*.14);
   const palette=[
-    ['#3e8569','#317560','#397363','#49756c'],
-    ['#7db647','#408653','#d37d24','#627d80'],
-    ['#b4ce5e','#9bbd4a','#eeb33b','#839995'],
-    ['#fb9eaf','#de9384','#bf5339','#836874']
+    ['#308568','#206047','#236457','#436369'],
+    ['#84bc47','#2c844d','#cb5623','#57707e'],
+    ['#a8d769','#7dba43','#edac25','#719196'],
+    ['#ff90ae','#70ad68','#ad4537','#735b68']
   ];
   const baseLeaf=palette[species][season-1];
-  const leaf=hueShift>0?tint(baseLeaf,autumn?'#f5b844':'#c6df76',hueShift):tone(baseLeaf,1+hueShift*.5);
+  const warmAccent=species===3&&season===1?'#fff2ee':autumn?'#fdb73d':winter?'#9ec8df':'#bfdf69';
+  const leaf=hueShift>0?tint(baseLeaf,warmAccent,hueShift):tone(baseLeaf,1+hueShift*1.08);
   // 远景与近景共享树种和季节配色。
-  const skin=tint(leaf,autumn&&species===2?'#ffeb80':'#fff7b0',winter?.05:autumn&&species===2?.28:.16);
-  const dark=tone(leaf,.62);
+  const skin=tint(leaf,autumn&&species===2?'#ffeb80':species===3&&season===1?'#ffe1ec':'#fff7b0',winter?.04:autumn&&species===2?.28:.12);
+  const dark=tone(leaf,.53);
   const snow='#ecf7fc';
   const root=(far?.20:species===1?.30:.26)*(.92+traits()*.16);
   if(resolvedStage<3){
@@ -843,14 +964,10 @@ export function buildTree(species,season,variant=0,far=false,stage=3) {
   return b.geometry();
 }
 
-export function makeSign(parent,lines,point,yaw,width,wood=true) {
-  const canvas=document.createElement('canvas');
-  const h=lines.length>1?212:146, ratio=width<1?.5:1;
-  canvas.width=512*ratio;canvas.height=h*ratio;
-  const pen=canvas.getContext('2d');pen.scale(ratio,ratio);
+function paintSign(pen,lines,h,wood) {
   const stain=pen.createLinearGradient(0,0,0,h);
-  stain.addColorStop(0,wood?'#8b5c3e':'#376353');
-  stain.addColorStop(1,wood?'#5e3e28':'#123c33');
+  stain.addColorStop(0,wood?'#825739':'#376353');
+  stain.addColorStop(1,wood?'#503727':'#123c33');
   pen.fillStyle=stain;pen.fillRect(0,0,512,h);
   pen.strokeStyle=wood?'#c5985c':'#9db790';pen.lineWidth=4;pen.strokeRect(11,11,490,h-22);
   const rand=random(h);
@@ -871,12 +988,118 @@ export function makeSign(parent,lines,point,yaw,width,wood=true) {
     pen.fillStyle=i===0?'#fff5d7':'#f6e4b5';
     pen.fillText(lines[i],256,i===0?(lines.length===1?h*.51:80):149,445);
   }
+}
+
+function signTexture(canvas){
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+  return map;
+}
+export function makeSign(parent,lines,point,yaw,width,wood=true) {
+  const canvas=document.createElement('canvas');
+  const h=lines.length>1?212:146, ratio=width<1?.5:1;
+  canvas.width=512*ratio;canvas.height=h*ratio;
+  const pen=canvas.getContext('2d');pen.scale(ratio,ratio);
+  paintSign(pen,lines,h,wood);
+  const map=signTexture(canvas);
   const mesh=new T.Mesh(new T.PlaneGeometry(width,width*h/512),new T.MeshBasicMaterial({map,side:T.FrontSide}));
   mesh.position.set(...point);mesh.rotation.y=yaw;
   mesh.userData.ownMaterial=true;mesh.userData.noOcclude=true;parent.add(mesh);return mesh;
 }
 
+// 同一地块的树牌共用一次绘制。保留 256×73 的字面和原有字形，
+// 每个牌子独立变换与显隐，只有回溯、筛选、成长或飞行距离变化时才重写顶点。
+export function treeLabels(parent,n){
+  const w=256,h=73,border=4,cols=Math.min(n,Math.ceil(Math.sqrt(n/3))),rows=Math.ceil(n/cols);
+  const canvas=document.createElement('canvas');
+  canvas.width=(w+2*border)*cols;canvas.height=(h+2*border)*rows;
+  const ctx=canvas.getContext('2d'),labels=[];
+  const pos=new T.BufferAttribute(new Float32Array(n*12),3).setUsage(T.DynamicDrawUsage);
+  const uv=new T.BufferAttribute(new Float32Array(n*8),2),idx=new T.BufferAttribute(new Uint16Array(n*6),1).setUsage(T.DynamicDrawUsage);
+  const g=new T.BufferGeometry();g.setAttribute('position',pos);g.setAttribute('uv',uv);g.setIndex(idx);
+  const mesh=new T.Mesh(g,new T.MeshBasicMaterial({map:signTexture(canvas),side:T.FrontSide}));
+  mesh.userData.ownMaterial=true;mesh.userData.noOcclude=true;
+  mesh.visible=false;parent.add(mesh);
+  function add(text,x,y,z,yaw){
+    const i=labels.length,ox=(i%cols)*(w+2*border)+border,oy=Math.floor(i/cols)*(h+2*border)+border;
+    ctx.save();ctx.translate(ox,oy);ctx.scale(.5,.5);
+    // 在采样区以外补齐上下边缘，避免远处的 mip 层串入邻牌或黑边。
+    ctx.fillStyle='#376353';ctx.fillRect(-8,-8,528,81);
+    ctx.fillStyle='#123c33';ctx.fillRect(-8,73,528,81);
+    paintSign(ctx,[text],146,false);ctx.restore();
+    const anchor=new T.Object3D();
+    anchor.position.set(x,y,z);anchor.rotation.y=yaw;
+    anchor.userData.airVisible=true;
+    labels.push({anchor,shown:false,matrix:new T.Matrix4(),first:true});
+    for(let j=0;j<4;j++)uv.setXY(i*4+j,(ox+(j&1?w:0))/canvas.width,1-(oy+(j&2?h:0))/canvas.height);
+    return anchor;
+  }
+  const offset=new T.Vector3();
+  function sync(){
+    let changed=false,layout=false;
+    for(let i=0;i<labels.length;i++){
+      const item=labels[i],a=item.anchor;
+      const enabled=a.visible&&a.userData.airVisible;
+      if(enabled!==item.shown){changed=true;item.shown=enabled;}
+      if(!enabled)continue;
+      a.updateMatrix();
+      if(!item.first&&item.matrix.equals(a.matrix))continue;
+      item.first=false;item.matrix.copy(a.matrix);layout=true;
+      for(let j=0;j<4;j++){
+        offset.set((j&1) ? .295 : -.295,(j&2) ? -.295*h/w : .295*h/w,0).applyMatrix4(a.matrix);
+        pos.setXYZ(i*4+j,offset.x,offset.y,offset.z);
+      }
+    }
+    if(layout){pos.needsUpdate=true;g.computeBoundingSphere();}
+    if(changed){
+      let c=0;
+      for(let i=0;i<labels.length;i++)if(labels[i].shown){
+        const v=i*4;
+        idx.array[c++]=v;idx.array[c++]=v+2;idx.array[c++]=v+1;
+        idx.array[c++]=v+2;idx.array[c++]=v+3;idx.array[c++]=v+1;
+      }
+      g.setDrawRange(0,c);mesh.visible=c>0;idx.needsUpdate=true;
+    }
+  }
+  return {add,sync};
+}
+
+// 切季时先让新材质取得同一 WebGL 程序，再释放上个主题的最后一个使用者。
+// 只延缓每种已编译程序的一份材质；几何、纹理仍立即释放。无需改动 Three.js 引用计数。
+let handoff=null;
+export function finishSeason(park){
+  const pool=park._seasonMaterials;
+  if(!pool||pool===handoff?.pool)return;
+  park._seasonMaterials=null;
+  for(const m of pool)m.dispose();
+  pool.clear();
+}
+export function replaceSeason(park,build){
+  finishSeason(park);
+  const props=park.renderer?.properties;
+  if(!park.rig||!props?.has||!props?.get||park.streamOptions?.legacySeason)return build();
+  const outer=handoff;
+  const pool=park._seasonMaterials=new Set();
+  handoff={props,pool,programs:new Set()};
+  let complete=false;
+  try{const result=build();complete=true;return result;}
+  finally{handoff=outer;if(!complete)finishSeason(park);}
+}
+export function disposeMaterial(material){
+  const scope=handoff;
+  if(scope&&material?.isMaterial){
+    if(scope.pool.has(material))return;
+    if(scope.pool.size<96&&scope.props.has(material)){
+      const entry=scope.props.get(material);
+      const variants=entry.programs?Array.from(entry.programs.values()):[entry.currentProgram];
+      if(variants.some(program=>program&&!scope.programs.has(program))){
+        for(const program of variants)if(program)scope.programs.add(program);
+        scope.pool.add(material);
+        return;
+      }
+    }
+  }
+  material.dispose();
+}
 export function disposeGroup(group) {
   const geos=new Set(),materials=new Set();
   group.traverse(o=>{
@@ -886,7 +1109,7 @@ export function disposeGroup(group) {
   });
   geos.forEach(g=>g.dispose());
   const textures=new Set();
-  materials.forEach(m=>{if(m.map&&!m.map.userData?.shared)textures.add(m.map);m.dispose();});
+  materials.forEach(m=>{if(m.map&&!m.map.userData?.shared)textures.add(m.map);disposeMaterial(m);});
   textures.forEach(map=>map.dispose());
   group.removeFromParent();group.clear();
 }

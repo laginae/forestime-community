@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 // 纯 JS 共享位置解析、序列化与投影模块（零 DOM / 零 Three.js 依赖）。
 // 统一服务于 worldmap.js、park.js、walk.js、web-share 与 Node 离线断言测试。
-import {track, clamp, mix, dateText, monthText, weekKey, dwellings} from './atlas.js';
+import {cloudChain} from './outeranchors.js';
+import {track, clamp, mix, dateText, monthText, weekKey, dwellings, northLandmark, sanctuaryTrailEnd} from './atlas.js';
 
 export const LEGACY_PLACES = [
   'pavilion', 'waterfall', 'camp', 'bamboo', 'observatory', 'skyisland',
@@ -52,20 +53,22 @@ export const HUB_DEFS = {
 };
 
 // 与 sanctuaries.js / realms.js 保持逐项一致的纯数据几何定义，使 Node 测试无需加载 Three.js
-export const DEFAULT_SANCTUARIES = [
-  {id: 'pavilion', region: 'valley', name: '东坡听风茶亭', x: 16.8, z: -11.5, y: 0, r: 6.8, sky: 0, visit: {x: 16.8, z: -5.4, yaw: 0, pitch: .06}},
-  {id: 'observatory', region: 'valley', name: '西坡观星台', x: -17.5, z: -10.5, y: 0, r: 7.0, sky: 0, visit: {x: -14.2, z: -9.1, yaw: -1.16, pitch: .06}},
-  {id: 'waterfall', region: 'valley', name: '溪畔飞瀑水车', x: 21.5, z: -22.2, y: 0, r: 8.2, sky: 0, visit: {x: 18.6, z: -27.2, yaw: 2.62, pitch: .04}},
-  {id: 'camp', region: 'valley', name: '松林秘密营地', x: 16.5, z: -34.5, y: 0, r: 7.4, sky: 0, visit: {x: 15.6, z: -30.0, yaw: .24, pitch: .03}},
-  {id: 'bamboo', region: 'bamboo', name: '幽篁竹径', x: 16.5, z: -50.5, y: 0, r: 7.8, sky: 0, visit: {x: 13.4, z: -50.5, yaw: 1.57, pitch: .04}},
-  {id: 'skyisland', region: 'clouds', name: '云端浮岛', x: -4.5, y: 27.5, z: -42.0, r: 9.8, deckR: 7.8, sky: 1, visit: {x: -7.9, y: 27.5, z: -39.8, yaw: .78, pitch: .05}},
-  {id: 'meadow', region: 'autumn', name: '风车花海原野', x: 37.5, z: -38.0, y: 0, r: 10.5, sky: 0, visit: {x: 33.2, z: -29.0, yaw: .44, pitch: .13}},
-  {id: 'mirror', region: 'sakura', name: '绯樱水镜花廊', x: -38.5, z: -29.8, y: 0, r: 10.4, sky: 0, visit: {x: -29.6, z: -29.8, yaw: -1.57, pitch: .04}},
-  {id: 'grotto', region: 'underground', name: '星萤水晶秘窟', x: -37.0, z: -84.0, y: 0, r: 10.0, sky: 0, visit: {x: -27.8, z: -84.0, yaw: -1.57, pitch: .06}},
-  {id: 'cliff', region: 'bamboo', name: '天门绝壁 · 听云古钟', x: 37.0, z: -92.0, y: 0, r: 11.0, sky: 0, visit: {x: 31.6, z: -92.0, yaw: 1.57, pitch: .04}},
-  {id: 'worldtree', region: 'underground', name: '千年世界树圣殿', x: -38.0, z: -112.0, y: 0, r: 16.5, sky: 0, visit: {x: -33.5, z: -98.0, yaw: -.31, pitch: .27}},
-  {id: 'skybridge', region: 'clouds', name: '星穹云殿与虹桥', x: 24.0, y: 38.5, z: -66.0, r: 10.6, deckR: 8.6, sky: 2, visit: {x: 20.85, y: 38.5, z: -61.65, yaw: .63, pitch: .06}}
+const originalSites = [
+  {id: 'pavilion', region: 'valley', name: '东坡听风茶亭', x: 16.8, z: -11.5, y: 0, r: 6.8, sky: 0, visit: {x:20.0,z:-4.2,yaw:-.44,pitch:.18}},
+  {id: 'observatory', region: 'valley', name: '西坡观星台', x: -17.5, z: -10.5, y: 0, r: 7.0, sky: 0, visit: {x:-16.21,z:-7.82,yaw:-.43,pitch:.08}},
+  {id: 'waterfall', region: 'valley', name: '溪畔飞瀑水车', x: 21.5, z: -22.2, y: 0, r: 8.2, sky: 0, visit: {x:18.6,z:-27.2,yaw:2.52,pitch:.05}},
+  {id: 'camp', region: 'valley', name: '松林秘密营地', x: 16.5, z: -34.5, y: 0, r: 7.4, sky: 0, visit: {x:14.4,z:-30.3,yaw:.34,pitch:.03}},
+  {id: 'bamboo', region: 'bamboo', name: '幽篁竹径', x: 16.5, z: -50.5, y: 0, r: 7.8, sky: 0, visit: {x:13.4,z:-50.5,yaw:1.57,pitch:.04}},
+  {id: 'skyisland', region: 'clouds', name: '云端浮岛', x: -4.5, y: 27.5, z: -42.0, r: 9.8, deckR: 7.8, sky: 1, visit: {x:-8.6,y:27.5,z:-40.8,yaw:1.02,pitch:.02}},
+  {id: 'meadow', region: 'autumn', name: '风车花海原野', x: 37.5, z: -38.0, y: 0, r: 10.5, sky: 0, visit: {x:35.5,z:-27.2,yaw:.18,pitch:.24}},
+  {id: 'mirror', region: 'sakura', name: '绯樱水镜花廊', x: -38.5, z: -29.8, y: 0, r: 10.4, sky: 0, visit: {x:-29.4,z:-29.8,yaw:-1.57,pitch:.02}},
+  {id: 'grotto', region: 'underground', name: '星萤水晶秘窟', x: -37.0, z: -84.0, y: 0, r: 10.0, sky: 0, visit: {x:-27.8,z:-84.0,yaw:-1.57,pitch:.05}},
+  {id: 'cliff', region: 'bamboo', name: '天门绝壁 · 听云古钟', x: 37.0, z: -92.0, y: 0, r: 11.0, sky: 0, visit: {x:31.6,z:-92.0,yaw:1.57,pitch:.05}},
+  {id: 'worldtree', region: 'underground', name: '千年世界树圣殿', x: -38.0, z: -112.0, y: 0, r: 16.5, sky: 0, visit: {x:-30.5,z:-124.2,yaw:-2.56,pitch:.24}},
+  {id: 'skybridge', region: 'clouds', name: '星穹云殿与虹桥', x: 24.0, y: 38.5, z: -66.0, r: 10.6, deckR: 8.6, sky: 2, visit: {x:19.6,y:38.5,z:-61.2,yaw:.58,pitch:.06}}
 ];
+
+export const DEFAULT_SANCTUARIES=originalSites.map(northLandmark);
 
 // 与 regions.js REGION_LANDMARK_DEFS 逐项一致的 9 处开放世界新增地标纯数据定义
 export const REGION_LANDMARKS = [
@@ -77,7 +80,7 @@ export const REGION_LANDMARKS = [
   {id: 'bamboospring', region: 'bamboo', name: '深竹山泉古亭', mood: '治愈', x: 78.0, z: -76.0, y: 3.2, r: 10.5, sky: 0, visit: {x: 72.5, z: -70.5, yaw: .90, pitch: .05}},
   {id: 'autumnridge', region: 'autumn', name: '银杏麦田与风筝坡', mood: '治愈', x: 96.0, z: -24.0, y: 7.5, r: 12.0, sky: 0, visit: {x: 86.5, z: -24.0, yaw: 1.57, pitch: .06}},
   {id: 'deepcavern', region: 'underground', name: '幽邃晶湖溶洞大厅', mood: '梦幻', x: -74.0, z: -92.0, y: 1.2, r: 12.5, sky: 0, visit: {x: -63.0, z: -90.0, yaw: -1.42, pitch: .05}},
-  {id: 'cloudchain', region: 'clouds', name: '云海浮岛链与天瀑', mood: '壮观', x: -66.0, y: 33.5, z: -72.0, r: 10.5, deckR: 8.2, sky: 1, visit: {x: -62.2, y: 33.5, z: -69.2, yaw: -.78, pitch: .04}}
+  {id: 'cloudchain', region: 'clouds', name: '云海浮岛链与天瀑', mood: '壮观', ...cloudChain, r: 10.5, deckR: 8.2, sky: 1}
 ];
 export const ALL_DEFAULT_LANDMARKS = [...DEFAULT_SANCTUARIES, ...REGION_LANDMARKS];
 
@@ -596,6 +599,17 @@ function projectDateAnchor(date, ds10, dx10, context, extras = {}) {
   };
 }
 
+// 旧版有少量带地标编号的绝对坐标。仅当落在旧地点范围内时保留相对位置。
+// 不修改原记录。普通地面机位和已按新地标写入的收藏保持不变。
+const originalAnchors=new Map([...originalSites,{id:'cloudchain',x:-66,z:-72}].map(d=>[d.id,d]));
+export function projectOldView(placeId,x,z,sites=ALL_DEFAULT_LANDMARKS){
+  const old=originalAnchors.get(placeId);
+  if(!old)return {x,z};
+  const now=sites.find(d=>d.id===placeId);
+  if(!now||Math.hypot(x-old.x,z-old.z)>(now.deckR||now.r||10)+6)return {x,z};
+  return {x:x+(now.x-old.x),z:z+(now.z-old.z)};
+}
+
 function projectPlaceAnchor(placeId, dx10, dz10, legacyCoords, context, extras = {}) {
   const sanctuaryList = resolveSanctuaryList(context);
   const def = findPlaceDef(placeId, sanctuaryList);
@@ -627,6 +641,7 @@ function projectPlaceAnchor(placeId, dx10, dz10, legacyCoords, context, extras =
       fallback: {x: 0, z: 0, y: 0, sky: 0, label: '林地入口'}
     };
   }
+  if(legacyCoords)legacyCoords=projectOldView(placeId,legacyCoords.x,legacyCoords.z,sanctuaryList);
   let x, z;
   if (dx10 !== null && dx10 !== undefined && dz10 !== null && dz10 !== undefined) {
     x = clamp(def.x + dx10 / 10, -220, 220);
@@ -675,6 +690,7 @@ function projectSkyAnchor(skyId, dx10, dz10, legacyCoords, context, extras = {})
       fallback: {x: 0, z: 0, y: 0, sky: 0, label: '林地入口'}
     };
   }
+  if(legacyCoords)legacyCoords=projectOldView(resolvedId,legacyCoords.x,legacyCoords.z,sanctuaryList);
   let x, z;
   if (dx10 !== null && dx10 !== undefined && dz10 !== null && dz10 !== undefined) {
     x = def.x + dx10 / 10;
@@ -771,12 +787,13 @@ export function projectWaypoint(wpOrRaw, context = {}) {
       fallback: {x: 0, z: 0, y: 0, sky: 0, label: '林地入口'}
     };
   }
+  const mapped=projectOldView(wp.sky===2?'skybridge':wp.sky===1?'skyisland':'',wp.x,wp.z,sanctuaryList);
   const y = wp.sky === 2 ? 38.5 : wp.sky === 1 ? 27.5 : 0;
   return {
     ok: true,
     missing: false,
-    x: normZero(wp.x),
-    z: normZero(wp.z),
+    x: normZero(mapped.x),
+    z: normZero(mapped.z),
     y,
     sky: wp.sky,
     layer: wp.sky,
@@ -1115,12 +1132,13 @@ export function projectFavoriteSpot(parsedOrRaw, context = {}) {
       fallback: {x: 0, y: 0, z: 0, sky: 0, label: '林地入口'}
     };
   }
+  const mapped=projectOldView(parsed.layer===2?'skybridge':parsed.layer===1?'skyisland':'',parsed.x,parsed.z,resolveSanctuaryList(context));
   return {
     ok: true,
     missing: false,
-    x: normZero(parsed.x),
+    x: normZero(mapped.x),
     y: normZero(parsed.y),
-    z: normZero(parsed.z),
+    z: normZero(mapped.z),
     yaw: normZero(parsed.yaw),
     pitch: normZero(parsed.pitch),
     layer: parsed.layer,
@@ -1315,7 +1333,7 @@ function sampleRepresentativeRows(rows, maxStops) {
 
 export function buildRangeTourPlan(input, context = {}, options = {}) {
   const map = context?.map || null;
-  const worldLength = Math.max(132, Number(context?.worldLength) || Number(map?.length) || 94);
+  const worldLength = Math.max(sanctuaryTrailEnd, Number(context?.worldLength) || Number(map?.length) || 94);
   const maxStops = clamp(Math.round(options.maxStops ?? 7), 1, 7);
   const jumpFadeThreshold = Math.max(40, Number(options.jumpFadeThreshold ?? 180));
   const oblique = !!options.oblique;

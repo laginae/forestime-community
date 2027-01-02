@@ -98,9 +98,10 @@ namespace Forestime
             if (diaryDirty && utc >= nextDiaryWrite)
                 WriteDiary();
             if (DiaryLibraryVisible && libraryToday != DateTime.Today) RefreshDiaryLibrary();
+            ResumeHeldDiary();
             string viewing = VisibleDiaryDay;
             if (diaryPane != null && diaryDay == viewing) { SelectLibraryDay(viewing); return; }
-            if (!MayPresent || diaryPane != null || diaryBroken || settings.HideDiaryPrompt || reminder != null || duePane != null)
+            if (!MayPresent || MeetingQuiet || diaryPane != null || diaryBroken || settings.HideDiaryPrompt || reminder != null || duePane != null)
                 return;
             string due = diary.NextDue(utc, viewing);
             if (due != null)
@@ -195,6 +196,7 @@ namespace Forestime
             }
             RefreshDigest();
             if (refreshWeeklyPane != null) refreshWeeklyPane();
+            if(journal!=null&&journalVisible)journal.RefreshCategories();
             if (promptRecall != null) DrawYesterday(promptRecall, diaryDay);
             if (DiaryLibraryVisible && libraryDay == day)
             {
@@ -228,6 +230,7 @@ namespace Forestime
                 return false;
             }
             if (DiaryLibraryVisible) RefreshDiaryLibrary();
+            if(journal!=null&&journalVisible)journal.RefreshCategories();
             message = later ? "已延后一小时" : "这一天已跳过，仍可补写。";
             return true;
         }
@@ -240,6 +243,7 @@ namespace Forestime
             diaryDay = day;
             bool handled = false;
             var pane = diaryPane = new ToolPane(window, "三行日志", 484, 572);
+            SyncMovementHold();
             var dateRow = ToolPane.Row(pane.Body);
             dateRow.Children.Add(ToolPane.Label(DiaryDate(day).ToString("yyyy年M月d日  dddd", DiaryCulture), true));
             var open = pane.Button(dateRow, "打开日志专页", delegate { OpenDiaryLibrary(day); }, false);
@@ -252,6 +256,8 @@ namespace Forestime
                 EnableDiaryClipboard(field, pane.Status);
                 field.TextChanged += delegate { if (!diaryBinding) StageDiaryDraft(day, diaryFields); };
             }
+            var morning=new StackPanel();pane.Body.Children.Add(morning);
+            DrawMorningPriority(morning,day,diaryFields[2],true,true);
             pane.Button(pane.Actions, "保存", delegate
             {
                 string message;
@@ -281,7 +287,7 @@ namespace Forestime
                 }
                 if (diaryDirty) WriteDiary();
             };
-            pane.View.Closed += delegate { diaryPane = null; diaryFields = null; promptRecall = null; };
+            pane.View.Closed += delegate { diaryPane = null; diaryFields = null; promptRecall = null; SyncMovementHold(); };
             DisplayDiary();
             ShowTool(pane, true);
         }
@@ -310,11 +316,13 @@ namespace Forestime
             var facts = DigestFacts.BuildWithOptionalProjects(work, settings.Work, settings.Notebook,
                 settings.ProjectBook, period, now, numbers, projects && !numbers);
             facts.DeepReview = deep;
+            facts.Evidence.Associate(facts,settings);
             var through = period.End < now.Date ? period.End : now.Date;
             if (deep)
             {
                 string aggregate = FocusPatterns.Build(work, settings.Notebook, period.Start, through).ReportNumbers();
                 if (aggregate.Length > 0) facts.Text += "\r\n\r\n深入复盘 · " + aggregate;
+                if(!numbers&&!String.IsNullOrEmpty(facts.Evidence.Estimates))facts.Text+="\r\n\r\n本期关联用时摘录\r\n"+facts.Evidence.Estimates;
             }
             if (!numbers && settings.DiaryForAi && !diaryBroken)
             {
@@ -336,5 +344,6 @@ namespace Forestime
 
             return facts;
         }
+
     }
 }

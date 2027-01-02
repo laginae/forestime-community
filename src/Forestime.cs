@@ -52,7 +52,8 @@ namespace Forestime
             catch (Exception ex)
             {
                 store.Log(ex);
-                MessageBox.Show("无法打开森时的数据目录。\n" + ex.Message, "森时", MessageBoxButton.OK, MessageBoxImage.Information);
+                bool en = DisplayLanguage.Enabled;
+                MessageBox.Show((en ? "Could not open Forestime's data folder.\n" : "无法打开森时的数据目录。\n") + ex.Message, en ? "Forestime" : "森时", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
             if (lease == null) return;
@@ -70,10 +71,13 @@ namespace Forestime
                     app.DispatcherUnhandledException += delegate(object sender, DispatcherUnhandledExceptionEventArgs e)
                     {
                         store.Log(e.Exception);
-                        MessageBox.Show("遇到一个问题，当前操作未能完成。请重新打开森时；计时设置已尽量保留。", "森时", MessageBoxButton.OK, MessageBoxImage.Information);
+                        bool en = DisplayLanguage.Enabled;
+                        MessageBox.Show(en ? "An unexpected error occurred and the action could not finish. Please reopen Forestime; your timer state has been preserved as far as possible." : "遇到一个问题，当前操作未能完成。请重新打开森时；计时设置已尽量保留。", en ? "Forestime" : "森时", MessageBoxButton.OK, MessageBoxImage.Information);
                         e.Handled = true;
                     };
-                    DesktopController controller = new DesktopController(app, store, lease, logDirectory);
+                    SavedState initial=StartupRecovery.Open(store);
+                    if (initial==null) return;
+                    DesktopController controller = new DesktopController(app, store, lease, logDirectory, null, initial);
                     RegisteredWaitHandle registration = ThreadPool.RegisterWaitForSingleObject(wake, delegate
                     {
                         app.Dispatcher.BeginInvoke(new Action(controller.RestoreWindow));
@@ -84,7 +88,8 @@ namespace Forestime
                 catch (Exception ex)
                 {
                     store.Log(ex);
-                    MessageBox.Show("森时未能启动。\n" + ex.Message, "森时", MessageBoxButton.OK, MessageBoxImage.Error);
+                    bool en = DisplayLanguage.Enabled;
+                    MessageBox.Show((en ? "Forestime could not start.\n" : "森时未能启动。\n") + ex.Message, en ? "Forestime" : "森时", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
                 finally { mutex.ReleaseMutex(); }
             }
@@ -143,14 +148,11 @@ namespace Forestime
         MottoEditor mottoEditor;
         readonly System.Diagnostics.Stopwatch captionClock = System.Diagnostics.Stopwatch.StartNew();
         string miniTipContent;
-        DateTime lastSave = DateTime.MinValue;
-        long savedWorkTicks;
-        long savedRestTicks;
-        int savedTreeCount;
+        readonly SaveCoordinator saves;
         DateTime lastActivationCheck = DateTime.MinValue;
         bool initializing = true;
         bool exiting;
-        bool dirty;
+        bool dirty { get { return saves.Dirty; } set { saves.Dirty=value; } }
         int chimeCount;
         bool disposed;
         string lastTrayText = "";
@@ -169,8 +171,8 @@ namespace Forestime
         string measuredMiniTask;
         double miniPlaylistWidth, miniPlaylistDpi;
         double miniDesignHeight = MiniDesignHeight;
-        const double MiniDesignWidth = 202;
-        const double MiniReadingWidth = 256;
+        const double MiniDesignWidth = 234;
+        const double MiniReadingWidth = 286;
         const double MiniDesignHeight = 50;
         static readonly string[] MiniSizeNames = { "微型", "极小", "小", "标准", "大" };
         static readonly double[] MiniSizeScales = { 0.6, 0.7, 0.85, 1, 1.2 };
@@ -199,48 +201,44 @@ namespace Forestime
 
         public DesktopController(Application app, StateStore store, InstanceLease lease, string logDirectory,
             Func<string, string> chooseExportPath = null)
+            : this(app, store, lease, logDirectory, chooseExportPath, null) { }
+
+        internal DesktopController(Application app, StateStore store, InstanceLease lease, string logDirectory,
+            Func<string, string> chooseExportPath, SavedState initial)
         {
             this.app = app;
             this.store = store;
             this.lease = lease;
-            digestKey = new MimoCredential(store.DirectoryPath);
-            settings = store.Load();
+            textAccess = new TextAccess(store.DirectoryPath);
+            settings = initial ?? store.Load();
+            if (store.WriteBlocked) throw new InvalidDataException(store.LastError);
             InitializeLanguage();
+            coachHost.ReadTrainingConsent(store.DirectoryPath);
+            coachHost.LoadLocalPreferences(store.DirectoryPath);
+            WireActivities();
             coachHost.SpeechAvailable = Speech.Choices.Coach;
             UiTheme.Apply(app, EffectiveThemeIndex()); UpdateMotion();
             InitializePersonalTools();
-            if (settings.PrepareMottos(!CloudConflicts().Contains("pref/mottos"))) dirty = true;
+            bool upgradedMottos = settings.PrepareMottos(!CloudConflicts().Contains("pref/mottos"));
             mottoPlayback = new MottoPlayback(settings.Mottos);
             readingLibrary = LocalFiles.Json(settings.Mottos);
             SetReadingStep(settings.ReadingStep);
             string loadError = store.LastError;
             work = new WorkStatistics(settings.Work, TimeZoneInfo.Local);
+            if(coachHost.TrainingEnabled)exerciseRecoveryBlocked=!ExerciseBackup.Recover(store.DirectoryPath,work.ReviewId);
             InitializeV129DataHost();
             InitializeV130HomeHost();
             string homeLoadError = homeStore.LastError;
             reviewLog = new ReviewLog(store.DirectoryPath, logDirectory, work.ReviewId);
+            saves=new SaveCoordinator(store,reviewLog,work,settings,CaptureState) { Dirty=upgradedMottos };
             if (work.RecoverLegacyTasks(settings.Notebook, null, CloudConflicts())) { dirty = true; reviewLog.CategoriesChanged(); }
             this.chooseExportPath = chooseExportPath ?? ChooseExportPath;
-            savedWorkTicks = work.TotalTicks;
-            savedRestTicks = work.TotalRestTicks;
-            savedTreeCount = work.TreeCount;
             engine = new TimerEngine(work, settings.Notebook);
             engine.Restore(settings.Timer);
             engine.RecordWorkThrough(DateTime.UtcNow);
-            using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Forestime.MainWindow.xaml"))
-                window = (Window)XamlReader.Load(stream);
-            Rect workArea = SystemParameters.WorkArea;
-            double scale = Math.Min(1, Math.Min((workArea.Width - 32) / window.Width, (workArea.Height - 32) / window.Height));
-            if (scale < 1)
-            {
-                FrameworkElement original = (FrameworkElement)window.Content;
-                window.Content = null;
-                original.Width = window.Width; original.Height = window.Height;
-                window.Content = new Viewbox { Child = original, Stretch = Stretch.Uniform };
-                window.MinWidth = 760 * scale; window.MinHeight = 552 * scale;
-                window.Width *= scale; window.Height *= scale;
-                System.Windows.Shell.WindowChrome.GetWindowChrome(window).CaptionHeight = 64 * scale;
-            }
+            InitPlanDrafts();
+            window = DesktopViews.Load<Window>("MainWindow");
+            shell = new AdaptiveShell(window,LanguageEnglish);
             app.MainWindow = window;
             window.SourceInitialized += delegate { UiTheme.PolishWindow(window); };
             try
@@ -259,25 +257,9 @@ namespace Forestime
             tray = new Forms.NotifyIcon { Text = "森时 · 计时与提醒", Visible = false };
             try { tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location); }
             catch { tray.Icon = System.Drawing.SystemIcons.Information; }
-            Forms.ContextMenuStrip menu = new Forms.ContextMenuStrip();
-            menu.Items.Add("打开森时", null, delegate { Dispatch(RestoreWindow); });
-            menu.Items.Add("提醒清单", null, delegate { Dispatch(OpenReminders); });
-            menu.Items.Add("坚果云同步（实验）", null, delegate { Dispatch(OpenCloud); });
-            menu.Items.Add("开始 / 暂停", null, delegate { Dispatch(PrimaryAction); });
-            breakMenuItem = new Forms.ToolStripMenuItem("立即休息 5 分钟");
-            breakMenuItem.Click += delegate { Dispatch(BreakAction); };
-            menu.Items.Add(breakMenuItem);
-            menu.Items.Add("休息设置…", null, delegate { Dispatch(OpenBreakOptions); });
-            miniMenuItem = new Forms.ToolStripMenuItem("显示迷你悬浮窗");
-            miniMenuItem.Click += delegate { Dispatch(ToggleMiniWidget); };
-            menu.Items.Add(miniMenuItem);
-            Forms.ToolStripMenuItem appearanceRoot = new Forms.ToolStripMenuItem("迷你窗外观");
-            appearanceRoot.DropDown = miniAppearanceMenu;
-            menu.Items.Add(appearanceRoot);
-            menu.Items.Add(new Forms.ToolStripSeparator());
-            menu.Items.Add("退出森时", null, delegate { Dispatch(RequestExit); });
-            tray.ContextMenuStrip = menu;
-            menu.Opening += delegate { DisplayLanguage.Menus(menu.Items); };
+            SetupDesktopMenu();
+            InitAtmosphere();
+            InitPaperPlaneNotice();
             tray.DoubleClick += delegate { Dispatch(RestoreWindow); };
             tray.BalloonTipClicked += delegate { Dispatch(delegate { RestoreWindow(); if (reminder != null) reminder.Activate(); }); };
 
@@ -294,10 +276,10 @@ namespace Forestime
             {
                 if (initializing || chimePicker.SelectedIndex < 0) return;
                 settings.ChimeStyle = chimePicker.SelectedIndex;
-                LoadChime(); Save();
+                LoadChime(); SavePreference();
             };
             C<CheckBox>("GentleAlerts").IsChecked = settings.GentleAlerts;
-            C<CheckBox>("GentleAlerts").Click += delegate { settings.GentleAlerts = C<CheckBox>("GentleAlerts").IsChecked == true; Save(); };
+            C<CheckBox>("GentleAlerts").Click += delegate { settings.GentleAlerts = C<CheckBox>("GentleAlerts").IsChecked == true; SavePreference(); };
             C<CheckBox>("AutoBreakToggle").IsChecked = settings.AutoBreak;
             ComboBox category = C<ComboBox>("CategoryPicker");
             List<string> categoryChoices = new List<string>(WorkStatistics.CategoryNames);
@@ -326,6 +308,7 @@ namespace Forestime
             C<RadioButton>("ForestNav").Checked += delegate { OpenPage(true, false); };
             C<RadioButton>("CalendarNav").Checked += delegate { OpenPage(true, true); };
             WireTaskNotes();
+            WirePlanner();
             WireAppearance();
             WireNextWork();
             WireDiaryLibrary();
@@ -341,7 +324,7 @@ namespace Forestime
             C<Button>("BreakWalk").Click += delegate { OpenWalk(false); };
             C<Button>("BreakOptionsButton").Click += delegate { OpenBreakOptions(); };
             C<Button>("FinishCountdown").Click += delegate {
-                if (engine.FinishCountdown(DateTime.UtcNow)) Complete();
+                EndCurrentFocus();
             };
             C<Button>("RequestClearReminders").Click += delegate
             {
@@ -360,12 +343,12 @@ namespace Forestime
             };
             C<Button>("MiniButton").Click += delegate { ToggleMiniWidget(); };
             C<Button>("MiniAppearanceButton").Click += delegate { ShowMiniAppearanceMenu(); };
-            C<Button>("PinButton").Click += delegate { window.Topmost = !window.Topmost; settings.AlwaysOnTop = window.Topmost; Save(); UpdateView(); };
+            C<Button>("PinButton").Click += delegate { window.Topmost = !window.Topmost; settings.AlwaysOnTop = window.Topmost; SavePreference(); UpdateView(); };
             C<Button>("MinButton").Click += delegate { window.WindowState = WindowState.Minimized; };
             C<Button>("TrayButton").Click += delegate { HideToTray(); };
             C<Button>("CloseButton").Click += delegate { window.Close(); };
             C<Button>("SoundPreview").Click += delegate { PlayChime(); Feedback("正在试听 · "+ChimeNames[settings.ChimeStyle], false); };
-            C<CheckBox>("SoundToggle").Click += delegate { settings.SoundEnabled = C<CheckBox>("SoundToggle").IsChecked == true; Save(); };
+            C<CheckBox>("SoundToggle").Click += delegate { settings.SoundEnabled = C<CheckBox>("SoundToggle").IsChecked == true; SavePreference(); };
             C<CheckBox>("AutoBreakToggle").Click += delegate
             {
                 settings.AutoBreak = C<CheckBox>("AutoBreakToggle").IsChecked == true;
@@ -425,7 +408,11 @@ namespace Forestime
                         HideToTray(next); Save(); return;
                     }
                 }
-                if (!exiting) Exit();
+                if (!exiting)
+                {
+                    Exit();
+                    if(!exiting)e.Cancel=true;
+                }
             };
 
             reminderRepeater = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
@@ -438,14 +425,20 @@ namespace Forestime
             ticker = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(100) };
             ticker.Tick += delegate
             {
+                CollectAutoSave();
                 DateTime tickNow = DateTime.UtcNow;
+                AtmosphereTick(tickNow);
+                TickTraining();
+                EnsureCoachFinish(tickNow);
                 if (engine.Tick(tickNow)) Complete();
                 TickAutoBreak(tickNow);
                 TickBreakPauseReminder(tickNow);
                 if (tickNow < lastActivationCheck || (tickNow - lastActivationCheck).TotalSeconds >= 1)
                 {
                     lastActivationCheck = DateTime.UtcNow;
+                    if (desktopShown && paperPlaneCheckedDay != DateTime.Today) RefreshPaperPlaneNotice();
                     var active = Notes.Active;
+                    if (PlannerVisible) TickPlans(active);
                     if (NotesVisible && !showingIdeas && editedNote != null && active != null && active.RoundKey == editedNote.RoundKey &&
                         lastGroupMinute != active.WorkTicks / TimeSpan.TicksPerMinute)
                     {
@@ -459,14 +452,13 @@ namespace Forestime
                     CloudTick(lastActivationCheck);
                     WalkTick(lastActivationCheck);
                 }
+                if (eyes.Live) TickEyes(tickNow, false);
                 UpdateClock();
                 if (mottoEditor != null && mottoEditor.View.IsVisible) mottoEditor.RefreshPreview();
                 if (NotesVisible && !showingIdeas && lastReviewDay != DateTime.Today) { UpdateWeekReview(); RefreshNoteList(); }
                 if (journalVisible && window.IsVisible && window.WindowState != WindowState.Minimized) journal.Refresh(DateTime.Today);
                 // 倒计时截止时间已在开始时保存。工作累计定期落盘，长时间空闲不重复重写整片森林。
-                bool activityChanged = work.TotalTicks - savedWorkTicks + (work.TotalRestTicks - savedRestTicks) >= 30 * TimeSpan.TicksPerSecond
-                    || work.TreeCount != savedTreeCount;
-                if (work.TreeCount > savedTreeCount && work.TreeCount > 0)
+                if (work.TreeCount > saves.TreeCount && work.TreeCount > 0)
                 {
                     int newestIndex = work.TreeCount - 1;
                     PlantedTree newestTree = work.TreeAt(newestIndex);
@@ -474,15 +466,14 @@ namespace Forestime
                     if (rareKind > 0)
                         Feedback("✦ 种下奇遇之树「" + WalkCatalogue.RareTitle(rareKind, newestTree.Species) + "」，可到林间漫步查看专属树牌", false);
                 }
-                TimeSpan sinceSave = DateTime.UtcNow - lastSave;
-                bool newDay = lastSave != DateTime.MinValue && lastSave.ToLocalTime().Date != DateTime.Today;
-                bool retryLog = !String.IsNullOrEmpty(reviewLog.LastError) && sinceSave.TotalSeconds >= 30;
-                if ((dirty || activityChanged || newDay || retryLog) && (sinceSave.TotalSeconds >= 3 || sinceSave < TimeSpan.Zero)) Save();
+                if (saves.Due(tickNow)) AutoSave(tickNow);
             };
             initializing = false;
             if (!settings.PendingReminder && (engine.IsBreak || (!engine.IsActive && !engine.HasInterruptedWork))) AutoPrepareInheritedWork();
             UpdateView();
             RenderHistory();
+            if (settings.StartOnPlans && !engine.IsActive && !settings.PendingReminder && !engine.HasInterruptedWork)
+                C<RadioButton>("PlannerNav").IsChecked = true;
             if (LanguageEnglish) RefreshLanguage();
             ticker.Start();
             if (String.IsNullOrEmpty(loadError)) Save();
@@ -518,14 +509,17 @@ namespace Forestime
                     journal.WalkRequested += delegate { OpenWalk(false); };
                     journal.ReduceMotion = settings.ReduceMotion;
                     journal.SetGroveStyle(settings.IsometricGrove);
-                    journal.GroveStyleChanged += delegate(bool raised) { settings.IsometricGrove = raised; Save(); };
+                    journal.GroveStyleChanged += delegate(bool raised) { settings.IsometricGrove = raised; SavePreference(); };
                     journal.FindTask = id => Notes.Entries.FirstOrDefault(e => e.Id == id);
                     journal.TaskRequested += OpenNote;
                     journal.AllTasks = () => Notes.Entries;
+                    journal.PlanDayRequested = GoPlanDay;
+                    journal.PlansOnDay = PlansForCalendar;
+                    BindCalendarWorkspace(journal);
                     journal.SetScene(settings.GroveSeason, settings.GroveLight);
                     journal.SceneChanged = delegate(int season, int light)
                     {
-                        settings.GroveSeason = season; settings.GroveLight = light; Save();
+                        settings.GroveSeason = season; settings.GroveLight = light; SavePreference();
                     };
                     journal.TreeRequested = delegate(DateTime day)
                     {
@@ -533,17 +527,27 @@ namespace Forestime
                         journal.ShowTreeDay(day);
                     };
                     journal.OpenReviewFolderRequested += OpenReviewFolder;
+                    journal.ClockEnglish=LanguageEnglish;
+                    if(coachHost.TrainingEnabled){
+                        journal.EnableActivityLink(L("运动日历","Exercise"),OpenActivityDay);
+                        journal.ActivityEntries=d=>Activities.Entries.Where(e=>e.Practiced&&e.Day==d.Date).OrderBy(e=>e.Start).ToList();
+                        journal.ActivityOpen=id=>{if(Activities.Find(id)!=null)OpenActivityEntry(id);};
+                        journal.EnableActivityVista(L("林间小景","Keepsakes"),delegate{OpenActivityVista(DateTime.Today);});
+                        journal.ActivityHours=d=>Activities.MarkActivityHours?Activities.Hours(d):null;
+                    }
                     journal.ExportBackupRequested += ExportFullBackupWithProjectOption;
                     journal.ImportBackupRequested += ImportFullBackupWithProjectPreview;
+                    journal.DataHealthRequested += OpenDataHealth;
                     journal.OpenUpgradeSnapshotRequested += delegate { OpenDataFolder(store.UpgradeSnapshot, "当前配置没有旧版升级快照。"); };
-                    journal.ClearTempRequested += delegate { journal.ReportReview(reviewLog.ClearTemporaryFiles(settings.Cloud.PendingDiary), false); };
+                    journal.ClearTempRequested += delegate { journal.ReportReview(CleanLocalTemps(), false); };
                     journal.ResetHistoryRequested += ResetHistory;
                     journal.DigestRequested += OpenDayDigest;
                     WireJournalProjects(journal);
                     C<ContentControl>("JournalHost").Content = journal.View;
                 }
                 journal.Show(calendar, DateTime.Today);
-                journal.SetLogLocation(reviewLog.AutomaticPath, reviewLog.UsingFallback, reviewLog.LastError);
+                var location=reviewLog.Status;
+                journal.SetLogLocation(location.AutomaticPath,location.UsingFallback,location.Error);
                 if(LanguageEnglish)DisplayLanguage.Apply(journal.View);
             }
             journalVisible = showJournal;
@@ -554,6 +558,22 @@ namespace Forestime
 
         string ChooseExportPath(string suggestedName)
         {
+            if(suggestedName.StartsWith("Forestime-week",StringComparison.Ordinal)){
+                bool picture=suggestedName.EndsWith(".png",StringComparison.OrdinalIgnoreCase);
+                var cardPicker=new Microsoft.Win32.SaveFileDialog{
+                    Title=L("保存林地周卡","Save weekly postcard"),Filter=picture?"PNG |*.png":"TXT |*.txt",
+                    DefaultExt=picture?".png":".txt",OverwritePrompt=true,AddExtension=true,FileName=suggestedName
+                };
+                return cardPicker.ShowDialog(window)==true?cardPicker.FileName:null;
+            }
+            if (suggestedName.StartsWith("Forestime-plans-",StringComparison.Ordinal))
+            {
+                string ext = System.IO.Path.GetExtension(suggestedName);
+                var planPicker = new Microsoft.Win32.SaveFileDialog {
+                    Title=L("导出计划","Export plans"), Filter=ext.TrimStart('.').ToUpperInvariant()+" |*"+ext,
+                    AddExtension=true, DefaultExt=ext, OverwritePrompt=true, FileName=suggestedName };
+                return planPicker.ShowDialog(window)==true ? planPicker.FileName:null;
+            }
             if (suggestedName.EndsWith(".png",StringComparison.OrdinalIgnoreCase))
             {
                 var photo = new Microsoft.Win32.SaveFileDialog {
@@ -627,48 +647,19 @@ namespace Forestime
 
         void ImportFullBackup()
         {
-            journal.CancelResetPrompt();
-            if (engine.IsActive)
-            {
-                journal.ReportReview("当前有正在运行的计时，请先暂停或结束计时后再导入数据。", true);
-                return;
-            }
-            try
-            {
-                var picker = new Microsoft.Win32.OpenFileDialog {
-                    Title = "选择森时迁移包（.zip）或 state.json",
-                    Filter = "森时迁移包或状态文件 (*.zip;state.json)|*.zip;state.json|所有 JSON 文件 (*.json)|*.json",
-                    CheckFileExists = true,
-                    InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
-                };
-                if (picker.ShowDialog(window) != true || String.IsNullOrWhiteSpace(picker.FileName))
-                {
-                    journal.ReportReview("已取消导入。", false);
-                    return;
-                }
-                var preview = DataTransfer.InspectPackage(picker.FileName);
-                string confirmText = "即将导入以下森时数据：\n\n" + preview.SummaryText() +
-                    "\n\n• 导入前会自动将本机现有数据完整备份到 import-backups 目录。\n• 导入后云端同步、定时 AI、日志分享和导入的独立提醒都将关闭。单独选择 JSON 不会读取旁边的日志和家园。\n• 确认后森时将自动重启以载入新数据。";
-                if (MessageBox.Show(window, confirmText, "确认导入森时数据", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
-                {
-                    journal.ReportReview("已取消导入。", false);
-                    return;
-                }
-                ApplyConfirmedImport(preview);
-            }
-            catch (Exception ex)
-            {
-                if (!ReviewLog.IsFileError(ex) && !(ex is ArgumentException) && !(ex is InvalidDataException)) throw;
-                journal.ReportReview("未能导入该备份文件：" + ex.Message, true);
-            }
+            ImportFullBackupWithProjectPreview();
         }
 
         void ApplyConfirmedImport(BackupPreview preview)
         {
             // 预览是非模态窗口，用户可能在查看期间开工或编辑日志。
             if (engine.IsActive || engine.HasInterruptedWork)
-                throw new IOException("还有未结束的计时，请结束后再导入。");
-            CancelCloud();
+                throw new IOException(CareText("还有未结束的计时，请结束后再导入。","Finish or reset the active or interrupted timer before restoring."));
+            if(portableBusy)throw new IOException(CareText("请等待加密迁移完成。","Please wait for the active transfer."));
+            if(cloudJob!=null||digestRequest!=null||!String.IsNullOrEmpty(settings.Cloud.PendingDiary))
+                throw new IOException(CareText("请在同步、日志提交或报告生成结束后再恢复。","Wait for sync, journal commits and reports to finish."));
+            if(preview.PreviewStamp!=null && preview.PreviewStamp!=RestoreStamp())
+                throw new IOException(CareText("查看期间本机记录已变化，请重新打开预览。","Local records changed. Reopen this preview."));
             if ((diaryDirty && !WriteDiary()) || !Save(store.Save))
                 throw new IOException("当前记录未能保存，已取消导入。请检查文件占用和目录权限。");
             DataTransfer.ApplyPackage(preview, store.DirectoryPath);
@@ -701,6 +692,7 @@ namespace Forestime
 
         void ResetHistory()
         {
+            CollectAutoSave(true);
             var previousBook = settings.EnsureProjectBook();
             if (previousBook.IsFutureSchemaReadOnly)
             {
@@ -747,11 +739,28 @@ namespace Forestime
         public void Show()
         {
             desktopShown = true;tray.Visible=true;
+            AtmosphereTick(DateTime.UtcNow);
+            RefreshPaperPlaneNotice();
             window.Show();
             if (settings.MiniWidgetVisible) ShowMiniWidget();
             if (engine.Tick(DateTime.UtcNow)) Complete();
-            else if (settings.PendingReminder && engine.State == RunState.Completed) ShowReminder(settings.PendingBreakOffer);
+            else
+            {
+                if (eyes.Live) TickEyes(DateTime.UtcNow, true);
+                if (settings.PendingReminder && engine.State == RunState.Completed) ShowReminder(settings.PendingBreakOffer);
+            }
             SyncBreakWindows();
+            if (PresentTool == null && !settings.WelcomeSeen && work.TreeCount == 0 && Notes.Entries.Count == 0 &&
+                settings.History.Count == 0 && !engine.IsActive && !settings.PendingReminder)
+            {
+                settings.WelcomeSeen = true;
+                SavePreference();
+                window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(delegate
+                {
+                    if (!disposed && !exiting && desktopShown && PresentTool == null && welcome == null && !MeetingQuiet)
+                        ShowWelcome();
+                }));
+            }
         }
 
         public void RestoreWindow()
@@ -842,6 +851,13 @@ namespace Forestime
             AddMiniProjectMenuItem(miniAppearanceMenu);
             miniAppearanceMenu.Items.Add(new Forms.ToolStripSeparator());
             miniAppearanceMenu.Items.Add("恢复默认外观", null, delegate { Dispatch(ResetMiniAppearance); });
+            miniAppearanceMenu.Items.Add(new Forms.ToolStripSeparator());
+            miniSound=new Forms.ToolStripMenuItem("播放专注声景",null,delegate{Dispatch(ToggleAmbience);});
+            miniAppearanceMenu.Items.Add(miniSound);
+            miniAppearanceMenu.Items.Add("声景与音量…",null,delegate{Dispatch(OpenSoundDesk);});
+            miniQuiet=new Forms.ToolStripMenuItem("安静 1 小时",null,delegate{Dispatch(ToggleMeetingQuiet);});
+            miniAppearanceMenu.Items.Add(miniQuiet);
+            miniAppearanceMenu.Items.Add("屏幕调光…", null, delegate { Dispatch(OpenLight); }).Name="MiniLight";
             SyncMiniAppearanceMenu();
         }
 
@@ -969,6 +985,8 @@ namespace Forestime
             mottoPlayback = new MottoPlayback(edited);
             settings.ReadingPaused = false;
             SetReadingStep(0);
+            // 慢盘或林地迁移可能超过一轮。首屏应从实际可见时起计时。
+            captionClock.Reset();
             if (!Save(store.Save))
             {
                 settings.Mottos = previous; settings.MiniCaptionChoice = previousMode; settings.MiniLayout = previousLayout;
@@ -978,7 +996,9 @@ namespace Forestime
             }
             SyncReadingStoreFromMottos();
             NotifyReadingStateChanged();
-            RefreshAppearanceControls(); SyncMiniAppearanceMenu(); UpdateNoteControls(); UpdateMini();
+            RefreshAppearanceControls(); SyncMiniAppearanceMenu(); UpdateNoteControls();
+            SetReadingStep(0);
+            UpdateMini();
             return true;
         }
 
@@ -1065,8 +1085,7 @@ namespace Forestime
         void EnsureMiniWidget()
         {
             if (mini != null) return;
-            using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Forestime.MiniWidget.xaml"))
-                mini = (Window)XamlReader.Load(stream);
+            mini = DesktopViews.Load<Window>("MiniWidget");
             mini.Icon = window.Icon;
             WireSpirit();
             readingSurfaceActive = true;
@@ -1103,6 +1122,11 @@ namespace Forestime
             face.IsKeyboardFocusWithinChanged += delegate(object sender, DependencyPropertyChangedEventArgs e)
             {
                 if (!(bool)e.NewValue || !hoveringMini) SetMiniKeyboardTools((bool)e.NewValue);
+            };
+            mini.PreviewKeyDown += delegate(object sender,KeyEventArgs e) {
+                if(MiniCardOpen||Keyboard.Modifiers!=ModifierKeys.None)return;
+                if(e.Key==Key.F6 || e.Key==Key.Escape){SetMiniKeyboardTools(false);RestoreWindow();e.Handled=true;}
+                else if(e.Key==Key.Tab)SetMiniKeyboardTools(true);
             };
             mini.PreviewMouseLeftButtonDown += MiniMouseDown;
             mini.PreviewMouseRightButtonUp += delegate(object sender, MouseButtonEventArgs e) { if (!MiniCardOpen) { e.Handled = true; ShowMiniAppearanceMenuAtCursor(); } };
@@ -1358,10 +1382,10 @@ namespace Forestime
             Button next = M<Button>("MiniNext");
             next.Visibility = showBreakControl ? Visibility.Visible : Visibility.Collapsed;
             next.Content = onBreak ? "»" : "休";
-            int breakMinutes = DelayedBreakCanStart ? PlannedBreakMinutes() : settings.EffectiveAutoBreakMinutes;
-            string breakLabel = DelayedBreakCanStart ? PlannedBreakLabel() : "休息";
+            int breakMinutes = DelayedBreakCanStart || OpenFocus ? PlannedBreakMinutes() : settings.EffectiveAutoBreakMinutes;
+            string breakLabel = DelayedBreakCanStart || OpenFocus ? PlannedBreakLabel() : "休息";
             next.ToolTip = onBreak ? (engine.HasInterruptedWork ? "结束休息，继续原来的工作计时" : "跳过休息，开始下一段专注") :
-                DelayedBreakCanStart ? "结束等待，立即" + breakLabel + " " + breakMinutes + " 分钟" : "立即休息 " + breakMinutes + " 分钟，保留工作进度";
+                OpenFocus ? L("结束本段正计时并进入休息","End extra focus and start the break") : DelayedBreakCanStart ? "结束等待，立即" + breakLabel + " " + breakMinutes + " 分钟" : "立即休息 " + breakMinutes + " 分钟，保留工作进度";
             System.Windows.Automation.AutomationProperties.SetName(next, onBreak ? "迷你窗继续工作" : "迷你窗立即休息");
             if (miniPaintedState != engine.State || miniPaintedNatural != settings.MiniWidgetNatural ||
                 miniPaintedTextFollow != settings.MiniWidgetTextFollow || Math.Abs(miniPaintedOpacity - settings.MiniWidgetOpacity) > 0.001)
@@ -1630,6 +1654,7 @@ namespace Forestime
             int arcStep = fraction == 0 ? -2 : (int)Math.Round(fraction * 2000);
             if (lastArcStep == arcStep && lastArcPaused == paused) return;
             lastArcStep = arcStep; lastArcPaused = paused;
+            C<ProgressBar>("CompactProgress").Value = fraction;
             System.Windows.Shapes.Path path = C<System.Windows.Shapes.Path>("ProgressArc");
             Brush arcBrush = Color(paused ? "#B9AA78" : "#7D9C71");
             Ellipse head = C<Ellipse>("ProgressHead");
@@ -1830,7 +1855,8 @@ namespace Forestime
 
         void PrimaryAction()
         {
-            if (reminder != null) { reminder.Activate(); return; }
+            if (reminder != null) { if(!MeetingQuiet)reminder.Activate(); return; }
+            if(MeetingQuiet && settings.PendingReminder && engine.State==RunState.Completed){Feedback(L("已保留到期提醒。退出免打扰后可继续。","End quiet time to review the timer."),false);return;}
             if (engine.State == RunState.Completed && engine.IsBreak) { StartNextFocus(); return; }
             DateTime now = DateTime.UtcNow;
             if (engine.Tick(now)) { Complete(); return; }
@@ -1950,11 +1976,14 @@ namespace Forestime
         void OnKey(object sender, KeyEventArgs e)
         {
             if (e.Key == Key.F1) { OpenGuide(); e.Handled = true; return; }
+            if (NavigateByKey(e)) { e.Handled=true; return; }
+            if(e.Key==Key.K && Keyboard.Modifiers==ModifierKeys.Control && !(Keyboard.FocusedElement is TextBoxBase))
+            { OpenFinder();e.Handled=true;return; }
             if (e.Key == Key.Escape && C<StackPanel>("ClearRemindersPrompt").Visibility == Visibility.Visible)
             {
                 CancelReminderClear(); e.Handled = true; return;
             }
-            if (journalVisible || NotesVisible || DiaryLibraryVisible || Keyboard.FocusedElement is TextBox ||
+            if (journalVisible || NotesVisible || DiaryLibraryVisible || PlannerVisible || Keyboard.FocusedElement is TextBox ||
                 Keyboard.FocusedElement is ComboBox || Keyboard.FocusedElement is ComboBoxItem) return;
             if (e.Key == Key.R && Keyboard.Modifiers == ModifierKeys.Control) { Reset(); e.Handled = true; return; }
             if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.None && !(Keyboard.FocusedElement is TextBox) && !(Keyboard.FocusedElement is Button) && !(Keyboard.FocusedElement is CheckBox) && !(Keyboard.FocusedElement is RadioButton))
@@ -1979,13 +2008,14 @@ namespace Forestime
 
         void UpdateClock()
         {
+            if(nextMovement!=null && movementDay!=DateTime.Today)RefreshMovement();
             DateTime now = DateTime.UtcNow;
             bool stopwatch = engine.Mode == TimerMode.Stopwatch;
             double ms = stopwatch ? engine.Elapsed(now) : engine.Remaining(now);
             TextBlock display = C<TextBlock>("TimeDisplay");
             string value = Clock(ms, stopwatch);
             if (display.Text != value) display.Text = value;
-            display.FontSize = value.Length > 7 ? 47 : stopwatch ? 55 : 67;
+            shell.TimeSize(value.Length > 7 ? 47 : stopwatch ? 55 : 67);
             DrawProgress(stopwatch ? (ms / 1000 % 60) / 60 : engine.DurationMs > 0 ? ms / engine.DurationMs : 1);
             string caption = "一小段时间，一点点专注";
             if (stopwatch) caption = engine.State == RunState.Running ? "每一秒，都在好好积累" : engine.State == RunState.Paused ? "停一停，也没关系" : "从这一秒开始记录";
@@ -2000,7 +2030,7 @@ namespace Forestime
                     caption = LocalDue(due) + " 提醒";
                     C<TextBlock>("AlarmNextLabel").Text = "下一次提醒：" + LocalDue(due);
                     display.Text = Clock((due - now).TotalMilliseconds, false);
-                    display.FontSize = display.Text.Length > 7 ? 47 : 67;
+                    shell.TimeSize(display.Text.Length > 7 ? 47 : 67);
                     DrawProgress(1);
                 }
                 catch (ArgumentException) { caption = "设置一个有效的提醒时间"; C<TextBlock>("AlarmNextLabel").Text = "请填写 0–23 时、0–59 分。"; }
@@ -2030,6 +2060,7 @@ namespace Forestime
 
         void UpdateView()
         {
+            if(TrainingOpen && MainClockBusy)TrainingReady();
             if (dismissRestEditor != null && !CanEditRestWork) dismissRestEditor();
             bool countdown = engine.Mode == TimerMode.Countdown, alarm = engine.Mode == TimerMode.Alarm, stopwatch = engine.Mode == TimerMode.Stopwatch;
             bool active = engine.IsActive || engine.HasInterruptedWork;
@@ -2057,7 +2088,7 @@ namespace Forestime
             C<TextBlock>("TaskPlaceholder").Visibility = C<TextBox>("TaskBox").Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
             string task = active || engine.State == RunState.Completed ? engine.Task : C<TextBox>("TaskBox").Text.Trim();
             UpdateFocusCaption(task);
-            C<TextBlock>("ConfigTitle").Text = engine.IsBreak ? "下一项工作" : stopwatch ? "秒表记录" : engine.CanTakeBreak ? "本轮专注" : active ? "提醒已安排" : "安排这一刻";
+            C<TextBlock>("ConfigTitle").Text = engine.IsBreak ? "下一项工作" : OpenFocus ? L("继续专注","Extra focus") : stopwatch ? "秒表记录" : engine.CanTakeBreak ? "本轮专注" : active ? "提醒已安排" : "安排这一刻";
             C<TextBlock>("ConfigSubtitle").Text = engine.IsBreak ? (engine.HasInterruptedWork ?
                 "先准备下一项，休息后可选继续原工作或开始新任务。" : "休息时先写下安排，准备好时再开始。") : stopwatch ?
                 "专注走过的每一秒，都算数。" : active ? "提醒内容可直接修改，调整时间请先重置。" : "留一段时间，做一件小事。";
@@ -2070,6 +2101,7 @@ namespace Forestime
             else if (engine.IsBreakDelay && engine.IsActive)
                 badge = settings.BreakDelayCount > 0 ? "延后休息 · " + BreakDelayCountTag() : "延后休息";
             if (engine.State == RunState.Completed && engine.FinishedByUser) badge = "已收工";
+            if (OpenFocus && engine.IsWorking) badge=L("继续专注","Extra focus");
             C<TextBlock>("StatusLabel").Text = badge;
             C<Border>("StatusBadge").Background = Color(engine.State == RunState.Paused ? "#F2EEDC" : "#EAF0E2");
             C<TextBlock>("StatusLabel").Foreground = Color(engine.State == RunState.Paused ? "#9A8B59" : "#6C865C");
@@ -2077,13 +2109,13 @@ namespace Forestime
             if (engine.State == RunState.Completed && engine.IsBreak) C<Button>("StartButton").Content = engine.HasInterruptedWork ? "继续原工作" : "开始下一项";
             bool canReturn = engine.IsBreak && (engine.IsActive || engine.HasInterruptedWork);
             bool canTakeBreak = engine.CanTakeBreak || DelayedBreakCanStart;
-            int breakMinutes = DelayedBreakCanStart ? PlannedBreakMinutes() : settings.EffectiveAutoBreakMinutes;
-            string breakLabel = DelayedBreakCanStart ? PlannedBreakLabel() : "休息";
+            int breakMinutes = DelayedBreakCanStart || OpenFocus ? PlannedBreakMinutes() : settings.EffectiveAutoBreakMinutes;
+            string breakLabel = DelayedBreakCanStart || OpenFocus ? PlannedBreakLabel() : "休息";
             C<Button>("BreakButton").Visibility = canTakeBreak || canReturn ? Visibility.Visible : Visibility.Collapsed;
             C<Button>("BreakButton").Content = canReturn ? (engine.HasInterruptedWork ? "继续原工作" : "继续工作") :
-                DelayedBreakCanStart ? "立即" + breakLabel + " " + breakMinutes + " 分钟" : "立即休息";
+                DelayedBreakCanStart || OpenFocus ? "立即" + breakLabel + " " + breakMinutes + " 分钟" : "立即休息";
             C<Button>("BreakButton").ToolTip = canReturn ? (engine.HasInterruptedWork ? "结束休息，从原进度继续工作" : "结束休息，开始下一段专注") :
-                DelayedBreakCanStart ? "结束等待，立即" + breakLabel + " " + breakMinutes + " 分钟" : "暂停工作，立即休息 " + breakMinutes + " 分钟；原进度会保留";
+                OpenFocus ? L("结束本段正计时并进入休息","End extra focus and start the break") : DelayedBreakCanStart ? "结束等待，立即" + breakLabel + " " + breakMinutes + " 分钟" : "暂停工作，立即休息 " + breakMinutes + " 分钟；原进度会保留";
             C<Button>("ShowBreakOverlayButton").Visibility = engine.IsBreak && engine.State == RunState.Running ? Visibility.Visible : Visibility.Collapsed;
             C<Button>("BreakWalk").Visibility = engine.IsBreak && engine.IsActive ? Visibility.Visible : Visibility.Collapsed;
             if (breakMenuItem != null)
@@ -2109,6 +2141,7 @@ namespace Forestime
             UpdateNoteControls();
             UpdateFocusActions();
             UpdateCycleDots(DateTime.UtcNow);
+            if (eyes.Live) TickEyes(DateTime.UtcNow, true);
             UpdateClock();
         }
 
@@ -2121,6 +2154,7 @@ namespace Forestime
         void Complete()
         {
             bool wasBreak = engine.IsBreak;
+            bool extension = OpenFocus;
             bool wasLongBreak = engine.IsBreak && engine.IsLongBreak;
             bool wasBreakDelay = engine.IsBreakDelay;
             bool wasReminderDelay = engine.IsReminderDelay;
@@ -2141,10 +2175,10 @@ namespace Forestime
             settings.PendingReminder = true;
             bool early = engine.FinishedByUser;
             settings.History.Insert(0, new ReminderRecord { Task = early ? engine.TaskName : engine.Task, Time = engine.DeadlineUtc.ToLocalTime().ToString("MM-dd HH:mm"),
-                Detail = early ? "提前收工" : engine.Mode == TimerMode.Alarm ? "定点提醒" : "倒计时 " + DurationText(engine.DurationMs) });
+                Detail = extension ? L("继续专注 ","Extra focus ") + Clock(engine.Elapsed(DateTime.UtcNow), true) : early ? "提前收工" : engine.Mode == TimerMode.Alarm ? "定点提醒" : "倒计时 " + DurationText(engine.DurationMs) });
             if (settings.History.Count > 20) settings.History.RemoveRange(20, settings.History.Count - 20);
             // 收工缓冲可暂停。休息段本身不再连锁。
-            bool offerBreak = (settings.AutoBreak || early || wasBreakDelay) && engine.Mode == TimerMode.Countdown && !wasBreak;
+            bool offerBreak = extension || (settings.AutoBreak || early || wasBreakDelay) && engine.Mode == TimerMode.Countdown && !wasBreak;
             if (engine.Mode == TimerMode.Countdown && !wasBreak && !wasBreakDelay && !wasReminderDelay)
             {
                 settings.ClearBreakDelayTracking();
@@ -2152,7 +2186,7 @@ namespace Forestime
                 settings.RecordCompletedFocus(engine.LastFocusMs, completedUtc, TimeZoneInfo.Local, offerBreak);
             }
             settings.PendingBreakOffer = offerBreak;
-            bool autoStart = ShouldAutoStartBreak(offerBreak);
+            bool autoStart = !MeetingQuiet && ShouldAutoStartBreak(offerBreak);
             bool bufferInMini = autoStart && CanBufferInMiniWidget();
             autoBreakPendingBuild = autoStart && !bufferInMini;
             int plannedMinutes = PlannedBreakMinutes();
@@ -2163,6 +2197,7 @@ namespace Forestime
                 offerBreak && CanContinueWorkRound ? "时间到了，可以" + plannedLabel + "或继续下一轮。" :
                 offerBreak ? "时间到了，选一段休息吧。" : "时间到了，记得照顾好这一刻。", false);
             UpdateView(); RenderHistory(); Save();
+            if(MeetingQuiet){holdingBell=true;autoBreakPendingBuild=false;return;}
             if (bufferInMini)
             {
                 OpenMiniBreakBuffer(DateTime.UtcNow);
@@ -2185,6 +2220,7 @@ namespace Forestime
 
         void ShowReminder(bool offerBreak)
         {
+            if(MeetingQuiet){holdingBell=true;return;}
             if (reminder != null) return;
             bool quiet = settings.GentleAlerts || (engine.IsBreak && (MiniRestEditorOpen || BreakRestEditorOpen));
             NotifyWalkReminderActive(true);
@@ -2226,30 +2262,49 @@ namespace Forestime
             {
                 var top = new DockPanel();
                 int interval = settings.EffectiveLongBreakInterval;
-                string metaText = canContinue
+                string metaText = OpenFocus ? L("继续专注 ","Extra focus ")+Clock(engine.Elapsed(DateTime.UtcNow),true) : canContinue
                     ? (engine.FinishedByUser ? "原定时长 · " : "本轮计时 · ") + DurationText(engine.DurationMs)
                     : LocalDue(engine.DeadlineUtc);
                 if (interval > 0)
                 {
                     if (IsLongBreakPlanned())
-                        metaText = "第 " + Math.Min(settings.FocusCycleCount, interval) + "/" + interval + " 轮 · 长休息";
+                        metaText = L("第 ","") + Math.Min(settings.FocusCycleCount, interval) + "/" + interval + L(" 轮 · 长休息"," rounds · Long break");
                     else if (settings.FocusCycleCount > 0)
                         metaText += " · " + Math.Min(settings.FocusCycleCount, interval) + "/" + interval + " 轮";
                 }
                 var meta = new TextBlock { Name = "FinishCycleMeta", Text = metaText, FontSize = 12, Foreground = Color("#536E5C"), VerticalAlignment = VerticalAlignment.Center };
                 DockPanel.SetDock(meta, Dock.Right); top.Children.Add(meta);
+                AddEyeAction(top, popup, false);
                 string label = canContinue && !String.IsNullOrWhiteSpace(engine.TaskName) ? engine.TaskName : (IsLongBreakPlanned() ? "长休息提醒" : "休息提醒");
                 top.Children.Add(new TextBlock { Text = label, ToolTip = label, FontSize = 14, Foreground = Color("#365940"),
                     FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 9, 0), TextTrimming = TextTrimming.CharacterEllipsis });
                 heading.Children.Add(top);
             }
             else heading.Children.Add(badge);
-            heading.Children.Add(new TextBlock { Text = offerBreak && canContinue && !engine.FinishedByUser ? "这一轮到点了" : ReminderHeading(),
+            heading.Children.Add(new TextBlock { Text = offerBreak && canContinue && !engine.FinishedByUser ? L("这一轮到点了","Session complete") : ReminderHeading(),
                 FontSize = offerBreak ? 24 : 27, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 15, 0, 0) });
             if (!offerBreak) heading.Children.Add(new TextBlock { Text = LocalDue(engine.DeadlineUtc), FontSize = 12, Foreground = Color("#6C806D"), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 0) });
             content.Children.Add(heading);
             ScrollViewer scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalAlignment = VerticalAlignment.Center, MaxHeight = 135, Margin = offerBreak ? new Thickness(2, 4, 2, 14) : new Thickness(2, 16, 2, 16) };
             scroll.Content = new TextBlock { Text = engine.Task, TextAlignment = TextAlignment.Center, FontSize = offerBreak ? 16 : 21, TextWrapping = TextWrapping.Wrap, Foreground = Color("#4C6848"), LineHeight = offerBreak ? 24 : 33 };
+            if(offerBreak){
+                var caption=(TextBlock)scroll.Content;
+                caption.MaxHeight=48;caption.TextTrimming=TextTrimming.CharacterEllipsis;
+                caption.ToolTip=engine.Task;
+                if(engine.Task!=null&&(engine.Task.Length>43||engine.Task.Contains("\n"))){
+                    var stack=new StackPanel();scroll.Content=null;stack.Children.Add(caption);
+                    var read=new Button{Name="ReadFullReminder",Content=L("查看全文","Read in full"),Style=(Style)window.FindResource("HistoryAction"),
+                        Padding=new Thickness(7,2,7,2),HorizontalAlignment=HorizontalAlignment.Center};
+                    read.Click+=delegate{
+                        PauseAutoBreakForEditing();
+                        var full=new ToolPane(popup,L("本轮提醒","End-of-session message"),460,340);
+                        full.Body.Children.Add(ToolPane.Label(engine.Task,false));
+                        full.Button(full.Actions,L("关闭","Close"),full.View.Close,false);
+                        EnableDialogEscapeClose(full);ShowTool(full,false);
+                    };
+                    stack.Children.Add(read);scroll.Content=stack;
+                }
+            }
             AddCoincidentNotices(popup,scroll);
             Grid.SetRow(scroll, 1); content.Children.Add(scroll);
             if (offerBreak)
@@ -2272,6 +2327,7 @@ namespace Forestime
                 actions.Children.Add(buttons);
                 if (canContinue)
                 {
+                    actions.Children.Add(ExtendFocusButton(popup));
                     var next = ContinueRoundButton(popup, "直接开始下一轮");
                     next.Margin = new Thickness(0, 8, 0, 0);
                     next.Height = 40;
@@ -2322,6 +2378,7 @@ namespace Forestime
 
         void StartRestChoice(int minutes, bool isLongBreak, bool coach)
         {
+            string movement=TakeMovement();
             CancelAutoBreakBuffer();
             DismissReminder();
             CancelInheritConfirmation();
@@ -2337,10 +2394,10 @@ namespace Forestime
             UpdateView();
             if (coach)
             {
-                coachHost.BeginRestSession((long)Math.Round(engine.Remaining(DateTime.UtcNow)));
+                BeginMovementSession(movement);
                 OpenCoachRest(true);
             }
-            else BeginWalkRest();
+            else StartMovementBreak(movement);
             SyncBreakWindows(); Save();
         }
 
@@ -2349,18 +2406,26 @@ namespace Forestime
             CancelInheritConfirmation();
             if (engine.IsBreak && (engine.IsActive || engine.HasInterruptedWork)) { StartNextFocus(); return; }
             if (DelayedBreakCanStart) { BeginBreakSession(PlannedBreakMinutes(), IsLongBreakPlanned()); return; }
+            if (OpenFocus && engine.CanTakeBreak)
+            {
+                bool due = settings.OpenFocusLongBreak && settings.EffectiveLongBreakInterval > 0;
+                if(engine.FinishOpenFocus(DateTime.UtcNow))
+                    BeginBreakSession(due ? settings.EffectiveLongBreakMinutes : settings.EffectiveAutoBreakMinutes, due);
+                return;
+            }
             int minutes = settings.EffectiveAutoBreakMinutes;
             if (!engine.CanTakeBreak) return;
             DateTime now = DateTime.UtcNow;
             if (engine.Tick(now)) { Complete(); return; }
             if (!engine.BeginImmediateBreak(minutes * 60000.0, "休息 " + minutes + " 分钟", now)) return;
+            string movement=TakeMovement();
             AutoPrepareInheritedWork();
             breakOverlayDismissedForSession = false;
             settings.BreakPauseRemindAtTicks = 0;
             settings.ClearBreakPauseSnooze();
             breakPauseReminded = false;
             Feedback("已开始休息 " + minutes + " 分钟，原工作进度已保留。", false);
-            UpdateView(); BeginWalkRest(); SyncBreakWindows(); RenderHistory(); Save();
+            UpdateView(); StartMovementBreak(movement); SyncBreakWindows(); RenderHistory(); Save();
         }
 
         void DelayBreak(int minutes)
@@ -2431,6 +2496,7 @@ namespace Forestime
 
         void DismissReminder()
         {
+            if (settings.PendingBreakOffer && eyes.Phase == EyeRestPhase.Joined) eyes.Release();
             CancelAutoBreakBuffer();
             Window old = reminder;
             reminder = null;
@@ -2456,6 +2522,7 @@ namespace Forestime
 
         void PlayChime()
         {
+            if(MeetingQuiet || DateTime.UtcNow<quietExitAt)return;
             try { if (chime != null) chime.Play(); else SystemSounds.Asterisk.Play(); }
             catch { SystemSounds.Asterisk.Play(); }
         }
@@ -2521,7 +2588,7 @@ namespace Forestime
                 settings.TrayReminderHintSeen = true;
             }
             tray.BalloonTipText=DisplayLanguage.Get(tray.BalloonTipText);
-            if (desktopShown) tray.ShowBalloonTip(3500);
+            if (desktopShown&&!MeetingQuiet) tray.ShowBalloonTip(3500);
         }
 
         void RequestExit()
@@ -2529,7 +2596,10 @@ namespace Forestime
             if (engine.State == RunState.Running || settings.PendingReminder)
             {
                 RestoreWindow();
-                if (MessageBox.Show(window, "退出后，本次提醒将无法弹出。\n再次打开森时会恢复计时。现在退出吗？", "退出森时", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                if (ToolPane.Ask(window, L("退出森时", "Exit Forestime"),
+                    L("退出后，本次提醒将无法弹出。\n再次打开森时会恢复计时。现在退出吗？",
+                      "The active reminder will not pop up while Forestime is closed.\nReopening Forestime resumes the timer. Exit now?"),
+                    new[] { L("继续使用", "Stay"), L("退出", "Exit") }, 0) != 1) return;
             }
             Exit();
         }
@@ -2539,8 +2609,26 @@ namespace Forestime
         void Exit(bool saveBeforeExit)
         {
             if (exiting) return;
+            if(portableBusy){
+                if(portablePane!=null)portablePane.Status.Text=L("迁移正在校验中。请处理完成后再退出或恢复。","Transfer in progress. Finish before exiting or restoring.");
+                return;
+            }
             exiting = true;
-            if (saveBeforeExit) Save();
+            if(saveBeforeExit)
+            {
+                while(!Save(store.Save) || (diaryDirty && !WriteDiary()))
+                {
+                    int answer = ToolPane.Ask(window,
+                        L("退出前保存", "Save before exit"),
+                        L("最后一次保存未完成。请检查磁盘空间和文件占用。", "The latest changes were not saved. Check disk space and file locks."),
+                        new[] { L("重试保存", "Retry saving"), L("放弃修改并退出", "Exit without saving"), L("继续使用", "Stay") }, 0);
+                    if (answer == 0) continue;
+                    if (answer == 1) break;
+                    exiting = false;
+                    return;
+                }
+            }
+            StopEyes();
             CloseWalk();
             if (ticker != null) ticker.Stop();
             if (reminderRepeater != null) reminderRepeater.Stop();
@@ -2570,11 +2658,7 @@ namespace Forestime
                 settings.MiniWidgetTop = MiniCardOpen ? miniCompactPosition.Y : mini.Top;
             }
         }
-        void SavedCounters(DateTime now)
-        {
-            savedWorkTicks = work.TotalTicks; savedRestTicks = work.TotalRestTicks; savedTreeCount = work.TreeCount;
-            dirty = false; lastSave = now;
-        }
+        void SavedCounters(DateTime now) { saves.Accept(now); }
         void SetStorageStatus(bool saved)
         {
             if (noteTextDirty)
@@ -2582,33 +2666,59 @@ namespace Forestime
                 C<TextBlock>("NoteSaveStatus").Text = saved ? "已保存" : "暂未保存，将重试";
                 if (saved) noteTextDirty = false;
             }
-            bool logOK = String.IsNullOrEmpty(reviewLog.LastError);
+            var location=reviewLog.Status;
+            bool logOK = String.IsNullOrEmpty(location.Error);
             TextBlock label = C<TextBlock>("StorageLabel");
             label.Text = saved ? (logOK ? "●  记录已保存在本机" : "●  自动复盘日志待更新") : "●  设置暂时无法保存";
             label.Foreground = Color(saved && logOK ? "#99A38E" : "#AE7259");
-            label.ToolTip = saved ? (logOK ? reviewLog.AutomaticPath : reviewLog.LastError) : store.LastError;
+            label.ToolTip = saved ? (logOK ? location.AutomaticPath : location.Error) : store.LastError;
             if (saved && homeStore != null && !String.IsNullOrEmpty(homeStore.WriteBlockReason))
             {
                 label.Text = "●  林地存档暂时只读";
                 label.Foreground = Color("#AE7259");
                 label.ToolTip = homeStore.WriteBlockReason;
             }
-            if (journal != null) journal.SetLogLocation(reviewLog.AutomaticPath, reviewLog.UsingFallback, reviewLog.LastError);
+            if (journal != null) journal.SetLogLocation(location.AutomaticPath, location.UsingFallback, location.Error);
         }
+        void AutoSave(DateTime now)
+        {
+            if (skipSaveOnExit || exiting || store.WriteBlocked) return;
+            if (saves.Begin(now))
+            {
+                var label=C<TextBlock>("StorageLabel");
+                label.Text=L("●  正在保存…","●  Saving…");
+                label.ToolTip=null;
+            }
+            else
+            {
+                SetStorageStatus(false);
+            }
+        }
+
+        void CollectAutoSave(bool wait=false)
+        {
+            var saved=saves.Collect(DateTime.UtcNow,wait);
+            if(saved.HasValue) SetStorageStatus(saved.Value);
+        }
+
+        void SavePreference()
+        {
+            if(initializing || skipSaveOnExit || exiting || disposed) return;
+            AutoSave(DateTime.UtcNow);
+        }
+
+        string CleanLocalTemps()
+        {
+            CollectAutoSave(true);
+            return reviewLog.ClearTemporaryFiles(settings.Cloud.PendingDiary);
+        }
+
         void Save() { Save(store.Save); }
 
         bool Save(Func<SavedState, bool> writeState)
         {
             if (initializing || skipSaveOnExit) return false;
-            DateTime now = DateTime.UtcNow;
-            CaptureState(now);
-            bool saved = writeState(settings);
-            if (saved)
-            {
-                SavedCounters(now);
-                reviewLog.Sync(work, now, false);
-            }
-            else { dirty = true; lastSave = now; }
+            bool saved = saves.Flush(writeState,DateTime.UtcNow);
             SetStorageStatus(saved);
             return saved;
         }
@@ -2616,8 +2726,14 @@ namespace Forestime
         public void Dispose()
         {
             if (disposed) return;
+            StopEyes();
+            store.WaitForSave();
+            StopPlanDrafts();
+            if(bandBookPane!=null)bandBookPane.View.Close();
             StopRestSpeech();
             disposed = true;
+            DisposeSound();
+            CloseWorkspaceTools();
             Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnSystemPreferenceChanged;
             CloseWalk();
             CancelCloud();
@@ -2630,6 +2746,9 @@ namespace Forestime
             if (planCheckPane != null) planCheckPane.View.Close();
             if (guidePane != null) guidePane.View.Close();
             if (breakOptionsPane != null) breakOptionsPane.View.Close();
+            if (dismissRestEditor != null) dismissRestEditor();
+            if (reminder != null) { Window popup = reminder; reminder = null; popup.Close(); }
+            if (mini != null) { Window widget = mini; mini = null; widget.Close(); }
             CloseBreakOverlay();
             CloseBreakPauseBar();
             if(cloudPane!=null)cloudPane.View.Close();
@@ -2637,6 +2756,7 @@ namespace Forestime
             foreach (var pane in new List<ToolPane>(ideaEditors.Values)) pane.View.Close();
             CancelDigestRequest();
             CancelKeyTest();
+            if (planDesk != null) planDesk.Pane.View.Close();
             if (digestClient != null) digestClient.Dispose();
             if (digestWindow != null) digestWindow.Close();
             if (ticker != null) ticker.Stop();

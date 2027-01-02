@@ -1,31 +1,42 @@
-<img src="docs/images/forestime.png" alt="森时叶片标志" width="76" align="right">
+<img src="docs/images/forestime.png" alt="森时" width="72" align="right">
 
-# 森时社区版 · Forestime Community
+# 森时社区版 · v2.0.0
 
-**每专注 25 分钟，种下一棵能走近看的树。**
+简体中文 · [English](README.md) · [更新说明](CHANGELOG.md) · [数据与隐私](PRIVACY.md) · [构建及核验](docs/RELEASING.md)
 
-[English](README.md) · 简体中文　｜　[产品介绍](https://laginae.github.io/forestime-community/?lang=zh) · [下载 Windows 版](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0/Forestime-Community-v1.44.0-Windows.zip) · [全部下载](https://github.com/laginae/forestime-community/releases/tag/community-v1.44.0)
+**安排今天的工作，走进自己种出的森林。** 每累计专注 25 分钟，就会长出一棵树。基础计时、计划、日历和森林均可离线使用。
 
-森时是一款本地优先的专注计时器。写下手头的事，选倒计时或秒表开始。每累计专注 25 分钟，林地里就会多一棵树。休息时，沿着林径散步，回木屋坐一会儿，或飞到树梢上方看一看。计时、三行日志和三维漫步都能离线使用，无需注册。
+**[下载 Windows 版](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-Windows.zip)** · [中文官网与飞行演示](https://laginae.github.io/forestime-community/?lang=zh) · [v2.0.0 发布说明](https://github.com/laginae/forestime-community/releases/tag/community-v2.0.0) · [SHA-256 校验表](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/SHA256SUMS.txt)
 
-[![从木屋出发，飞过春日山谷和风车](docs/images/flight.gif)](https://laginae.github.io/forestime-community/?lang=zh#flight)
+把一个季度的目标拆到今天，从「我的计划」开始专注。休息时，可以到未来林地看看接下来的安排，也可以跟练一小节。收工后，切换日历里的计划和已完成视图，看看时间花在了哪里。
 
-[在介绍页观看完整飞行演示](https://laginae.github.io/forestime-community/?lang=zh#flight) · [无声 MP4](docs/images/flight.mp4) · [查看静态图](docs/images/flight.jpg)
+## 先试一轮
 
-## 选一个适合你的版本
+1. 解压 Windows 包，运行 Forestime.exe。支持 Windows 10 / 11 与 .NET Framework 4.8。3D 漫步和跟练需要 WebView2。此版本未使用 Windows 代码签名。
+2. 从「我的计划」选一项开始计时，或直接设置倒计时。到点核对完成项，休息期间提前准备下一轮。选择「继续专注」才从点击时开始累计额外工时。
+3. 在日历切换「计划」「统计」和「完成与感恩」。最后一种显示次日三行日志第一栏的内容，共享屏幕前请留意私人文字。
+4. 在「工作森林」开始漫步，按 M 看地图，F 起降，J 前往未来林地。林间问道有五处居所和离线读物。Ctrl+K 查找功能，F1 打开本机指南。
 
-**v1.44.0 正式版**　森时社区版采用 [Mozilla Public License 2.0](LICENSE)（MPL 2.0）开源。下面的程序和对应源码来自同一个正式发布标签。[发行说明](https://github.com/laginae/forestime-community/releases/tag/community-v1.44.0) · [SHA-256 校验表](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0/SHA256SUMS.txt)
+## 可选与实验功能
 
-| 版本 | 使用方法 |
-| --- | --- |
-| [Windows 10 / 11](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0/Forestime-Community-v1.44.0-Windows.zip) | 完整解压后运行 `Forestime.exe`。需要 .NET Framework 4.8，三维漫步使用 WebView2。本版程序尚未做代码签名。 |
-| [桌面浏览器版](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0/Forestime-Community-v1.44.0-desktop-web.zip) | 解压后在文件夹内运行 `python3 app/server.py` 或 `node app/server.mjs`，使用期间保持本机服务运行。两种方式均已在 Windows 验证，macOS 实机尚待测试。 |
-| [移动网页预览](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0/Forestime-Community-v1.44.0-mobile-web.zip) | 把包中的 `forestime-community/` 目录部署到独立 HTTPS 站点根目录。提醒需保持页面在前台。 |
-| [v1.44.0 源码](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0/Forestime-Community-v1.44.0-source.zip) | 对应本次正式版，包含桌面、网页和移动端源码。 |
-| [Windows 程序与源码](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0/Forestime-Community-v1.44.0-Windows-with-source.zip) | 与绿色版相同的程序，位于 `candidate/Forestime.exe`，附完整源码和构建工具。 |
-| [Android 和 iOS 工程](mobile/README.md) | 提供 Android 8.0+ 和 iOS 16+ 源码。暂无正式手机安装包，iOS 仍需用 Xcode 编译并实机验证。 |
+- **在线服务**　在「AI 工作总结 → 连接设置」输入自己的密钥，文本可选 MiMo、DeepSeek 与 OpenRouter。先检查发送范围并确认服务。语音连接另设。在线服务可能收费。
+- **OpenRouter 模型**　可选 [GPT-5.4 mini](https://openrouter.ai/openai/gpt-5.4-mini)、[Gemini 3.5 Flash Lite](https://openrouter.ai/google/gemini-3.5-flash-lite) 或 [Gemini 3.8 Flash](https://openrouter.ai/google/gemini-3.8-flash)。模型是否可用还取决于账户和线路。没有符合条件的线路时，应用会停止请求。更换模型后请重新核对自动报告授权。
+- **实验跟练**　按 F1 或 Ctrl+K 打开「社区实验室」，在本机确认并重启后可用。示范、训练档案与 AI 教练均在实验中。八段锦、太极及站桩动作可能不准确，不建议完全照做。请跟随专业人士和可靠教学视频学习。播放时长不等于实际运动量。
+- **实验柔光**　顶栏「调光」只打开预览。远程连接时请在眼前的设备上调节，不要同时运行多个调光工具。独立 Mac 工具使用社区版标识，采用临时签名，未经 Apple 公证或 Mac 真机验证。
+- **本地记录**　Windows、桌面网页、手机分别存储。需要时手动交换，禁止将自己的运行目录、密钥或迁移包作为软件包转发。请查看[安全说明](SECURITY.md)。
 
-Windows 版可在「外观 → 界面语言」切换中英文。下图是桌面浏览器版，用虚构的花园计划演示操作。
+## 选择版本
+
+| 选择下载 | 使用方式 |
+|---|---|
+| [Windows 绿色版](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-Windows.zip) | 完整功能。解压后运行 `Forestime.exe`，内含 Windows 柔光工具。 |
+| [桌面浏览器版](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-desktop-web.zip) | 本机用 Node.js 20+ 或 Python 3.10+ 启动，适合计时、记录和漫步。 |
+| [移动网页版](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-mobile-web.zip) | 将 `forestime-community/` 部署到独立 HTTPS 站点，提醒时保持前台。 |
+| [完整源码](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-source.zip) | 含 Windows、Android、iOS 工程和构建说明。 |
+| [Windows 程序与源码](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-Windows-with-source.zip) | 从 `Windows/Forestime.exe` 启动，附同版本完整源码。 |
+| [Mac 柔光实验版](https://github.com/laginae/forestime-community/releases/download/community-v2.0.0/Forestime-Community-v2.0.0-macOS-Light-experimental.zip) | 适用于 Intel 和 Apple 芯片。独立调光工具，临时签名，未经 Apple 公证或 Mac 真机验证。 |
+
+Windows 版未签名。请核对来源与校验值。首次使用建议解压到空目录。各端功能和存储范围不同，训练与计划支持手动交换。本次未发布手机安装包，详见[移动端说明](mobile/README.md)。
 
 ## 两次专注，种出一棵树
 
@@ -45,33 +56,18 @@ Windows 版可在「外观 → 界面语言」切换中英文。下图是桌面�
 | --- | --- | --- |
 | ![秋日竹海](docs/images/bamboospring-autumn.jpg) | ![晨光中的樱花桥](docs/images/sakurabridge-dawn.jpg) | ![夜色中的灯塔](docs/images/beacon.jpg) |
 
-打开「工作森林 → 林间漫步」。按 **M** 打开绘卷，按 **F** 起飞。在木屋里选「本周成林」，回看这一周。累计种下 12、36、72 和 120 棵树时各得一枚木签，可以自己决定先拜访哪一处居所。解锁不会扣掉树木。院中的禅壁和书桌上的信笺都能离线阅读。
+打开「工作森林 → 林间漫步」。按 **M** 打开绘卷，按 **F** 起飞。在木屋里选「本周成林」，回看这一周。累计种下 12、36、72、120 和 180 棵树时各得一枚木签，可以在康德的星穹书斋等五处居所中任选一处先拜访。解锁不会扣掉树木。院中的禅壁和书桌上的信笺都能离线阅读。
 
 <img src="docs/images/letter.jpg" alt="在竹影书斋翻阅阳明七笺" width="760">
 
-## 记录和隐私
+## 参与开发
 
-Windows 社区版默认保存在 `%LOCALAPPDATA%\ForestimeCommunity`，便携版使用 `community-data`，桌面浏览器版使用 `community-web-data`。跨版本导入前，建议先给两端各留一份备份。导出文件可能包含明文记录，请妥善保管。
-
-Windows 的 AI 总结与问答、在线语音和坚果云同步都可按需启用，使用者需自行配置凭据，部分服务可能计费。开启前请阅读[数据与隐私](PRIVACY.md)。反馈问题只用模拟资料，涉及隐私的问题请看[安全说明](SECURITY.md)。
-
-## 从源码运行和参与贡献
-
-在 Windows 仓库根目录打开 PowerShell，运行以下命令编译本机程序并执行核心测试。
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Build.ps1 -OutputDirectory qa/check -RunTests
-.\qa\check\Forestime.exe
-```
-
-想自己做地图或桌宠外观，也可以免编译。下载[源码包](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0/Forestime-Community-v1.44.0-source.zip)解压后，在本机打开[扩展工坊](tools/扩展工坊.html)，选择景物或外观，关页前导出 JSON，再到森时里预览。
-
-[新手指南](新手指南.md) · [桌面参考](桌面版参考.md) · [扩展示例](extensions/README.md) · [贡献指南](CONTRIBUTING.md) · [发布与校验](docs/RELEASING.md)
+从干净目录构建，使用虚构示例。先核对源码清单，再进行测试。详见[构建与核验](docs/RELEASING.md)和[贡献指南](CONTRIBUTING.md)。
 
 ## 使用许可
 
-森时社区版及 [v1.44.0 正式版源码](https://github.com/laginae/forestime-community/releases/download/community-v1.44.0/Forestime-Community-v1.44.0-source.zip)采用标准 [Mozilla Public License 2.0](LICENSE)（SPDX 标识为 `MPL-2.0`）。允许商用、修改、转售和经营收费在线服务，无须另向维护者申请商业授权。
+社区版原创源码使用 [MPL 2.0](LICENSE)。本版附带对应源码包 Forestime-Community-v2.0.0-source.zip。另见[第三方说明](THIRD_PARTY_NOTICES.md)。
 
 - MPL 2.0 的源码提供义务以文件为单位。对外分发受许可的源码文件及其修改时，须继续按 MPL 2.0 提供并保留相关声明。分发可执行程序或压缩后的脚本时，须向接收者提供受许可部分的对应源码，并说明取得方式。
 - 不包含 MPL 代码的独立文件可另选许可。内部修改、仅在服务器运行通常不触发分发义务。发送到浏览器的代码属于分发。详见 [Mozilla 官方问答](https://www.mozilla.org/en-US/MPL/2.0/FAQ/)与[第三方声明](THIRD_PARTY_NOTICES.md)。
-- 历史版本保留原许可。[1.44.0 RC1](https://github.com/laginae/forestime-community/blob/community-v1.44.0-rc.1/LICENSE) 沿用森时社区版许可证 1.0，[提交 648f017](https://github.com/laginae/forestime-community/blob/648f01783bbfaa434d9d377cf32d35219df28a21/LICENSE) 沿用 1.1。本页的默认下载均为 MPL 2.0 正式版。
+- 历史版本保留原许可。[1.44.0 RC1](https://github.com/laginae/forestime-community/blob/community-v1.44.0-rc.1/LICENSE) 沿用森时社区版许可证 1.0，[提交 648f017](https://github.com/laginae/forestime-community/blob/648f01783bbfaa434d9d377cf32d35219df28a21/LICENSE) 沿用 1.1。本版采用 MPL 2.0。

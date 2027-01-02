@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+import { wetlandLift } from './outeranchors.js';
 import * as T from './three.module.min.js';
 import {addStele,springStele} from './sageinscriptions.js';
 import {Batch,TAU,tone,tint,disposeGroup} from './geometry.js';
@@ -187,7 +188,7 @@ function wetland(m,scene,b,lit,local){
   for(let i=0;i<24;i++){
     const a=i*TAU/24,x=-38+Math.cos(a)*26.8,z=62+Math.sin(a)*20.3;
     const y=macroTerrainY(x,z,p.total);
-    if(y<WETLAND_Y||openWorldWalkableOverride(x,z,p.total,{})||Math.hypot(x+23.5,z-47.5)<8)continue;
+    if(y<WETLAND_Y||openWorldWalkableOverride(x,z,p.total,{})||Math.hypot(x+23.5,z-47.5)<8||Math.hypot(x-wetlandLift.x,z-wetlandLift.z)<5)continue;
     for(let j=0;j<3;j++){
       const h=1.7+Math.sin(i*6.4);
       b.ell(x+.75*j,y+.18,z+h*.31*j,1.62,h*.60,1.45,s===4?'#b4cbcb':j===0?'#326e58':'#477a58',[.31,i,.36]);

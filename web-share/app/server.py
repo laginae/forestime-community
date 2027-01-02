@@ -1,30 +1,34 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # SPDX-License-Identifier: MPL-2.0
+# -*- coding: utf-8 -*-
 """森时 Forestime · 零依赖跨平台离线本地服务器 (Python 3 标准库)"""
 import datetime
+import atexit
+import errno
 import io
 import json
-import mimetypes
+import hashlib
+import secrets
+import tempfile
+import time
+import struct
 import os
 import re
-import shutil
 import sys
 import threading
 import urllib.parse
 import webbrowser
 import zipfile
-import uuid
-import tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parent
 ROOT_DIR = APP_DIR.parent
+import uuid
 CUSTOM_DIR = os.environ.get("FORESTIME_COMMUNITY_DATA_DIR")
 DATA_DIR = Path(os.path.abspath(CUSTOM_DIR or ROOT_DIR / "community-web-data"))
 MARKER = ".forestime-community-web"
-SESSION = str(uuid.uuid4())
+
 
 
 def is_link(p):
@@ -73,7 +77,7 @@ def clean_data(x, depth=0):
         raise ValueError()
     if isinstance(x, dict):
         for k in list(x.keys()):
-            if re.fullmatch(r"__proto__|constructor|prototype|(?:mimo|openrouter)?api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|secret|cloudpassword|privatekey|coachpreviewunreviewed|personaluse|previewunreviewed", k, re.I):
+            if re.fullmatch(r"__proto__|constructor|prototype|(?:mimo|openrouter|deepseek)?api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|secret|cloudpassword|privatekey|coachpreviewunreviewed|personaluse|trainingenabled|routerpermissions|deepseekgrants|previewunreviewed", k, re.I):
                 del x[k]
             else:
                 clean_data(x[k], depth+1)
@@ -82,16 +86,6 @@ def clean_data(x, depth=0):
             clean_data(value, depth+1)
     return x
 
-
-def transfer_state(raw):
-    if not isinstance(raw, dict) or raw.get("Version") != 1 or not isinstance(raw.get("Work"), dict) or not isinstance(raw["Work"].get("Trees"), list):
-        raise ValueError()
-    state = sanitize_state(raw)
-    state["Timer"] = None
-    state["PendingBreakOffer"] = state["PendingReminder"] = False
-    for k in ("TreePin", "TreeRoundSession", "TreeRoundMs"):
-        state.pop(k, None)
-    return state
 
 MIME = {
     ".html": "text/html; charset=utf-8",
@@ -796,6 +790,8 @@ def sanitize_state(raw):
         for rule in rules:
             if isinstance(rule,dict) and isinstance(rule.get("Value"),dict):
                 rule["Value"]["Enabled"] = False
+    s["SyncPlanner"]=False
+    s["Digests"]["NumbersOnly"]=True
     return clean_data(s)
 
 
@@ -816,7 +812,7 @@ def sanitize_diary(raw):
         ]
     if isinstance(raw.get("Prompts"), list):
         out["Prompts"] = raw["Prompts"]
-    return clean_data(out)
+    return out
 
 
 def summarize(state, diary, home_state=None):
@@ -866,290 +862,542 @@ def summarize(state, diary, home_state=None):
     }
 
 
-def read_json_file(path: Path, fallback):
-    return json.loads(path.read_text(encoding="utf-8-sig")) if path.exists() else fallback()
+MIB = 1024 * 1024
+PARTS = {"state.json": 32*MIB, "three-lines.json": 16*MIB, "home-state.json": 8*MIB}
+LIMITS = dict(PARTS, **{"manifest.json": 65536})
+FIELDS = {"state.json": "state", "three-lines.json": "diary", "home-state.json": "homeState"}
+SESSION = secrets.token_hex(32)
+LOCK = threading.RLock()
+PREVIEW = None
+PENDING = DATA_DIR / ".web-pending.json"
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+       "frame-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; "
+       "base-uri 'none'; object-src 'none'; form-action 'none'; frame-ancestors 'self'")
+PUBLIC = {"index.html", "app.js", "style.css", "walk/index.html", "walk/LICENSE", "walk/CREDITS.txt"}
 
 
-def atomic_write(path: Path, text: str):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf8", dir=path.parent, delete=False) as tmp:
-        tmp.write(text)
-    os.replace(tmp.name, path)
+class Rejected(Exception):
+    def __init__(self, message, status=400):
+        self.status = status
+        super().__init__(message)
 
 
-def load_home_raw():
-    fp = DATA_DIR / "home-state.json"
-    if not fp.exists():
-        return False, None, None
-    raw = clean_data(json.loads(fp.read_text(encoding="utf-8-sig")))
-    return True, raw, json.dumps(raw,ensure_ascii=False)
+def require(ok, msg="文件格式、大小或校验值不符合要求，已取消操作。"):
+    if not ok:
+        raise Rejected(msg)
 
 
-def load_all():
-    state = sanitize_state(read_json_file(DATA_DIR / "state.json", default_state))
-    diary = sanitize_diary(read_json_file(DATA_DIR / "three-lines.json", default_diary))
-    exists, raw_home, raw_text = load_home_raw()
-    home_ro = exists and is_home_read_only(raw_home)
-    home_state = (raw_home if home_ro else sanitize_home_state(raw_home)) if exists else default_home_state()
-    return state, diary, home_state, exists, home_ro, raw_text
+def pack(obj):
+    return json.dumps(obj, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+
+
+def parse(raw):
+    obj = json.loads(raw.decode("utf-8-sig"))
+    require(isinstance(obj, dict))
+    return clean_data(obj)
+
+
+def digest(b):
+    return hashlib.sha256(b).hexdigest()
+
+
+def regular(file, root=DATA_DIR):
+    # 文件名全部由程序指定，不把归档条目拼进文件系统路径。
+    require(file.resolve() == file and root in file.parents and not file.is_symlink())
+    try:
+        info = file.stat()
+    except FileNotFoundError:
+        return False
+    require(file.is_file())
+    return info
+
+
+def read(file, cap):
+    info = regular(file)
+    if not info:
+        return None
+    require(info.st_size <= cap)
+    with file.open("rb") as stream:
+        raw = stream.read(cap + 1)
+    require(len(raw) <= cap and len(raw) == info.st_size)
+    return raw
+
+
+def atomic(file, data):
+    regular(file)
+    file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    regular(file)
+    fd, tmp = tempfile.mkstemp(prefix=".write-", dir=str(file.parent))
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, file)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+def sync_dir():
+    if os.name != "nt":
+        fd = os.open(str(DATA_DIR), os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        except OSError as exc:
+            if exc.errno not in (errno.EINVAL, errno.ENOTSUP):
+                raise
+        finally:
+            os.close(fd)
+
+
+def recover():
+    meta = read(PENDING, 4096)
+    if meta is None:
+        return
+    old = parse(meta)
+    require(old and set(old).issubset(PARTS))
+    snapshots = {}
+    for name, expected in old.items():
+        saved = read(DATA_DIR / (".web-before-" + name), PARTS[name]) if expected is not None else None
+        require(expected is None or saved is not None and digest(saved) == expected)
+        snapshots[name] = saved
+        regular(DATA_DIR / name)
+    for name, saved in snapshots.items():
+        dest = DATA_DIR / name
+        if saved is not None:
+            atomic(dest, saved)
+        elif regular(dest):
+            dest.unlink()
+    sync_dir()
+    PENDING.unlink()
+    sync_dir()
+
+
+def validate(name, obj):
+    require(isinstance(obj, dict))
+    if name == "state.json":
+        require(isinstance(obj.get("Work"), dict) and obj.get("Version", 1) == 1)
+        require(all(isinstance(obj["Work"].get(k, []), list) for k in ("Days", "Trees", "RestDays")))
+        require(all(isinstance(obj.get(k, {}), dict) and isinstance(obj.get(k, {}).get("Entries", []), list)
+                    for k in ("Notebook", "Ideas")))
+    elif name == "three-lines.json":
+        require(isinstance(obj.get("Entries"), (list, dict)))
+        require(len(sanitize_diary(obj)["Entries"]) == len(obj["Entries"]))
+    else:
+        require(any(k in obj for k in ("homeLayout", "projectMilestones", "companionPrefs", "readingState", "leisurePrefs", "schemaVersion")))
+    return obj
+
+
+def snapshot():
+    check_profile()
+    recover()
+    raw = {n: read(DATA_DIR/n, cap) for n, cap in PARTS.items()}
+    for n, b in raw.items():
+        if b is not None:
+            validate(n, parse(b))
+    return raw
+
+
+def revision(raw):
+    return digest("|".join(digest(b) if b is not None else "-" for b in raw.values()).encode("ascii"))
+
+
+def load_all(raw):
+    state = sanitize_state(parse(raw["state.json"]) if raw["state.json"] is not None else default_state())
+    diary = sanitize_diary(parse(raw["three-lines.json"]) if raw["three-lines.json"] is not None else default_diary())
+    h = raw["home-state.json"]
+    env = parse(h) if h is not None else None
+    return state, diary, sanitize_home_state(env), h is not None, is_home_read_only(env)
+
+
+def normalize(name, obj):
+    validate(name, obj)
+    if name == "state.json":
+        return sanitize_state(obj)
+    if name == "three-lines.json":
+        return sanitize_diary(obj)
+    return sanitize_home_state(obj)
+
+
+def prepare(payload):
+    require(set(payload).issubset(FIELDS.values()) and payload)
+    parts = {}
+    for name, field in FIELDS.items():
+        if field in payload:
+            obj = normalize(name, payload[field])
+            contents = pack(obj)
+            require(len(contents) <= PARTS[name])
+            parts[name] = contents
+    return parts
+
+
+def commit(old, parts, importing=False):
+    check_profile()
+    if importing:
+        stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(5)
+        for n, b in old.items():
+            if b is not None:
+                atomic(DATA_DIR / "import-backups" / stamp / n, b)
+    elif "home-state.json" in parts:
+        h = old["home-state.json"]
+        if (h is not None and is_home_read_only(parse(h))) or is_home_read_only(parse(parts["home-state.json"])):
+            raise Rejected("林地存档来自更新版本，已启用只读保护。", 409)
+        backup = DATA_DIR / "upgrade-backups" / "before-1.37" / "home-state.json"
+        if h is not None and not regular(backup):
+            atomic(backup, h)
+    # 新文件都已完成校验。旧文件及其摘要一起落盘后才开始替换，未提交时可重复回滚。
+    before = {}
+    for n in parts:
+        if old[n] is not None:
+            atomic(DATA_DIR / (".web-before-" + n), old[n])
+        before[n] = None if old[n] is None else digest(old[n])
+    atomic(PENDING, pack(before))
+    sync_dir()
+    try:
+        for n, blob in parts.items():
+            atomic(DATA_DIR / n, blob)
+        sync_dir()
+    except Exception:
+        recover()
+        raise
+    PENDING.unlink()
+    sync_dir()
+    return revision({**old, **parts})
+
+
+def unzip(raw):
+    # 先限制目录，再让标准库分块解压。只接收根目录或同一层文件夹中的备份。
+    end = raw.rfind(b"PK\x05\x06", max(0, len(raw)-65557))
+    require(end >= 0 and end+22 <= len(raw))
+    disk, start, local, count, size, pos, extra = struct.unpack_from("<4H2IH", raw, end+4)
+    require(not disk and not start and 0 < count == local <= 64 and size <= 65536 and
+            pos+size == end and end+22+extra == len(raw))
+    files, parent, remaining = {}, None, 57*MIB
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        require(len(archive.infolist()) == count)
+        for entry in archive.infolist():
+            label = entry.orig_filename.replace("\\", "/")
+            pieces = label.rstrip("/").split("/")
+            require(len(pieces) <= 3 and not any(x in ("", ".", "..") or "\0" in x or ":" in x for x in pieces))
+            require(not (entry.flag_bits & 1) and entry.compress_type in (0, 8))
+            require(entry.header_offset >= 0 and entry.header_offset+30+entry.compress_size <= pos)
+            if entry.is_dir() or pieces[0] == "__MACOSX" or pieces[-1] == ".DS_Store":
+                continue
+            name = pieces[-1].lower()
+            if name not in LIMITS:
+                continue
+            require(len(pieces) <= 2 and name not in files)
+            if parent is None:
+                parent = pieces[:-1]
+            require(parent == pieces[:-1])
+            cap = min(remaining, LIMITS[name])
+            require(0 < entry.file_size <= cap)
+            with archive.open(entry) as stream:
+                data = bytearray()
+                while True:
+                    chunk = stream.read(min(65536, cap-len(data)+1))
+                    if not chunk:
+                        break
+                    data.extend(chunk)
+                    require(len(data) <= cap)
+            require(len(data) == entry.file_size)
+            remaining -= len(data)
+            files[name] = bytes(data)
+    require("state.json" in files)
+    return files
+
+
+def strip_device(state):
+    for name in ("TreePin", "TreeRoundSession", "TreeRoundMs", "StickyWindow", "IdeaEditorWindow", "MiniNoteWindow"):
+        state.pop(name, None)
+    state["Cloud"] = default_state()["Cloud"]
+    state.update(ShareDiary=False, SyncPlanner=False, DiaryForAi=False, Timer=None, MiniWidgetVisible=False,
+                 MiniWidgetPositioned=False, MiniWidgetTop=0, MiniWidgetLeft=0)
+    state["Digests"].update(Automatic=False, Weekly=False, Monthly=False)
+    book = state.get("ProjectBook")
+    if isinstance(book, dict) and isinstance(book.get("Flags"), dict):
+        book["Flags"]["CoachPreviewUnreviewed"] = False
+        book["Flags"]["IncludeProjectsInAiReport"] = False
+    for note in state["Notebook"]["Entries"]:
+        note.pop("PlanLinkOmitted", None)
+
+
+def preview_import(raw, current):
+    verified = False
+    if raw.startswith(b"PK"):
+        files = unzip(raw)
+        if "manifest.json" in files:
+            manifest = parse(files["manifest.json"])
+            require(manifest.get("App") == "Forestime" and manifest.get("Format") == 1)
+            if any(k in manifest for k in ("StateDigest", "DiaryDigest", "HomeDigest")):
+                for name, key in zip(PARTS, ("StateDigest", "DiaryDigest", "HomeDigest")):
+                    b = files.get(name)
+                    expected = manifest.get(key)
+                    require((b is None and expected is None) or
+                            (b is not None and digest(b.decode("utf-8-sig").encode("utf-8")) == expected))
+                verified = True
+        payload = {field: parse(files[n]) for n, field in FIELDS.items() if n in files}
+    else:
+        obj = parse(raw)
+        name = "state.json" if "Work" in obj else "three-lines.json" if "Entries" in obj else "home-state.json"
+        require(len(raw) <= PARTS[name])
+        payload = {FIELDS[name]: obj}
+    if "state" in payload:
+        payload["state"] = normalize("state.json", payload["state"])
+        strip_device(payload["state"])
+    parts = prepare(payload)
+    state, diary, home, has, _ = load_all({**current, **parts})
+    info = summarize(state, diary, home if "homeState" in payload else None)
+    info.update(hasDiary="diary" in payload, hasHomeState="homeState" in payload, verified=verified)
+    return parts, info
+
+
+def static_content(pathname):
+    rel = "index.html" if pathname == "/" else pathname[1:]
+    if rel not in PUBLIC and not re.fullmatch(r"walk/[a-zA-Z0-9][a-zA-Z0-9_.-]{0,80}\.(js|css|ogg)", rel):
+        raise Rejected("找不到资源。", 404)
+    file = APP_DIR / rel
+    if not regular(file, APP_DIR):
+        raise Rejected("找不到资源。", 404)
+    data = file.read_bytes()
+    if rel == "walk/index.html":
+        data=data.replace(b"COMMUNITY_PROFILE_ID",PROFILE.encode("ascii"))
+    if rel == "index.html":
+        data = data.replace(b"FORESTIME_WEB_SESSION", SESSION.encode("ascii")).replace(b"COMMUNITY_PROFILE_ID", PROFILE.encode("ascii"))
+    return MIME.get(file.suffix, "text/plain; charset=utf-8"), data
+
+
+def export_zip(raw, query):
+    state, diary, home_state, has_home, home_ro = load_all(raw)
+    clean = sanitize_state(state)
+    for name in ("TreePin", "TreeRoundSession", "TreeRoundMs"):
+        clean.pop(name, None)
+    qs = urllib.parse.parse_qs(query)
+    inc_param = (qs.get("includeProjects") or [""])[0].lower()
+    inc_home_param = (qs.get("includeHome") or [""])[0].lower()
+    include_home = inc_home_param in ("1", "true")
+    if inc_param not in ("1", "true"):
+        clean.pop("ProjectBook", None)
+        clean.pop("DraftProjectChoice", None)
+        if isinstance(clean.get("NextWork"), dict):
+            clean["NextWork"].pop("ProjectChoice", None)
+        for row in (clean.get("Planner") or {}).get("Items", []):
+            if isinstance(row, dict) and isinstance(row.get("Value"), dict):
+                row["Value"].pop("ProjectId", None)
+        reports = clean.get("Digests", {}).get("Reports", [])
+        if isinstance(reports, list):
+            clean["Digests"]["Reports"] = [
+                row for row in reports
+                if not (isinstance(row, dict) and
+                        (row.get("UsesProjects") or
+                         (isinstance(row.get("Value"), dict) and row["Value"].get("UsesProjects"))))
+            ]
+    for lk in HOME_LOCAL_ONLY_KEYS:
+        clean.pop(lk, None)
+    strip_device(clean)
+    exported_home = home_state if (include_home and has_home) else None
+    s = summarize(clean, diary, exported_home)
+    manifest = {
+        "App": "Forestime", "Format": 1,
+        "ExportedUtc": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
+        "Trees": s["trees"], "Tasks": s["tasks"], "DiaryDays": s["diaryDays"],
+        "Places": s["places"], "Keepsakes": s["keepsakes"], "Waypoints": s["waypoints"],
+        "Projects": s["projects"], "ProjectAssignments": s["projectAssignments"],
+        "IncludesProjects": s["includesProjects"],
+        "Milestones": s["milestones"],
+        "NatureNotes": s["natureNotes"],
+        "ReadingReviews": s["readingReviews"],
+        "LeisureFieldGuide": s["leisureFieldGuide"],
+        "IncludesHome": s["includesHome"],
+        "IncludesLocalExtensions": s["includesHome"],
+    }
+    contents = {"state.json": pack(clean), "three-lines.json": pack(diary)}
+    if include_home and has_home:
+        contents["home-state.json"] = raw["home-state.json"].decode("utf-8-sig").encode("utf-8") if home_ro else pack(home_state)
+    for name, key in zip(PARTS, ("StateDigest", "DiaryDigest", "HomeDigest")):
+        if name in contents:
+            require(len(contents[name]) <= PARTS[name])
+            manifest[key] = digest(contents[name])
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("manifest.json", pack(manifest))
+        for name, blob in contents.items():
+            archive.writestr(name, blob)
+    return buf.getvalue()
 
 
 class Handler(BaseHTTPRequestHandler):
-    def end_headers(self):
-        self.send_header("Referrer-Policy","no-referrer")
-        self.send_header("X-Content-Type-Options","nosniff")
-        self.send_header("Cross-Origin-Resource-Policy","same-origin")
-        self.send_header("Content-Security-Policy","default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'none'")
-        super().end_headers()
-
-    def route(self, parsed):
-        host = "127.0.0.1:" + str(self.server.server_port)
-        pathname = urllib.parse.unquote(parsed.path)
-        api = pathname.startswith("/api/")
-        if (self.headers.get("Host") != host or parsed.netloc or parsed.scheme or
-                self.headers.get("Origin","http://"+host) != "http://"+host or
-                api and (not pathname.startswith("/api/community/") or self.headers.get("X-Forestime-Community") != SESSION)):
-            self.send_json(403, {"ok":False,"error":"请从社区版启动页重新进入。"})
-            return None
-        if api:
-            check_profile()
-            return pathname.replace("/api/community/","/api/",1)
-        return pathname
+    server_version = "Forestime"
+    sys_version = ""
 
     def log_message(self, fmt, *args):
         pass
 
-    def send_json(self, status: int, obj):
-        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(20)
 
-    def read_body(self, max_bytes=64 * 1024 * 1024):
-        length = int(self.headers.get("Content-Length", "0") or "0")
-        if length < 0 or length > max_bytes:
-            raise ValueError("文件体积超出上限（最大 64 MB）")
-        return self.rfile.read(length) if length > 0 else b""
+    def end_headers(self):
+        self.send_header("Content-Security-Policy", CSP)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
+    def reply(self, status, content, mime="application/json; charset=utf-8", stamp=None):
+        self.send_response(status)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(content)))
+        if stamp:
+            self.send_header("X-Forestime-Revision", stamp)
+        if mime == "application/zip":
+            filename = datetime.datetime.now().strftime("Forestime-backup-%Y%m%d-%H%M%S.zip")
+            self.send_header("Content-Disposition", 'attachment; filename="' + filename + '"')
+        self.end_headers()
+        self.wfile.write(content)
+
+    def allow(self, route):
+        def header(name):
+            vals = self.headers.get_all(name, [])
+            if len(vals) > 1:
+                raise Rejected("无效请求。", 400)
+            return vals[0] if vals else ""
+        host = "127.0.0.1:" + str(self.server.server_port)
+        origin = header("Origin")
+        site = header("Sec-Fetch-Site")
+        api = route.startswith("/api/community/")
+        if (header("Host") != host or not self.path.startswith("/") or header("Transfer-Encoding") or
+                ((origin or self.command == "POST") and origin != "http://" + host) or
+                site not in ("", "same-origin", "none") or
+                api and (site == "none" or not secrets.compare_digest(header("X-Forestime-Community"), SESSION))):
+            raise Rejected("本机会话无效，请从启动窗口重新打开。", 403)
+        if self.command == "POST":
+            expected = "application/octet-stream" if route == "/api/community/import-preview" else "application/json"
+            if header("Content-Type").partition(";")[0].strip().lower() != expected:
+                raise Rejected("不支持的文件类型。", 415)
+            cap = 64*MIB if route in ("/api/community/save", "/api/community/import-preview") else 4096
+            length = header("Content-Length")
+            require(re.fullmatch(r"[0-9]{1,8}", length) and 0 < int(length) <= cap)
+            body = self.rfile.read(int(length))
+            require(len(body) == int(length))
+            return body
+        return None
+
+    def local(self, route, query, body):
+        global PREVIEW
+        if self.command == "POST" and route == "/api/community/shutdown":
+            threading.Thread(target=self.server.shutdown, daemon=True).start()
+            return 200, pack({"ok": True})
+        raw = snapshot()
+        rev = revision(raw)
+        if self.command == "GET" and route == "/api/community/data":
+            state, diary, home, has, ro = load_all(raw)
+            info = dict(ok=True, state=state, diary=diary, homeState=home, hasHomeState=has, homeReadOnly=ro)
+            return 200, pack(info), "application/json; charset=utf-8", rev
+        if self.headers.get("X-Forestime-Revision") != rev:
+            raise Rejected("数据已更新，请保留尚未保存的内容，重新载入后再试。", 409)
+        if self.command == "GET" and route == "/api/community/export-zip":
+            return 200, export_zip(raw, query), "application/zip"
+        if self.command == "POST" and route == "/api/community/import-preview":
+            PREVIEW = None
+            parts, info = preview_import(body, raw)
+            receipt = secrets.token_hex(24)
+            PREVIEW = (receipt, rev, time.monotonic()+600, parts)
+            return 200, pack(dict(info, ok=True, receipt=receipt))
+        if self.command == "POST" and route in ("/api/community/save", "/api/community/import-apply"):
+            payload = parse(body)
+            importing = route == "/api/community/import-apply"
+            if importing:
+                if (not PREVIEW or PREVIEW[0] != payload.get("receipt") or
+                        PREVIEW[1] != rev or PREVIEW[2] < time.monotonic()):
+                    raise Rejected("备份预览已过期，请重新选择。", 409)
+                parts = PREVIEW[3]
+            else:
+                parts = prepare(payload)
+            stamp = commit(raw, parts, importing)
+            if importing or stamp != rev:
+                PREVIEW = None
+            return 200, pack({"ok": True}), "application/json; charset=utf-8", stamp
+        raise Rejected("找不到资源。", 404)
 
     def do_GET(self):
         try:
-            parsed = urllib.parse.urlparse(self.path)
-            pathname = self.route(parsed)
-            if pathname is None:
-                return
-            if pathname == "/api/data":
-                state, diary, home_state, has_home, home_ro, _ = load_all()
-                return self.send_json(200, {
-                    "ok": True, "state": state, "diary": diary,
-                    "homeState": home_state, "hasHomeState": has_home, "homeReadOnly": home_ro,
-                    "dataDir": "Community / custom" if CUSTOM_DIR else "./community-web-data",
-                })
-            if pathname == "/api/export-zip":
-                state, diary, home_state, has_home, home_ro, home_raw_text = load_all()
-                clean = sanitize_state(state)
-                for name in ("TreePin", "TreeRoundSession", "TreeRoundMs"):
-                    clean.pop(name, None)
-                qs = urllib.parse.parse_qs(parsed.query)
-                inc_param = (qs.get("includeProjects") or [""])[0].lower()
-                inc_home_param = (qs.get("includeHome") or [""])[0].lower()
-                include_home = inc_home_param in ("1", "true")
-                if inc_param not in ("1", "true"):
-                    clean.pop("ProjectBook", None)
-                    clean.pop("DraftProjectChoice", None)
-                    if isinstance(clean.get("NextWork"), dict):
-                        clean["NextWork"].pop("ProjectChoice", None)
-                    reports = clean.get("Digests", {}).get("Reports", [])
-                    if isinstance(reports, list):
-                        clean["Digests"]["Reports"] = [
-                            row for row in reports
-                            if not (isinstance(row, dict) and
-                                    (row.get("UsesProjects") or
-                                     (isinstance(row.get("Value"), dict) and row["Value"].get("UsesProjects"))))
-                        ]
-                for lk in HOME_LOCAL_ONLY_KEYS:
-                    clean.pop(lk, None)
-                if isinstance(clean.get("Cloud"), dict):
-                    clean["Cloud"]["Enabled"] = False
-                    clean["Cloud"]["PendingDiary"] = None
-                if isinstance(clean.get("Timer"), dict) and clean["Timer"].get("State") == 1:
-                    clean["Timer"]["State"] = 0
-                    clean["Timer"]["IsBreak"] = False
-                    clean["Timer"]["IsLongBreak"] = False
-                    clean["Timer"]["IsBreakDelay"] = False
-                    clean["Timer"]["IsReminderDelay"] = False
-                clean["TravelerStyle"] = None
-                clean["WalkFlightMode"] = None
-                exported_home = home_state if (include_home and has_home) else None
-                s = summarize(clean, diary, exported_home)
-                manifest = {
-                    "App": "Forestime", "Format": 1,
-                    "ExportedUtc": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
-                    "Trees": s["trees"], "Tasks": s["tasks"], "DiaryDays": s["diaryDays"],
-                    "Places": s["places"], "Keepsakes": s["keepsakes"], "Waypoints": s["waypoints"],
-                    "Projects": s["projects"], "ProjectAssignments": s["projectAssignments"],
-                    "IncludesProjects": s["includesProjects"],
-                    "Milestones": s["milestones"],
-                    "NatureNotes": s["natureNotes"],
-                    "ReadingReviews": s["readingReviews"],
-                    "LeisureFieldGuide": s["leisureFieldGuide"],
-                    "IncludesHome": s["includesHome"],
-                }
-                buf = io.BytesIO()
-                with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-                    zf.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False))
-                    zf.writestr("state.json", json.dumps(clean, ensure_ascii=False))
-                    zf.writestr("three-lines.json", json.dumps(diary, ensure_ascii=False))
-                    if include_home and has_home:
-                        zf.writestr("home-state.json", home_raw_text if (home_ro and home_raw_text) else json.dumps(home_state, ensure_ascii=False))
-                data = buf.getvalue()
-                stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-                self.send_response(200)
-                self.send_header("Content-Type", "application/zip")
-                self.send_header("Content-Disposition", f'attachment; filename="Forestime-backup-{stamp}.zip"')
-                self.send_header("Cache-Control", "no-store")
-                self.send_header("Content-Length", str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
-                return
-
-            rel = "index.html" if pathname == "/" else pathname.lstrip("/")
-            full = (APP_DIR / rel).resolve()
-            if APP_DIR not in full.parents or not re.fullmatch(r"index\.html|style\.css|app\.js|walk/[A-Za-z0-9.-]+\.(?:js|css|html|ogg)",rel):
-                self.send_error(403)
-                return
-            if not full.exists() or full.is_dir():
-                self.send_error(404)
-                return
-            content = full.read_bytes()
-            if rel.endswith(".html"):
-                headers = f'<meta name="forestime-profile" content="{PROFILE}">'
-                if rel=="index.html":
-                    headers += f'<meta name="forestime-session" content="{SESSION}">'
-                content=content.replace(b"<head>",("<head>"+headers).encode("utf8"),1)
-            ctype = MIME.get(full.suffix.lower()) or mimetypes.guess_type(str(full))[0] or "application/octet-stream"
-            self.send_response(200)
-            self.send_header("Content-Type", ctype)
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Length", str(len(content)))
-            self.end_headers()
-            self.wfile.write(content)
+            parsed = urllib.parse.urlsplit(self.path)
+            route = parsed.path
+            body = self.allow(route)
+            if route.startswith("/api/community/"):
+                with LOCK:
+                    response = self.local(route, parsed.query, body)
+            elif self.command == "GET":
+                mime, content = static_content(route)
+                response = (200, content, mime)
+            else:
+                raise Rejected("找不到资源。", 404)
+        except Rejected as exc:
+            response = (exc.status, pack({"ok": False, "error": str(exc)}))
         except Exception:
-            self.send_json(400, {"ok": False, "error": "请检查社区档案、迁移文件版本或本机目录权限。"})
-
-    def do_POST(self):
+            response = (400, pack({"ok": False, "error": "未能安全读写，请检查本机数据、备份文件或可用空间。"}))
         try:
-            parsed = urllib.parse.urlparse(self.path)
-            pathname = self.route(parsed)
-            if pathname is None:
-                return
-            if pathname == "/api/save":
-                payload = clean_data(json.loads(self.read_body(32 * 1024 * 1024).decode("utf-8")))
-                load_all()
-                if payload.get("homeState") is not None:
-                    cur_exists, cur_home, _ = load_home_raw()
-                    if (cur_exists and is_home_read_only(cur_home)) or is_home_read_only(payload["homeState"]):
-                        return self.send_json(409, {"ok": False, "readOnly": True, "error": "书房扩展数据来自更新版本，已开启只读保护，拒绝有损写回。"})
-                    file = DATA_DIR / "home-state.json"
-                    snapshot = DATA_DIR / "upgrade-backups" / "before-1.37" / "home-state.json"
-                    if file.exists():
-                        if not cur_exists:
-                            return self.send_json(409, {"ok": False, "readOnly": True, "error": "原林地存档无法读取，已停止覆盖。"})
-                        if not snapshot.exists():
-                            atomic_write(snapshot, file.read_bytes().decode("utf-8"))
-                    atomic_write(file, json.dumps(sanitize_home_state(payload["homeState"]), ensure_ascii=False))
-                if payload.get("state") is not None:
-                    atomic_write(DATA_DIR / "state.json", json.dumps(sanitize_state(payload["state"]), ensure_ascii=False))
-                if payload.get("diary") is not None:
-                    atomic_write(DATA_DIR / "three-lines.json", json.dumps(sanitize_diary(payload["diary"]), ensure_ascii=False))
-                return self.send_json(200, {"ok": True})
-            if pathname == "/api/import-preview":
-                raw = self.read_body(64 * 1024 * 1024)
-                fname = (self.headers.get("X-File-Name") or "").lower()
-                state_obj, diary_obj, home_obj, has_diary, has_home = None, None, None, False, False
-                if fname.endswith(".zip") or raw[:2] == b"PK":
-                    with zipfile.ZipFile(io.BytesIO(raw), "r") as zf:
-                        limits = {"manifest.json":1, "state.json":32, "three-lines.json":16, "home-state.json":8}
-                        names = {}
-                        for entry in zf.infolist():
-                            name = entry.filename.lower()
-                            if name not in limits or name in names or entry.flag_bits & 1 or entry.compress_type not in (0,8) or not (0 < entry.file_size <= limits[name]*1024*1024):
-                                raise ValueError()
-                            names[name] = entry.filename
-                        manifest = json.loads(zf.read(names["manifest.json"]).decode("utf-8-sig"))
-                        if manifest.get("App")!="Forestime" or manifest.get("Format")!=1:
-                            raise ValueError()
-                        state_key = names.get("state.json")
-                        if not state_key:
-                            return self.send_json(400, {"ok": False, "error": "压缩包内未找到 state.json"})
-                        state_obj = transfer_state(json.loads(zf.read(state_key).decode("utf-8-sig")))
-                        diary_key = names.get("three-lines.json")
-                        if diary_key:
-                            diary_obj = sanitize_diary(json.loads(zf.read(diary_key).decode("utf-8-sig")))
-                            has_diary = True
-                        home_key = names.get("home-state.json")
-                        if home_key:
-                            home_obj = sanitize_home_state(json.loads(zf.read(home_key).decode("utf-8-sig")))
-                            has_home = True
-                else:
-                    parsed_obj = json.loads(raw.decode("utf-8-sig"))
-                    if isinstance(parsed_obj, dict) and isinstance(parsed_obj.get("Entries"), list) and "Work" not in parsed_obj:
-                        cur_state, _, _, _, _, _ = load_all()
-                        state_obj = cur_state
-                        diary_obj = sanitize_diary(parsed_obj)
-                        has_diary = True
-                    elif isinstance(parsed_obj, dict) and "Work" not in parsed_obj and not isinstance(parsed_obj.get("Entries"), list) and (
-                        "homeLayout" in parsed_obj or "projectMilestones" in parsed_obj or "companionPrefs" in parsed_obj or "readingState" in parsed_obj or "leisurePrefs" in parsed_obj or isinstance(parsed_obj.get("schemaVersion"), int)
-                    ):
-                        cur_state, _, _, _, _, _ = load_all()
-                        state_obj = cur_state
-                        home_obj = sanitize_home_state(parsed_obj)
-                        has_home = True
-                    else:
-                        state_obj = transfer_state(parsed_obj)
-                state_obj = transfer_state(state_obj)
-                clean_data(home_obj)
-                _, cur_diary, _, _, _, _ = load_all()
-                s = summarize(state_obj, diary_obj if has_diary else cur_diary, home_obj if has_home else None)
-                return self.send_json(200, {
-                    "ok": True, **s, "hasDiary": has_diary, "hasHomeState": has_home,
-                    "state": state_obj, "diary": diary_obj if has_diary else None,
-                    "homeState": home_obj if has_home else None,
-                })
-            if pathname == "/api/import-apply":
-                payload = clean_data(json.loads(self.read_body(32 * 1024 * 1024).decode("utf-8")))
-                if payload.get("state") is not None:
-                    payload["state"] = transfer_state(payload["state"])
-                stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")[:19]
-                bak_dir = DATA_DIR / "import-backups" / stamp
-                bak_dir.mkdir(parents=True, exist_ok=True)
-                for fn in ("state.json", "three-lines.json", "home-state.json"):
-                    src = DATA_DIR / fn
-                    if src.exists():
-                        shutil.copy2(src, bak_dir / fn)
-                if payload.get("state") is not None:
-                    clean_state = sanitize_state(payload["state"])
-                    for name in ("TreePin", "TreeRoundSession", "TreeRoundMs"):
-                        clean_state.pop(name, None)
-                    atomic_write(DATA_DIR / "state.json", json.dumps(clean_state, ensure_ascii=False))
-                if payload.get("diary") is not None:
-                    atomic_write(DATA_DIR / "three-lines.json", json.dumps(sanitize_diary(payload["diary"]), ensure_ascii=False))
-                if payload.get("homeState") is not None:
-                    h_obj = payload["homeState"] if is_home_read_only(payload["homeState"]) else sanitize_home_state(payload["homeState"])
-                    atomic_write(DATA_DIR / "home-state.json", json.dumps(h_obj, ensure_ascii=False))
-                return self.send_json(200, {"ok": True, "backupDir": "import-backups/"+stamp})
-            if pathname == "/api/shutdown":
-                self.send_json(200, {"ok": True})
-                threading.Timer(0.2, lambda: os._exit(0)).start()
-                return
-            self.send_error(404)
-        except Exception:
-            self.send_json(400, {"ok": False, "error":"请检查社区档案、迁移文件版本或本机目录权限。"})
+            self.reply(*response)
+        except OSError:
+            pass
+
+    do_POST = do_GET
+
+
+def process_active(pid):
+    # Windows 上 os.kill(pid, 0) 并非只读查询，改用有限的进程存活检查。
+    if os.name == "nt":
+        import ctypes
+        api = ctypes.WinDLL("kernel32", use_last_error=True)
+        api.OpenProcess.restype = ctypes.c_void_p
+        handle = api.OpenProcess(0x100000, 0, pid)
+        if not handle:
+            return ctypes.get_last_error() != 87
+        try:
+            return api.WaitForSingleObject(ctypes.c_void_p(handle), 0) != 0
+        finally:
+            api.CloseHandle(ctypes.c_void_p(handle))
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def own_folder():
+    # Python 与 Node 共享独占标记。两种启动器不能同时写一个数据目录。
+    file = DATA_DIR / ".web-owner"
+    mine = pack({"pid": os.getpid(), "nonce": secrets.token_hex(12)})
+    def release():
+        if read(file, 512) == mine:
+            file.unlink()
+    for _ in range(2):
+        try:
+            with file.open("xb") as f:
+                f.write(mine)
+            atexit.register(release)
+            return
+        except FileExistsError:
+            old = read(file, 512)
+            if old is None:
+                continue
+            if not old:
+                break
+            pid = parse(old).get("pid")
+            if type(pid) is not int or not (0 < pid < 2147483647) or process_active(pid) or old != read(file, 512):
+                break
+            file.unlink()
+    raise SystemExit("此数据目录已由另一个森时服务使用。请先关闭原服务。")
 
 
 def main():
+    own_folder()
     port = int(os.environ.get("FORESTIME_COMMUNITY_PORT") or "0")
     if "--port" in sys.argv:
         idx = sys.argv.index("--port")
@@ -1162,12 +1410,13 @@ def main():
                 pass
     no_open = os.environ.get("FORESTIME_COMMUNITY_NO_OPEN") == "1" or "--no-open" in sys.argv
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    srv.daemon_threads = False
     actual_port = srv.server_address[1]
     url = f"http://127.0.0.1:{actual_port}/"
     print("===============================================")
-    print("  森时 Forestime Community · 社区版已启动")
+    print("  森时 · 社区离线版已启动 / Forestime Community is running")
     print(f"  访问地址: {url}")
-    print("  数据目录: " + ("Community / custom" if CUSTOM_DIR else "community-web-data/"))
+    print("  默认数据目录为 community-web-data，自定义路径以启动配置为准。Default folder unless overridden: community-web-data.")
     print("  关闭此窗口即可退出森时（数据已自动保存在本机）")
     print("===============================================", flush=True)
     if not no_open:

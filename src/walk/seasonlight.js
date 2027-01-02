@@ -2,6 +2,35 @@
 // 同一个大气时钟供光、雨、植物、水纹、环境声取样。切换季节只保留数值，绝不持有上一套场景引用。
 import {smooth,clamp,mix} from './atlas.js';
 
+// 光照按季节、时段两维独立取色。天空、远山、低雾、透光、海面反射共用同一套线性混色输入。
+// [天顶、天际、雾底、天空散射、地表回光、直射光、山谷暖雾、远山背光、亮度系数]
+const daylightGrades=[null,
+  [null,
+    ['#618fae','#ffd5af','#f8d7c8','#ffdfd0','#767589','#ffe197','#ffd1b2','#979abd',.98],
+    ['#337cb1','#b9e4e9','#bcd9d7','#fff1e6','#708e92','#ffefc4','#ffe5cb','#85bad1',1],
+    ['#6366a3','#f9a891','#edb096','#ffe0cc','#786e8f','#ffd58e','#f9ae92','#726e98',1],
+    ['#111d43','#506491','#374f71','#a9c9fb','#565f84','#e6f1ff','#405a78','#253159',1]],
+  [null,
+    ['#2585a4','#ffd2a5','#dbd9bf','#ffead1','#537e82','#ffdb96','#ffe2af','#75a6b1',1],
+    ['#0960a8','#8ddbed','#90cbd7','#dcf6ff','#437877','#fff6d7','#bce4db','#5c9ec6',1.05],
+    ['#48448a','#ff865d','#f9ab83','#ffdbbe','#62678a','#ffb85e','#ff9959','#66639a',1.04],
+    ['#06122e','#215173','#1e4264','#86b8f5','#345465','#d4eaff','#2d5875','#0d2649',.97]],
+  [null,
+    ['#598cad','#ffc995','#efcdaf','#ffe4c9','#856c73','#ffc887','#ffcf9e','#8d86ac',.98],
+    ['#3c77b1','#f0e4ce','#d2d8ce','#fff0d7','#887581','#ffde9f','#ffd8a7','#978bb2',.99],
+    ['#474578','#ff9954','#e69973','#ffcfab','#585786','#ffb062','#fe9b5d','#655687',.94],
+    ['#151c40','#675475','#414670','#9cb7e6','#6a577b','#e1eaff','#4b5176','#262347',1]],
+  [null,
+    ['#586f9a','#ffdfcc','#dedce3','#ffe2d6','#838aae','#ffcaab','#ffdcc4','#7a95b4',.95],
+    ['#3986bd','#d9f1fc','#c6dfea','#e8f5ff','#839fc2','#fff3db','#d5edf4','#7eabc9',1],
+    ['#52579a','#ffb58d','#cda5af','#ffcfbf','#70649a','#ffd99b','#ffc0aa','#6f74a7',.96],
+    ['#0a183a','#395681','#284575','#8eb7eb','#475c8c','#bfdfff','#395473','#142746',.98]]
+];
+
+export function seasonalLight(season,light) {
+  return (daylightGrades[season]||daylightGrades[1])[light]||daylightGrades[1][2];
+}
+
 export function localWeather(x,z){
   const grove=1-smooth(8,30,Math.hypot(x-87,z+82));
   const shore=Math.max(1-smooth(6,18,Math.hypot(x+74,z+52)),
@@ -15,9 +44,9 @@ export function localWeather(x,z){
 export function createDaylight(park,rig){
   const dome=rig.horizon.userData.skyUniforms,atmo=park.atmo;
   const colors=[dome.top.value,dome.bottom.value,dome.sunColor.value,rig.fill.color,rig.fill.groundColor,
-    rig.key.color,park.scene.fog.color,atmo.mistColor.value,atmo.coolMist.value,atmo.sunColor.value,atmo.skyColor.value];
+    rig.key.color,park.scene.fog.color,atmo.mistColor.value,atmo.coolMist.value,atmo.sunColor.value,atmo.skyColor.value,park.scene.background];
   const values=[[rig.fill,'intensity'],[rig.key,'intensity'],[dome.night,'value'],[dome.dusk,'value'],
-    [dome.twilight,'value'],[dome.milkyWay,'value'],[atmo.night,'value'],[atmo.sssStrength,'value'],[atmo.rimStrength,'value']];
+    [dome.twilight,'value'],[dome.milkyWay,'value'],[dome.winter,'value'],[dome.cloudShape,'value'],[atmo.night,'value'],[atmo.sssStrength,'value'],[atmo.rimStrength,'value']];
   const sun=dome.sun.value;
   const capture=()=>({colors:colors.map(c=>c.clone()),values:values.map(([o,k])=>o[k]),sun:sun.clone(),density:rig.baseFogDensity});
   let from=null,to=null,start=0;
@@ -41,7 +70,7 @@ export function createDaylight(park,rig){
     },
     tick(){
       if(!from)return;
-      const t=smooth(0,1.2,(park.elapsed||0)-start);
+      const t=smooth(0,1.5,(park.elapsed||0)-start);
       if(t>=1||park.soft||(park.elapsed||0)<start){clear();return;}
       for(let i=0;i<colors.length;i++)colors[i].lerpColors(from.colors[i],to.colors[i],t);
       for(let i=0;i<values.length;i++)values[i][0][values[i][1]]=mix(from.values[i],to.values[i],t);

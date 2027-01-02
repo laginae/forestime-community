@@ -64,7 +64,7 @@ export function normalizeFeatureFlags(raw) {
     projectMarkers: raw.projectMarkers !== false,
     replayUi: raw.replayUi !== false,
     coachEnabled: raw.coachEnabled !== false,
-    coachPreviewUnreviewed: false
+    coachPreviewUnreviewed: raw.coachPreviewUnreviewed === true
   };
 }
 

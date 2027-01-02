@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 import * as T from './three.module.min.js';
 import {Batch,TAU,rgb,disposeGroup} from './geometry.js';
-import {track,terrain,riverS,streamY,lakeY,clamp,random,dwellings} from './atlas.js';
+import {sanctuaryZ, track,terrain,riverS,streamY,lakeY,clamp,random,dwellings} from './atlas.js';
 import {haloMap} from './craft.js';
-import {sanctuaryDefs,sanctuaryFloorY} from './sanctuaries.js';
 import {isPointVisibleInCamera,isAttachedToScene,pruneWildlifeRegistry,triggerValleyBirdLift,createSkyCranes} from './wildlife.js';
 
 export const keepsakeList=[
@@ -211,7 +210,22 @@ export class Delight{
       this.skyCranes=null;
     }
   }
+  // 飞行火花通常刚好在急转时第一次出现。空模板不生成粒子，也不绘制或上传顶点。
+  // 只让渲染器持有一份共用着色程序，避免上次粒子消失后下次又同步编译。
+  warmFlightBurst(){
+    if(this._airBurst)return this._airBurst;
+    const {pts}=makeBurstPoints(0,'#ffffff',46,true);
+    pts.visible=false;
+    pts.name='FlightBurstPrewarm';
+    this.root.add(pts);
+    return this._airBurst=pts;
+  }
   resetWorld(){
+    if(this._airBurst){
+      this._airBurst.removeFromParent();
+      this._airBurst.geometry.dispose();this._airBurst.material.dispose();
+      this._airBurst=null;
+    }
     this.shakes=[];
     for(const b of this.bursts){b.pts.removeFromParent();b.pts.geometry.dispose();b.mat.dispose();}
     this.bursts=[];
@@ -232,7 +246,7 @@ export class Delight{
   }
   burst(x,y,z,colorHex,count=24,opts={}){
     // 天门绝壁敲钟爆发时同步抬升远谷鸟群，静音状态下同样有明确视觉回响
-    if(colorHex==='#ffe48f'&&count>=40&&Math.hypot(x-37.2,z+94.2)<6){
+    if(colorHex==='#ffe48f'&&count>=40&&Math.hypot(x-37.2,z-sanctuaryZ(-94.2))<6){
       triggerValleyBirdLift(this.park,x,z);
     }
     const {pts,pos,mat}=makeBurstPoints(count,colorHex,opts.size||46,!!opts.additive);
@@ -314,7 +328,7 @@ export class Delight{
     this.ripples.push({mesh,mat,age:0,life,maxR:clampedMax});
   }
   // W28(d) 水镜樱瓣飘落与严格钳制在池内的微小波纹环（永不越岸）
-  spawnMirrorPetalRipples(cx=-38.5,waterY=0,cz=-29.8,count=7,season=1){
+  spawnMirrorPetalRipples(cx=-38.5,waterY=0,cz=sanctuaryZ(-29.8),count=7,season=1){
     const p=this.park;
     const rand=this._obsRand||Math.random;
     const col=season===4?'#eaf6ff':season===3?'#f8cf5c':season===2?'#b6ecc4':'#ffb7d0';
@@ -400,11 +414,11 @@ export class Delight{
     }
 
     // (d) 绯樱水镜花廊：校验水镜池面真实处于相机前方视锥内（背对水池绝不触发），触发樱瓣落水+限界涟漪环
-    if(Math.hypot(p.x+38.5,p.z+29.8)<12.5&&canFire('mirror')){
-      const baseY=sanctuaryFloorY(-38.5,-29.8,p.total);
+    if(Math.hypot(p.x+38.5,p.z-sanctuaryZ(-29.8))<12.5&&canFire('mirror')){
+      const baseY=terrain(-38.5,sanctuaryZ(-29.8),p.total)+.08;
       const waterY=baseY+.065;
-      const visiblePool=isPointVisibleInCamera(cam,-38.5,waterY+.35,-29.8,{maxDist:18.5})||
-        isPointVisibleInCamera(cam,-34.8,waterY+.20,-29.8,{maxDist:16.5});
+      const visiblePool=isPointVisibleInCamera(cam,-38.5,waterY+.35,sanctuaryZ(-29.8),{maxDist:18.5})||
+        isPointVisibleInCamera(cam,-34.8,waterY+.20,sanctuaryZ(-29.8),{maxDist:16.5});
       if(visiblePool){
         const winter=p.season===4,autumn=p.season===3,summer=p.season===2;
         const msg=winter?'自然观察 · 几片细雪落在水镜池面，漾开一圈圈极浅的微纹':
@@ -412,7 +426,7 @@ export class Delight{
           summer?'自然观察 · 微风吹落嫩叶点在水镜上，池心荡开一圈轻漪':
           '自然观察 · 几瓣早春樱花轻落水镜池面，漾开一圈圈细小波纹';
         fire('mirror',msg,()=>{
-          this.spawnMirrorPetalRipples(-38.5,waterY,-29.8,p.quality===1?4:7,p.season);
+          this.spawnMirrorPetalRipples(-38.5,waterY,sanctuaryZ(-29.8),p.quality===1?4:7,p.season);
         });
         return;
       }
@@ -443,13 +457,13 @@ export class Delight{
 
     // 水岸微漪观察：同样严格要求水面落点在当前相机视锥内
     const nearLake=p.total>=365&&p.x<-7&&Math.abs(p.z+55)<6.5;
-    const nearFalls=Math.hypot(p.x-21.5,p.z+22.2)<9.8;
+    const nearFalls=Math.hypot(p.x-21.5,p.z-sanctuaryZ(-22.2))<9.8;
     const nearCreek=p.total>=50&&Math.abs(-p.z-21)<5.5&&Math.abs(p.x-track(-p.z))<4.5;
     if((nearLake||nearFalls||nearCreek)&&canFire('shore')){
       const nightOrDusk=p.light>=3;
       const rx=nearLake?-20.2:nearFalls?19.6:p.x+1.2;
-      const rz=nearLake?-55.0:nearFalls?-22.2:-riverS(rx);
-      const ry=(nearLake?lakeY:streamY)+.35;
+      const rz=nearLake?-55.0:nearFalls?sanctuaryZ(-22.2):-riverS(rx);
+      const ry=(nearLake?lakeY:nearFalls?streamY+.02:streamY)+.35;
       if(isPointVisibleInCamera(cam,rx,ry,rz,{maxDist:18})){
         const msg=nightOrDusk?'自然观察 · 水面泛起轻漪，几尾萤火正贴着水光翩然掠过':
           '自然观察 · 碧波漾开微纹，薄翅蜻蜓在水岸轻点又飞远';
@@ -494,7 +508,7 @@ export class Delight{
   skipStone(site){
     const p=this.park;
     const isLake=site==='lake',isFalls=site==='waterfall';
-    const waterY=isLake?lakeY:streamY;
+    const waterY=isLake?lakeY:isFalls?streamY+.02:streamY;
     const bounces=2+Math.floor(Math.random()*4);
     let sx=p.x,sz=p.z,dx,dz;
     if(isLake){
@@ -502,7 +516,7 @@ export class Delight{
       const ang=Math.PI+(Math.random()-.5)*.78;
       dx=Math.cos(ang);dz=Math.sin(ang);
     }else if(isFalls){
-      sx=17.4;sz=-22.2;
+      sx=17.4;sz=sanctuaryZ(-22.2);
       dx=.94;dz=(Math.random()-.5)*.28;
       const len=Math.hypot(dx,dz);dx/=len;dz/=len;
     }else{
@@ -535,9 +549,9 @@ export class Delight{
   }
   launchWaterLantern(site){
     const p=this.park;
-    const isLake=site==='lake'||site==='sakura';
+    const isLake=site==='lake'||site==='sakura',isFalls=site==='waterfall';
     const isCoast=site==='coast',isWetland=site==='wetland';
-    const waterY=isCoast?-0.52:isWetland?-0.38:isLake?lakeY:streamY;
+    const waterY=isCoast?-0.52:isWetland?-0.38:isLake?lakeY:isFalls?streamY+.02:streamY;
     const g=new T.Group(),b=new Batch(119);
     b.tube(0,.02,0,.22,.04,.20,'#6e472d',8);
     for(let i=0;i<6;i++){
@@ -565,8 +579,8 @@ export class Delight{
       const ang=Math.PI+(Math.random()-.5)*.9;
       vx=Math.cos(ang)*.34;vz=Math.sin(ang)*.34;
     }else if(site==='waterfall'){
-      x=19.8;z=-22.2+(Math.random()-.5)*1.2;
-      vx=-.32;vz=(Math.random()-.5)*.12;
+      x=19.8;z=sanctuaryZ(-22.2)+(Math.random()-.5)*1.2;
+      vx=-.025;vz=(Math.random()-.5)*.072;
     }else{
       const dir=Math.sin(p.yaw)>=0?1:-1;
       x=p.x+dir*1.6;z=-riverS(x);
@@ -638,16 +652,16 @@ export class Delight{
       {x:track(6.8)-2.4,z:-6.8},
       {x:track(12.8)+3.2,z:-12.8},
       {x:-7.8,z:-27.2},
-      {x:16.8,z:-7.2},
-      {x:-14.6,z:-9.8},
-      {x:18.2,z:-27.4},
-      {x:15.4,z:-31.2},
-      {x:14.2,z:-49.8},
-      {x:32.8,z:-30.5},
-      {x:-29.8,z:-29.8},
-      {x:-28.5,z:-84.0},
-      {x:-33.0,z:-98.5},
-      {x:-6.8,z:-40.0,sky:true}
+      {x:16.8,z:sanctuaryZ(-7.2)},
+      {x:-14.6,z:sanctuaryZ(-9.8,'observatory')},
+      {x:18.2,z:sanctuaryZ(-27.4)},
+      {x:15.4,z:sanctuaryZ(-31.2)},
+      {x:14.2,z:sanctuaryZ(-49.8)},
+      {x:32.8,z:sanctuaryZ(-30.5,'meadow')},
+      {x:-29.8,z:sanctuaryZ(-29.8)},
+      {x:-28.5,z:sanctuaryZ(-84.0)},
+      {x:-33.0,z:sanctuaryZ(-98.5)},
+      {x:-6.8,z:sanctuaryZ(-40.0),sky:true}
     ];
     if(p.total>=50)spots.push({x:track(14.3)+2.2,z:-14.3},{x:track(27.5)-2.3,z:-27.5});
     if(p.total>=200)spots.push({x:track(41.5)+3.2,z:-41.5});

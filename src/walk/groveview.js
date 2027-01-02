@@ -5,7 +5,7 @@
 
 import * as T from './three.module.min.js';
 import {track, terrain, tileLength, dateText, clamp} from './atlas.js';
-import {Batch, naturalMaterial, rgb, tint, disposeGroup} from './geometry.js';
+import {Batch, naturalMaterial, rgb, tint, disposeGroup, disposeMaterial} from './geometry.js';
 import {macroTerrainY} from './openworld.js';
 import {
   STAGE_HIDDEN,
@@ -1167,6 +1167,8 @@ export class GroveViewManager {
       }
     }
 
+    // 成长和时光回溯的变更已集中到这里，无须每次渲染再遍历铭牌。
+    chunk.refreshPlates?.();
     return (visualChanged ? 1 : 0) | (shadowChanged ? 2 : 0);
   }
 
@@ -1418,7 +1420,7 @@ export class GroveViewManager {
     }
     if(chunk.leaves){
       const mesh=chunk.leaves;mesh.removeFromParent();mesh.dispose();
-      mesh.geometry.dispose();mesh.material.dispose();chunk.leaves=null;
+      mesh.geometry.dispose();disposeMaterial(mesh.material);chunk.leaves=null;
     }
     this.chunks.delete(parent);
     const idx = this._chunkList.indexOf(chunk);

@@ -320,7 +320,7 @@ static partial class JournalOffscreenTests
             Grid content = (Grid)((ScrollViewer)((Border)popup.Content).Child).Content;
             Expander fold = content.Children.OfType<Expander>().Single();
             Check(fold.Visibility == Visibility.Visible && fold.IsExpanded && !popup.IsVisible, "completion editor opens expanded by default in the original reminder");
-            fold.IsExpanded = true; StackPanel body = (StackPanel)fold.Content; TextBox box = body.Children.OfType<TextBox>().Single(); box.Text = "完成结果段第一轮批注。";
+            fold.IsExpanded = true; StackPanel body = (StackPanel)(fold.Content is ScrollViewer ? ((ScrollViewer)fold.Content).Content : fold.Content); TextBox box = body.Children.OfType<TextBox>().Single(field=>field.Name=="FinishNoteResult"); box.Text = "完成结果段第一轮批注。";
             Render(popup, Path.Combine(output, "finish-note.png"));
             ContentControl checks = body.Children.OfType<ContentControl>().Single(c => c.Name == "FinishChecklist");
             CheckBoxClick(Visuals<CheckBox>(checks).First(b => b.DataContext is PlanItem), true);
@@ -503,10 +503,20 @@ static partial class JournalOffscreenTests
         }, true);
     }
 
-    static int MainCore(string output, bool upgradeOnly)
+    static int MainCore(string output, bool upgradeOnly, bool onlyPlanner, bool onlyReview)
     {
         Directory.CreateDirectory(output);
         Application app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        if(onlyReview){
+            DigestControls(app,output);
+            KeyTestControls(app,output);
+            Console.WriteLine("PASS: "+checks+" evidence and credential UI checks.");
+            return 0;
+        }
+        if(!upgradeOnly&&!onlyPlanner)CheckScope.PreviewOnly(app,output);
+        PlannerWindows(app,output);
+        FutureWindows(app,output);
+        if (onlyPlanner) { Console.WriteLine("PASS: " + checks + " planner checks."); return 0; }
         WalkControls(app, output);
         DiaryClipboardControls(app, output);
         Upgrade119(app, output);
@@ -593,7 +603,7 @@ static partial class JournalOffscreenTests
     [STAThread]
     static int Main(string[] args)
     {
-        try { return MainCore(args[0], args.Length > 1 && args[1] == "upgrade"); }
+        try { return MainCore(args[0], args.Length > 1 && args[1] == "upgrade", args.Length > 1 && args[1]=="planner",args.Length>1&&args[1]=="review"); }
         catch (Exception ex) { Console.Error.WriteLine("FAIL: " + ex); return 1; }
     }
 }

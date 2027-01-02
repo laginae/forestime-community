@@ -130,33 +130,33 @@ static partial class JournalOffscreenTests
             Click(E<Button>(main, "BreakButton")); var begin = store.Load();
             var category = E<ComboBox>(main, "CategoryPicker");
             Check(begin.Timer.IsBreak && E<StackPanel>(main, "NextWorkPanel").Visibility == Visibility.Visible && category.IsEnabled, "rest exposes next category and name");
-            E<TextBox>(main, "NextWorkName").Text = "阅读储能文献"; E<TextBox>(main, "NextWorkPlan").Text = "读方法部分\n整理一条批注";
+            E<TextBox>(main, "NextWorkName").Text = "阅读园艺手册"; E<TextBox>(main, "NextWorkPlan").Text = "读方法部分\n整理一条批注";
             category.SelectedIndex = 2;
             resting = store.Load();
-            Check(resting.NextWork.Category == 2 && resting.NextWork.Name == "阅读储能文献" && resting.NextWork.Plan.Contains("方法"), "queued type, name and plan persisted");
+            Check(resting.NextWork.Category == 2 && resting.NextWork.Name == "阅读园艺手册" && resting.NextWork.Plan.Contains("方法"), "queued type, name and plan persisted");
             Check(resting.Work.Category == 3 && resting.Timer.DeadlineTicks == begin.Timer.DeadlineTicks && resting.Notebook.Active.Id == original.Id &&
                 resting.Notebook.Active.Plan == "检查重复运行" && resting.Notebook.Active.WorkTicks == begin.Notebook.Active.WorkTicks,
                 "preparing work preserves current rest, suspended identity, work accounting and plan");
             Render(main, Path.Combine(output, "next-work.png"));
             Click(E<Button>(main, "BreakButton")); var resumed = store.Load();
             Check(!resumed.Timer.IsBreak && resumed.Notebook.Active.Id == original.Id && resumed.Work.Category == 3 &&
-                resumed.NextWork.Name == "阅读储能文献" && category.SelectedIndex == 3, "resume original and keep queued work");
+                resumed.NextWork.Name == "阅读园艺手册" && category.SelectedIndex == 3, "resume original and keep queued work");
             Click(E<Button>(main, "ResetButton"));
-            Check(E<TextBox>(main, "TaskNameBox").Text == "阅读储能文献" && E<TextBox>(main, "TimerPlanBox").Text.Contains("批注") && category.SelectedIndex == 2,
+            Check(E<TextBox>(main, "TaskNameBox").Text == "阅读园艺手册" && E<TextBox>(main, "TimerPlanBox").Text.Contains("批注") && category.SelectedIndex == 2,
                 "queued values visible before the next ordinary start");
             Click(E<Button>(main, "StartButton")); var next = store.Load();
-            Check(next.Notebook.Active.Title == "阅读储能文献" && next.Notebook.Active.StartCategory == 2 && next.Notebook.Active.Plan.Contains("方法") &&
+            Check(next.Notebook.Active.Title == "阅读园艺手册" && next.Notebook.Active.StartCategory == 2 && next.Notebook.Active.Plan.Contains("方法") &&
                 next.NextWork == null && next.Notebook.Entries.Count == 2 && next.Work.Category == 2, "normal start consumes queue once");
         });
         WithController(app, Path.Combine(output, "rest-draft-reopen"), resting, delegate(DesktopController owner, Window main, StateStore store) {
-            Check(E<TextBox>(main, "NextWorkName").Text == "阅读储能文献" && E<ComboBox>(main, "CategoryPicker").SelectedIndex == 2, "reopen mid-break restores queued fields");
+            Check(E<TextBox>(main, "NextWorkName").Text == "阅读园艺手册" && E<ComboBox>(main, "CategoryPicker").SelectedIndex == 2, "reopen mid-break restores queued fields");
             var flags = BindingFlags.NonPublic | BindingFlags.Instance;
             var make = typeof(DesktopController).GetMethod("BuildReminderWindow", flags);
             Window reminder = (Window)make.Invoke(owner, new object[]{ false });
             Render(reminder, Path.Combine(output, "prepared-reminder.png"));
             var launch = Visuals<Button>((FrameworkElement)reminder.Content).Single(b => b.Name == "ReminderNextWork");
             Click(launch); var result = store.Load();
-            Check(result.Notebook.Latest.Title == "阅读储能文献" && result.Notebook.Latest.StartCategory == 2 &&
+            Check(result.Notebook.Latest.Title == "阅读园艺手册" && result.Notebook.Latest.StartCategory == 2 &&
                 result.Notebook.Entries[0].Outcome == NoteOutcome.EndedEarly && result.Timer.SuspendedWork == null, "rest reminder starts prepared task instead of resuming interrupted session");
             reminder.Close();
         });

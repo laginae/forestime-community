@@ -68,6 +68,8 @@ namespace Forestime
             };
             C<Button>("BrowsePending").Click += delegate { OpenIdeaInbox(); };
             C<Button>("RestReminderList").Click += delegate { OpenReminders(); };
+            C<Button>("FocusAlerts").Click+=delegate{OpenReminders();};
+            C<Button>("FocusOptions").Click+=delegate{focusMore=!focusMore;UpdateWorkspace();};
             WireProjectWorkspace();
         }
 
@@ -75,13 +77,14 @@ namespace Forestime
 
         void WireProjectWorkspace()
         {
+            C<Button>("NextMovement").Click+=delegate{BrowseNextMovement();};
             var coachBtn = C<Button>("BreakCoach");
             if (coachBtn != null)
             {
-                if (coachHost.PersonalUse)
+                if (coachHost.TrainingEnabled)
                 {
                     coachBtn.Content = "锻炼 · 跟练";
-                    coachBtn.ToolTip = "选择个人跟练或安静计时，休息倒计时照常继续";
+                    coachBtn.ToolTip = "选择实验跟练或安静计时，休息倒计时照常继续";
                 }
                 coachBtn.Click += delegate { OpenCoachRest(true); };
             }
@@ -396,8 +399,10 @@ namespace Forestime
             C<Button>("LiveAddPlan").IsEnabled = hasText;
         }
 
+        bool focusMore;
         void UpdateWorkspace()
         {
+            RefreshMovement();
             bool live = engine.CanTakeBreak;
             var entry = live ? Notes.Active : null;
             bool withPlan = entry != null && Notes.Enabled && !Notes.HidePlan;
@@ -431,6 +436,26 @@ namespace Forestime
                 if (rows.ItemsSource != entry.ReviewItems) rows.ItemsSource = entry.ReviewItems;
             }
             else rows.ItemsSource = null;
+            bool compact=live&&engine.Mode==TimerMode.Countdown;
+            if(!compact)focusMore=false;
+            var expand=C<Button>("FocusOptions");
+            expand.Visibility=compact?Visibility.Visible:Visibility.Collapsed;
+            expand.Content=focusMore?L("收起提示与历史  ︿","Hide sound & history  ︿"):L("提示音与最近提醒  ﹀","Sound & history  ﹀");
+            var visible=compact&&!focusMore?Visibility.Collapsed:Visibility.Visible;
+            C<Grid>("SoundPanel").Visibility=engine.Mode==TimerMode.Stopwatch?Visibility.Collapsed:visible;
+            C<CheckBox>("GentleAlerts").Visibility=engine.Mode==TimerMode.Stopwatch?Visibility.Collapsed:visible;
+            C<Grid>("RecentAlertsGrid").Visibility=visible;
+            C<StackPanel>("FocusShelf").Visibility=visible==Visibility.Collapsed?Visibility.Visible:Visibility.Collapsed;
+            if(compact&&!focusMore){
+                var item=withPlan?entry.ReviewItems.FirstOrDefault(x=>x.Included&&!x.Done):null;
+                int count=withPlan?entry.ReviewItems.Count(x=>x.Included&&!x.Done):0;
+                var title=C<TextBlock>("FocusShelfNext");
+                C<TextBlock>("FocusShelfLabel").Text=item!=null?L("下一件小事","Next step"):L("正在专注","Current focus");
+                title.Text=item!=null?item.Text:!String.IsNullOrWhiteSpace(engine.TaskName)?engine.TaskName:L("这一轮，专注一件事","One thing at a time");
+                title.ToolTip=title.Text;
+                C<TextBlock>("FocusShelfDetail").Text=count>0?L("本轮还剩 ","Remaining this round · ")+count+L(" 项"," steps"):
+                    L("临时想法可记到随手记，休息时再看。","Capture ideas here and revisit them on your break.");
+            }
             var last = Notes.AtCompletion(engine);
             bool summary = last != null && last.Mode != TimerMode.Alarm && Notes.Enabled && !Notes.HideFinish;
             C<Border>("RecentRoundBox").Visibility = summary ? Visibility.Visible : Visibility.Collapsed;

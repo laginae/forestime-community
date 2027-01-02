@@ -113,6 +113,51 @@ progress::-webkit-progress-value{background:#b3d889}
  #openReplay span,#petTopBtn span{display:none}
  #openReplay,#petTopBtn{padding:8px 9px}
 }
+/* 异境 v2 */
+.worldPortal .portalSheet{width:min(880px,95vw);padding:18px 24px;overscroll-behavior:contain;scrollbar-width:thin;color-scheme:dark;scrollbar-color:#6c9083 #173733}
+.worldPortal .portalFoot{margin-top:9px;align-items:center}
+.worldPortal .portalImport{background:#dbedce;color:#274940;font-weight:600}
+.worldPortal .portalImport:hover{background:#f6f4d3}
+.worldPortal .portalCount{margin-left:auto;font-variant-numeric:tabular-nums}
+.worldPortal .worldStatus{display:block;margin:8px 0 14px;max-width:100%;overflow-wrap:anywhere}
+.worldPortal .worldCardTitle{align-items:baseline;gap:6px}
+.worldPortal .worldCardTitle b,.worldLabel b,.worldLabel small,.worldCard.disabledWorld b{overflow-wrap:anywhere;white-space:normal}
+.worldPortal .worldCardTitle small{white-space:nowrap}
+.worldPortal .worldFacts{margin:0 15px 4px;padding-top:8px;border-top:1px solid #d2dfd128}
+.worldPortal .worldFacts small{display:block;overflow-wrap:anywhere;color:#e5ebd9}
+.worldPortal .worldFacts .worldAuthor{color:#efcf90}
+.worldPortal .worldCost{display:flex;align-items:center;gap:10px;margin-top:6px}
+.worldPortal .worldCost meter{flex:1;max-width:152px;min-width:0;accent-color:#cce3a6}
+.worldPortal .worldCost meter::-webkit-meter-optimum-value{background:#96c8aa}
+.worldPortal .worldPending{grid-column:1/-1;border-color:#edce8888;background:linear-gradient(128deg,#7c95602b,#e2d9a714);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+.worldPortal .worldPending .worldArt{grid-column:1;grid-row:1}
+.worldPortal .worldPending .worldFacts{grid-column:1;grid-row:2}
+.worldPortal .worldPending .worldLimits{grid-column:1;grid-row:3}
+.worldPortal .worldPending .worldRow{grid-column:2;grid-row:3;padding:5px 16px 14px;align-self:end}
+.worldPortal .worldPlan{display:flex;align-items:center;gap:16px;justify-content:center;padding:15px;grid-column:2;grid-row:1/3;align-self:center}
+.worldPortal .worldPlan canvas{display:block;width:41%;height:auto;border-radius:50%;max-width:155px;box-shadow:0 4px 18px #142127a1}
+.worldPortal .worldStops{display:flex;flex:1;gap:5px;flex-direction:column;min-width:0}
+.worldPortal .worldStops small{font-weight:600;color:#ffdfa0}
+.worldPortal .worldStops button{padding:5px 8px;font-size:12px;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.worldPortal .otherBar .worldLabel{min-width:0;max-width:min(42vw,310px)}
+.worldPortal .otherBar button,.worldPortal .otherBottom button{white-space:nowrap}
+@media(max-width:670px){
+ .worldPortal .portalSheet{padding:14px}
+ .worldPortal .worldPending{display:block}
+ .worldPortal .worldPlan{padding:2px 15px 13px}
+ .worldPortal .worldPending .worldRow{padding-top:0}
+ .worldPortal .portalCount{margin-left:0}
+ .worldPortal .otherBottom{padding:6px 5px;bottom:7px}
+ .worldPortal .otherBottom small{text-align:center;line-height:1.4}
+ .worldPortal .otherBar{top:7px;padding:5px 8px;gap:5px}
+ .worldPortal .otherBar .worldLabel{max-width:36vw;margin:0}
+ .worldPortal .otherBar button,.worldPortal .otherBottom button{font-size:12px;padding:5px 7px}
+}
+@media(max-height:445px){.worldPortal .otherBottom small{display:none}.worldPortal .portalSheet{padding:12px}.worldPortal .otherBar .worldLabel small{display:none}}
+.worldPortal .worldMaterials{display:flex;gap:6px;margin:6px 0;flex-wrap:wrap}
+.worldPortal .worldMaterials button{font-size:12px;padding:4px 10px}
+.worldPortal .worldMaterials button[aria-pressed=true]{background:#ffe4a6;color:#233f33}
+/* 异境 v2 结束 */
 @media(max-width:1080px){
  body.hud-calm .identity{max-width:248px}
 }
@@ -258,6 +303,7 @@ h2.compact{margin:11px 0 4px}
 #photo{right:82px}
 #postcard{right:140px}
 body.capturing #hud,body.capturing #restore{visibility:hidden!important}
+body.capturing #scene:focus-visible{outline:none!important;box-shadow:none!important}
 #hud[inert] #photo,#hud[inert] #postcard{visibility:hidden}
 .promptRow{display:flex;align-items:center;justify-content:flex-end;align-self:flex-end;margin-right:10px;gap:8px;flex-wrap:wrap;max-width:min(420px,calc(54vw - 16px))}
 .promptRow .chip{padding:6px 13px;font-size:12.5px}
@@ -453,6 +499,11 @@ body.rest-ending #timer{border-color:#ffdf94aa;box-shadow:0 0 18px #ffd77844}
 .row.qualityRow button[data-quality-tier="3"]{border-color:#ffe3a844;color:#fff4dc}
 .row.qualityRow button[data-quality-tier="3"][aria-pressed=true]{background:linear-gradient(120deg,#ffe4a8,#d9f0be);color:var(--ink);border-color:#fff2cc88}
 .qualityHint,.weatherHint,.atmosphereNote{font-size:12px;margin:0 0 12px;color:var(--fade);line-height:1.55}
+.clarityOptions{border:1px solid #cbffec24;border-radius:13px;padding:10px 12px;margin:2px 0 13px;background:#08201b44}
+.clarityOptions summary{color:var(--mint);cursor:pointer;font-size:13px}
+.clarityOptions .row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.clarityOptions button{font-size:12px;min-height:36px;padding:6px 2px;white-space:normal;line-height:1.35}
+.clarityOptions .qualityHint{margin-bottom:1px}
 .row.weatherRow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:6px 0 8px}
 .row.weatherRow button{padding:7px 6px;font-size:12.5px;min-height:34px;border-radius:11px;border:1px solid transparent;text-align:center}
 .row.weatherRow button[data-weather="5"]{border-color:#9de8dc48;color:#e8fff9}
@@ -2393,6 +2444,15 @@ body.rest-ending #hud #quickBreak,#hud.flying #quickBreak,#hud:has(.more-open) #
 .journeyBtn:hover{background:#ffffff25}
 #memoryBack,#journeyTree{color:#ffe0a3;background:#f4c27e20}
 #memoryLatest{color:var(--mint)}
+#groveBar .memorialSite{width:auto;max-width:160px;color:#ffe4ae;background:#33523c;border-color:#f1cd872f;font-size:12px}
+#groveBar .memorialBar{display:flex;flex-wrap:wrap;align-items:center;gap:5px;font-size:12px}
+#groveBar .memorialBar[hidden],#groveBar .memorialSite[hidden],#groveBar .memorialBar button[hidden]{display:none}
+#groveBar .memorialBar span{color:#d2ebcf}
+#groveBar .memorialBar button,#groveBar .memorialBar select{min-height:29px;font-size:12px;border-radius:9px;padding:4px 8px;color:#fff7eb;background:#3a594d;border:1px solid #9fce9b42}
+#groveBar .memorialBar button:not(:disabled):hover{background:#547666}
+#groveBar .memorialBar button:disabled{opacity:.55}
+#groveBar .memorialBar select,#groveBar .memorialSite{color-scheme:dark}
+#groveBar .memorialBar button:nth-last-child(2){background:#f4d598;color:#243c2c}
 .journeyHint{font-size:12px;color:#f7e8c2;margin-left:auto;line-height:1.45}
 #groveBar .groveSummary{line-height:1.55}
 .growthSteps{display:flex;gap:4px;margin:4px 0 6px}
@@ -2608,6 +2668,7 @@ dialog.yearbook:not([open]){display:none}
 .ybProof>*+*{margin-top:10px!important}
 .ybCheck input{accent-color:#35694f;width:17px;height:17px}
 .yearbook .ybPaper{white-space:pre-wrap;resize:vertical;cursor:text;padding:18px;min-height:138px;background:#fffdf7;font-size:17px;line-height:1.8;user-select:text}
+.yearbook .ybDate{font:inherit;color:inherit;background:#fffdf7;border:1px solid rgba(53,85,65,.24);border-radius:8px;padding:5px 9px}
 .ybVerse{border-left:3px solid #b98645;padding-left:18px;font:700 23px/1.65 "SimSun",serif;color:var(--ybInk);overflow-wrap:anywhere}
 .ybMute{opacity:.45;letter-spacing:.12em}
 .ybPositions button{flex:1}
@@ -2647,6 +2708,74 @@ dialog.yearbook:not([open]){display:none}
   #coachLayer .lessonTabs button { font-size:12px; padding-inline:3px }
 }
 @media(max-width:460px) { #coachLayer .taijiSheet ol { grid-template-columns:1fr } }
+
+/* 实验跟练的节奏、分组与短句提示。播放时沿用同一侧边字幕区域。 */
+#coachLayer .coachShelf, #coachLayer .coachPace, #coachLayer .postureOptions {display:flex;align-items:center;gap:8px}
+#coachLayer .coachShelf {justify-content:space-between;flex-wrap:wrap}
+#coachLayer .coachPace {font-size:12px;line-height:1.3;color:#526b5b;white-space:nowrap}
+#coachLayer .paceSelect {min-width:76px;border:1px solid #c6d8c6;background:#f3f8ed;color:#285039;border-radius:10px;box-shadow:none;font:600 14px/1.3 "Segoe UI",sans-serif;cursor:pointer;padding:5px 6px;font-variant-numeric:tabular-nums}
+#coachLayer .paceSelect:disabled {cursor:default;opacity:.75}
+#coachLayer .coachBottom .coachPace {color:#cfe4d7}
+#coachLayer .coachBottom .paceSelect {border-color:#e7ffda56;color:#eaffdd;background:#224938}
+#coachLayer .coachBottom .paceSelect option {color:white;background:#224938}
+#coachLayer .coachBottom .coachNext {min-width:0;flex:1;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+#coachLayer .postureOptions {margin:-2px 0 8px;gap:12px}
+#coachLayer .postureOptions button,#coachLayer .coachMemory button {border:0;background:transparent;color:#486753;box-shadow:none;min-height:28px;padding:3px 5px;border-radius:4px;font-size:13px}
+#coachLayer .postureOptions button[aria-pressed=true] {font-weight:650;color:#27583e;box-shadow:0 2px 0 #699577;border-radius:0}
+#coachLayer .lessonText b {font-size:14px;line-height:1.45}
+#coachLayer .lessonText {min-width:0}
+#coachLayer .practiceMenu {scrollbar-color:#b2c5ab transparent;scrollbar-width:thin}
+#coachLayer .paceLimit {display:block;font-size:12px;text-align:left;color:#526b5b;margin-bottom:9px}
+#coachLayer .coachMemory {text-align:left}
+#coachLayer .coachMemory[open] {flex-basis:100%;border-bottom:1px solid #d9e5d3;padding-bottom:10px}
+#coachLayer .coachMemory[open]+.coachPace {margin-left:auto}
+#coachLayer .coachMemory summary {cursor:pointer;color:#41644b;font-size:13px;font-weight:600}
+#coachLayer .coachMemory p {margin:7px 0;font-size:12px}
+#coachLayer .memoryGrid {display:flex;gap:5px;flex-wrap:wrap}
+#coachLayer .coachMemory .reviewLesson {background:#e6eedf;border-radius:8px;padding:5px 9px}
+#coachLayer .coachMemory .forgetLessons {margin-top:6px;color:#864e30}
+#coachLayer .coachCheer {font-size:clamp(15px,1.35vw,19px);font-weight:600;line-height:1.45;letter-spacing:.01em;text-wrap:balance;color:#ffe19d;margin-top:10px;border-top:1px solid #e7eaba4d;padding-top:9px}
+#coachLayer .coachCheer:empty {display:none}
+#coachLayer .coachCheer.guideLine {
+  color:#e0f9cc; text-wrap:pretty; overflow-wrap:anywhere; letter-spacing:0;
+  font-size:clamp(14px,1.25vw,18px); line-height:1.4;
+}
+#coachLayer .coachCheer.guideLine::before {
+  content:""; display:inline-block; vertical-align:.15em; margin-right:.64em;
+  background:currentColor; width:3px; height:.7em; border-radius:3px;
+  box-shadow:-4px 0 0 -1px currentColor,4px 0 0 -1px currentColor;
+}
+@media(max-width:900px),(max-height:560px){
+  #coachLayer .coachCheer.guideLine {font-size:13px; line-height:1.3}
+}
+@media(forced-colors:active){#coachLayer .coachCheer.guideLine{color:CanvasText}}
+#coachLayer .coachPace select:focus-visible,#coachLayer .coachMemory summary:focus-visible {outline:2px solid #90b87b;outline-offset:2px}
+#coachLayer .practiceMenu .coachCheckItem:has(input:checked) {background:#daebd2}
+@media(max-height:660px){
+ #coachLayer .lessonShelfCard .lessonPick {min-height:42px;padding:4px 9px}
+ #coachLayer .lessonShelfCard .lessonStamp {height:29px;width:29px}
+ #coachLayer .lessonShelfCard .lessonText small {display:none}
+ #coachLayer .lessonShelfCard .lessonNote {margin-top:6px}
+ #coachLayer .lessonShelfCard .lessonTabs {margin-bottom:6px}
+ #coachLayer .lessonShelfCard .postureOptions {margin-block:0 5px}
+}
+@media(min-width:870px) and (min-height:620px){
+ #coachLayer .practiceMenu .lessonPick {min-height:50px;padding:6px 10px}
+ #coachLayer .lessonStamp {width:33px;height:33px}
+}
+@media(max-width:920px),(max-height:580px){
+ #coachLayer .coachBottom .coachPace span {display:none}
+ #coachLayer .coachCheer {font-size:14px;padding-top:5px;margin-top:6px}
+ #coachLayer .lessonTabs {margin-bottom:9px}
+ #coachLayer .coachBottom .coachControls{gap:5px}
+}
+@media(max-width:540px){
+ #coachLayer .lessonTabs button {white-space:normal}
+ #coachLayer .lessonPick {gap:7px;padding-inline:8px}
+ #coachLayer .coachBottom .coachControls{justify-content:center}
+ #coachLayer .coachBottom .coachBtn{padding-inline:7px}
+ #coachLayer .paceSelect{min-width:65px}
+}
 
 .yearbook .ybTabs button[aria-pressed=true]{color:#fffbe9;background:var(--ybInk);border-color:var(--ybInk)}
 dialog.yearbook .ybBody h2,dialog.yearbook .ybBody h3,dialog.yearbook .ybBody p{color:var(--ybInk);font-family:inherit}
@@ -2690,6 +2819,11 @@ body.atPortal #hud,body.atPortal #vignette,body.atPortal #warpVeil{visibility:hi
 .portalFoot input[hidden]{display:none}
 .worldRow{justify-content:center;flex-wrap:wrap}
 .worldCard .worldRow{justify-content:flex-end;padding:0 15px 12px}
+.worldLimits{display:block;line-height:1.6;color:#e0efd9;margin:0 15px 12px;font-size:12px}
+.worldCard.disabledWorld{padding:17px;background:#ffffff09;display:flex;flex-direction:column;justify-content:center}
+.worldCard.disabledWorld p{color:#d8e5d9;font-size:13px;line-height:1.6}
+.worldCard.disabledWorld .worldRow{padding:6px 0 0}
+.worldCard .worldRow button:disabled{opacity:.63;cursor:default}
 .otherBar,.otherBottom{position:absolute;padding:9px 11px;max-width:96%;border-radius:16px;box-shadow:0 5px 22px #06171330;background:#102623df;backdrop-filter:blur(9px);cursor:default}
 .otherBar{top:15px;left:2%;flex-wrap:wrap}
 .worldLabel{margin:0 15px 0 3px}.worldLabel b{font-size:16px}.worldLabel small{display:block}
@@ -2698,3 +2832,48 @@ body.atPortal #hud,body.atPortal #vignette,body.atPortal #warpVeil{visibility:hi
 @media(max-width:670px){.worldCards{grid-template-columns:1fr}.portalSheet{padding:14px}.worldPortal button{padding:6px 10px}.otherBottom{gap:5px}.otherBottom small{font-size:11px}.worldCardTitle{margin-top:9px}.worldArt canvas{max-height:100px;object-fit:cover}}
 @media(max-height:500px){.otherBar{top:6px}.otherBottom{bottom:5px;padding:6px}.worldLabel{margin-right:2px}.portalSheet{padding:12px 18px}.worldPortal h1{font-size:23px}}
 
+[data-region="valley"]{--rc:#7db874}
+[data-region="sakura"]{--rc:#e7a4bc}
+[data-region="bamboo"]{--rc:#4f9c76}
+[data-region="autumn"]{--rc:#ddb25e}
+[data-region="hotspring"]{--rc:#c8e0ee}
+[data-region="coast"]{--rc:#6cb7d4}
+[data-region="wetland"]{--rc:#5fa89c}
+[data-region="clouds"]{--rc:#a9cef4}
+[data-region="underground"]{--rc:#6b84b8}
+[data-region="ruins"]{--rc:#9c9684}
+
+/* 与速度联动的细线复用现有工具栏。减少动态时保留静态选中态。 */
+#hud .modes .sprintControl{
+  position:relative;isolation:isolate;gap:6px;touch-action:none;user-select:none;
+  color:#f2eac7;white-space:nowrap;cursor:pointer;
+}
+#hud .sprintControl b{width:15px;height:11px;position:relative;display:block}
+#hud .sprintControl b::before,#hud .sprintControl b::after{
+  content:"";position:absolute;top:1px;left:0;width:7px;height:7px;transform:rotate(45deg);
+  border:solid currentColor;border-width:2px 2px 0 0;border-radius:1px
+}
+#hud .sprintControl b::after{left:6px}
+#hud .sprintControl kbd{font:500 10px/1.3 system-ui;padding:0 3px;border:1px solid currentColor;border-radius:4px;opacity:.8}
+#hud .modes .sprintControl.boosting{background:#bce8d9;color:#174939}
+#hud .sprintControl::after{
+  content:"";position:absolute;bottom:3px;left:13px;right:13px;height:2px;
+  border-radius:3px;background:#52805c;transform-origin:left;transform:scaleX(var(--boost,0));
+}
+body:not(.soft) #hud .sprintControl::after{transition:transform .17s ease-out}
+#hud #skyBar{max-width:min(670px,calc(100vw - 16px))}
+@media(max-width:840px),(pointer:coarse){
+  #hud .sprintControl kbd{display:none}
+}
+@media(max-width:570px){
+  #hud .sprintControl b{display:none}
+  #hud #skyBar{flex-wrap:wrap}
+  #hud #skyBar button{min-height:34px;padding:6px 7px;font-size:12px}
+  #hud .sprintControl::after{left:8px;right:8px}
+}
+@media(max-width:400px){
+  #hud #skyBar button{padding-inline:5px;font-size:11.5px}
+}
+@media(max-width:360px){
+  #hud #modes button,#hud #skyBar button{padding-inline:2px;font-size:11px}
+}

@@ -46,6 +46,7 @@ namespace Forestime
         {
             var inScope = new HashSet<TaskEntry>(scope.Where(e => e.Mode != TimerMode.Alarm));
             var eligible = entries.GroupBy(e => e.RoundKey, StringComparer.Ordinal).Where(g =>
+                g.All(e=>String.IsNullOrEmpty(e.PlannerId)) &&
                 g.Any(inScope.Contains) && g.All(e => e.Mode != TimerMode.Alarm && e.Outcome != NoteOutcome.Active && !e.SeparateRound) &&
                 // 早期版本拆开的轮次使用独立组 ID，没有本组原始轮次或上一轮。
                 (g.Any(e => e.Id == g.Key) || g.All(e => !String.IsNullOrEmpty(e.PreviousRoundId))) &&
@@ -54,9 +55,8 @@ namespace Forestime
                 eligible = eligible.Where(g => !HasMultipleProjects(g, projectOf)).ToList();
 
             var suggestions = new List<PlanAssociation>();
-            foreach (var byTitle in eligible.GroupBy(g => projectOf == null
-                ? g.First().Title
-                : (projectOf(g.First()) ?? "") + "\u001F" + g.First().Title, StringComparer.Ordinal))
+            foreach (var byTitle in eligible.GroupBy(g => (g.First().PlannerId ?? "") + "\u001F" +
+                (projectOf == null ? g.First().Title : (projectOf(g.First()) ?? "") + "\u001F" + g.First().Title), StringComparer.Ordinal))
             {
                 if (byTitle.Count() < 2) continue;
                 string title = byTitle.First().First().Title;

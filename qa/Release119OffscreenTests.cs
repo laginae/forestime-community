@@ -15,7 +15,7 @@ static partial class JournalOffscreenTests
     static void Upgrade119(Application app, string output)
     {
         var state = new SavedState { AutoBreak = true, HideDiaryPrompt = true, SoundEnabled = false,
-            MiniWidgetVisible = true, GentleAlerts = true, AutoBreakMinutes = 10, DraftTaskName = "修改论文图注", MiniWidgetNatural = true };
+            MiniWidgetVisible = true, GentleAlerts = true, AutoBreakMinutes = 10, DraftTaskName = "修订花园图注", MiniWidgetNatural = true };
         state.Notebook.Enabled = true;
         state.Notebook.DraftPlan = "核对坐标单位\n调整图例字号";
         state.Mottos.SutrasInstalled = true; state.Mottos.Groups[0].PairLines = true;
@@ -166,7 +166,7 @@ static partial class JournalOffscreenTests
     static void Boundaries119(Application app, string output)
     {
         var initial = new SavedState { SoundEnabled = false, HideDiaryPrompt = true, MiniWidgetVisible = true, AutoBreak = true,
-            DraftTaskName = "修改论文图注", StickyWindow = new NotePlacement {Left = -92000, Top = -92000, Width = 580, Height = 360} };
+            DraftTaskName = "修订花园图注", StickyWindow = new NotePlacement {Left = -92000, Top = -92000, Width = 580, Height = 360} };
         initial.Notebook.Enabled = true;
         initial.Notebook.DraftPlan = "核对单位\n更新图注";
         DateTime monday = DateTime.Today.AddDays(-(((int)DateTime.Today.DayOfWeek + 6) % 7));
@@ -183,7 +183,7 @@ static partial class JournalOffscreenTests
             E<TextBox>(main, "NextWorkName").Text = "阅读新论文";
             E<TextBox>(main, "NextDuration").Text = "00:45:00";
             E<ComboBox>(main, "CategoryPicker").SelectedIndex = 2;Layout(main);
-            Check(E<DockPanel>(main, "InheritedHint").Visibility == Visibility.Visible && E<TextBlock>(main, "InheritedFrom").Text.Contains("修改论文图注"), "renaming warns about leftover inherited plans");
+            Check(E<DockPanel>(main, "InheritedHint").Visibility == Visibility.Visible && E<TextBlock>(main, "InheritedFrom").Text.Contains("修订花园图注"), "renaming warns about leftover inherited plans");
             Render(main, Path.Combine(output, "下一项计划来源.png"));
             Click(E<Button>(main, "ClearInheritedPlan"));
             var next = store.Load().NextWork;
@@ -322,7 +322,7 @@ static partial class JournalOffscreenTests
             PumpDigest(() => handler.Count == 1);
             Check(handler.Body.Contains("深入复盘") && handler.Body.Contains("本地复盘") && !handler.Body.Contains("完成摘要初稿") &&
                 !handler.Body.Contains("论文图注") && !handler.Body.Contains("私人草稿"), "one simulated request carries exactly the allowed scope");
-            handler.Reply(200, "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"content\":\"本周有完整记录。建议下周核对估时。\"}}]}");
+            handler.Advice("下周核对估时");
             PumpDigest(() => generate.IsEnabled);
             Check(handler.Count == 1 && store.Load().Digests.Reports.Values.Single().DeepReview && !store.Load().Digests.Reports.Values.Single().UsesDiary,
                 "simulated deep review is saved and labelled without false diary attribution");

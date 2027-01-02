@@ -41,13 +41,12 @@
     'coast','wetland','clouds','underground','ruins'
   ]);
   const REQ_ID_RE = /^r:([A-Za-z0-9_-]{1,24})$/;
-  const profile = document.querySelector('meta[name="forestime-profile"]')?.content || 'temporary';
-  const prefix = 'forestime.community.walk.' + profile + '.';
-  const LS_WAYPOINTS_KEY = prefix + 'waypoints.v1';
-  const LS_FAV_SPOT_KEY = prefix + 'favoriteSpot.v1';
-  const LS_TRAVELER_STYLE_KEY = prefix + 'travelerStyle.v1';
-  const LS_FLIGHT_MODE_KEY = prefix + 'flightMode.v1';
-  const LS_HOME_STATE_KEY = prefix + 'homeState.v1';
+  const communityProfile=document.querySelector('meta[name="forestime-profile"]')?.content || 'temporary';
+  const LS_WAYPOINTS_KEY = 'forestime.community.walk.'+communityProfile+'.waypoints.v1';
+  const LS_FAV_SPOT_KEY = 'forestime.community.walk.'+communityProfile+'.favoriteSpot.v1';
+  const LS_TRAVELER_STYLE_KEY = 'forestime.community.walk.'+communityProfile+'.travelerStyle.v1';
+  const LS_FLIGHT_MODE_KEY = 'forestime.community.walk.'+communityProfile+'.flightMode.v1';
+  const LS_HOME_STATE_KEY = 'forestime.community.walk.'+communityProfile+'.homeState.v1';
   const HOME_THEMES = ['morning-oak', 'rainy-study', 'bamboo-zen'];
   const HOME_SLOTS = {
     deskLeft: ['lamp-warm', 'vase-celadon'],
@@ -1576,7 +1575,7 @@
   }
 
   window.addEventListener('message', ev => {
-    if(ev.origin !== window.location.origin || ev.source!==window.parent || ev.source===window) return;
+    if(ev.origin !== window.location.origin) return;
     const msg = ev.data;
     if(!msg || !msg.__forestimeHost) return;
     if(msg.meta) latestMeta = Object.assign(latestMeta, msg.meta);

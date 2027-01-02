@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
+import { wetlandLift } from './outeranchors.js';
 import * as T from './three.module.min.js';
-import {clamp, mix, smooth, random, track, terrain, floorY, riverS, lakeRadius, streamY, lakeY} from './atlas.js';
-import {Batch, TAU, rgb, tint, tone, disposeGroup} from './geometry.js';
+import {sanctuaryZ,clamp, mix, smooth, random, track, terrain, floorY, riverS, lakeRadius, streamY, lakeY} from './atlas.js';
+import {SceneBatch as Batch, TAU, rgb, tint, tone, disposeGroup, disposeMaterial, flatNormals, staticDrawBounds} from './geometry.js';
 import {sanctuaryGroundY, sanctuaryFloorY, walkableOverride} from './sanctuaries.js';
 import {fir} from './landscape.js';
-import {makeIceShelfMaterial, buildIceRibbonGeo} from './water.js';
+import {FarCanopy,pineTone,trailPines,addShoulders,addNorthGroundWings} from './forestedge.js';
+import {makeIceShelfMaterial, buildIceRibbonGeo} from './ice.js';
 
 // 森时 v1.28.0.0 2D 开放世界宏观地形、连通水系、路网桥梁、生物群落与 2D 流式区块系统
 // 硬红线守恒：
@@ -323,7 +325,7 @@ const LANDMARK_CLEARINGS = Object.freeze([
   [-63.0, -90.0, 5.5],    // deepcavern visit
   [44.0, -146.0, 4.5],    // up_hotspring
   [120.0, 42.0, 4.5],     // up_coast
-  [-24.0, 58.0, 4.5],     // up_wetland
+  [wetlandLift.x, wetlandLift.z, 4.5],     // up_wetland
   [-82.0, -146.0, 4.5]    // up_ruins
 ]);
 
@@ -339,13 +341,29 @@ function nearLandmarkClearing(x, z, pad = 0) {
 
 // 核心零变形保护罩：核心矩形 [-52,52]x[-130,12] 与北延树廊 |x-track(-z)|<=28 内严格为 0
 export function openWorldMask(x, z) {
-  if (z >= -130 && z <= 12 && x >= -52 && x <= 52) return 0;
-  if (z < -130) {
+  if (z >= OPEN_WORLD_BOUNDS.coreMinZ && z <= 12 && x >= -52 && x <= 52) return 0;
+  if (z < OPEN_WORLD_BOUNDS.coreMinZ) {
     const corrDx = Math.abs(x - track(-z));
     if (corrDx <= 28 + 1e-9) return 0;
-    const distFromCore = Math.hypot(Math.max(0, Math.abs(x) - 52), -130 - z);
+    const distFromCore = Math.hypot(Math.max(0, Math.abs(x) - 52), OPEN_WORLD_BOUNDS.coreMinZ - z);
+    // 仅在北部秘境的基座保留林径地形。向外带宽 10 米自然过渡，
+    // 不改变雪峰温泉、北侧两条坡道与原始林径的接缝。
     const distFromCorr = Math.max(0, corrDx - 28);
-    return smooth(0, 14, Math.min(distFromCore, distFromCorr));
+    let sanctuaryFade=1;
+    if(x<0){
+      const d=Math.min(Math.hypot(x+38.5,z-sanctuaryZ(-29.8))-11.5,
+                       Math.hypot(x+37,z-sanctuaryZ(-84))-11,
+                       Math.hypot(x+38,z-sanctuaryZ(-112))-15);
+      sanctuaryFade=smooth(0,10,d);
+    }else{
+      const d=Math.min(Math.hypot(x-37.5,z-sanctuaryZ(-38,'meadow'))-11.5,
+                       Math.hypot(x-37,z-sanctuaryZ(-92))-10);
+      // 古钟背后的雪山原本在十米内升高二十多米。向东拓宽坡脚，
+      // 温泉及盘山道路仍用原来的坡面，悬崖背后逐渐接到高山林带。
+      const east=smooth(30,51,x)*smooth(163,193,-z);
+      sanctuaryFade=smooth(0,10+14*east,d);
+    }
+    return sanctuaryFade*smooth(0, 14, Math.min(distFromCore, distFromCorr));
   }
   const ox = Math.max(0, Math.abs(x) - 52);
   const oz = Math.max(0, z - 12);
@@ -992,10 +1010,10 @@ const BIOME_PALETTES = {
   // [grass, altGrass, cliff, sand/soil, accent] per season (1..4)
   valley: [
     null,
-    ['#8bbb68', '#6da856', '#696e68', '#d7b98c', '#f5cad6'],
-    ['#68a556', '#74a85a', '#636862', '#cfb07d', '#fff3c6'],
-    ['#c09950', '#b18042', '#6e695c', '#e0b379', '#ffdb84'],
-    ['#ddeff6', '#d0e4ef', '#7e8f9b', '#c4c9be', '#f2faff']
+    ['#8dbe67', '#69a761', '#696e68', '#d7b98c', '#f5cad6'],
+    ['#388457', '#72a855', '#636862', '#cfb07d', '#fff3c6'],
+    ['#977843', '#938641', '#6e695c', '#e0b379', '#ffdb84'],
+    ['#d8ecfa', '#c9dfec', '#7e8f9b', '#b3bfc8', '#f2faff']
   ],
   sakura: [
     null,
@@ -1093,14 +1111,17 @@ export function terrainColorAt(x, z, y, slope, season, randVal) {
   if (z > -28 && dSea > -22) {
     const sandK = smooth(-22, -6, dSea) * smooth(-28, -4, z);
     if (dSea > 2.8) {
-      col.lerp(rgb('#c7ad7c'), sandK * 0.92);
+      col.lerp(rgb(season===4?'#bec5c4':'#c7ad7c'), sandK * 0.92);
     } else if (wSum > 1e-6) {
       const inv = 1 / wSum;
       _tmpCol.setRGB(sr * inv, sg * inv, sb * inv);
       col.lerp(_tmpCol, sandK * 0.92);
     }
-    if (y < OCEAN_Y + 0.05) {
-      col.lerp(rgb('#7c978d'), smooth(OCEAN_Y + 0.05, OCEAN_Y - 1.4, y) * 0.72);
+    // 海边深湿沙、贝壳色沙脊和浅滩使用相同世界坐标，在精细区与远景壳上连续过渡。
+    const salt=smooth(-.25,3.6,dSea+.30*Math.cos(z*.72))*sandK;
+    col.lerp(rgb(season===4?'#8ba4b3':'#9b8666'),.42*salt);
+    if (y < OCEAN_Y + 0.38) {
+      col.lerp(rgb('#578586'), smooth(OCEAN_Y + 0.38, OCEAN_Y - .82, y) * .88);
     }
   }
 
@@ -1170,7 +1191,11 @@ function makeOceanMaterial(park) {
   const night = park.light === 4, dusk = park.light === 3, dawn = park.light === 1;
   return new T.ShaderMaterial({
     transparent: true, depthWrite: false, side: T.DoubleSide,
-    customProgramCacheKey: () => 'openworld-ocean-v2',
+    // Three.js ShaderMaterial already uses one pass. Keep an explicit control for A/B tests.
+    forceSinglePass: park.streamOptions?.singlePass!==false,
+    defines: {...(park.streamOptions?.seaFoam ? {COAST_FOAM_ONLY:1} : {}),
+              ...(park.streamOptions?.legacySea ? {COAST_LEGACY:1} : {})},
+    customProgramCacheKey: () => 'openworld-ocean-v6',
     uniforms: {
       clock: park.time,
       softMode: { value: park.soft ? 1 : 0 },
@@ -1179,8 +1204,8 @@ function makeOceanMaterial(park) {
       skyCol: { value: park.scene.background ? park.scene.background.clone() : rgb('#c5dedc') },
       uFogColor: { value: park.scene.fog ? park.scene.fog.color.clone() : rgb('#c5dedc') },
       uFogDensity: { value: park.scene.fog?.density ?? 0.0185 },
-      deepCol: { value: rgb(night ? '#0d2642' : dusk ? '#1c4566' : '#165a84') },
-      shallowCol: { value: rgb(night ? '#1d4c68' : dusk ? '#448292' : dawn ? '#3d99a8' : '#35a6b8') },
+      deepCol: { value: rgb(night ? '#0d2642' : dusk ? '#2b4770' : park.season===2?'#105984':park.season===4?'#365878':'#1c5f84') },
+      shallowCol: { value: rgb(night ? '#1d4c68' : dusk ? '#63898c' : dawn ? '#409a9d' : park.season===2?'#3bbcac':park.season===4?'#85b7c3':'#4db0b7') },
       foamCol: { value: rgb(night ? '#9ec0d8' : dusk ? '#ffe2c4' : '#f4fcff') },
       night: park.atmo.night
     },
@@ -1223,7 +1248,12 @@ function makeOceanMaterial(park) {
       }
       // 精确匹配全部 10 点 COASTLINE_POINTS 分段
       float shoreXApprox(float z) {
+        #ifdef COAST_LEGACY
         if (z <= -46.0) return mix(186.0, 280.0, clamp((-46.0 - z) / 26.0, 0.0, 1.0));
+        #else
+        // 北段向东绕过陆地外缘，始终在可行走地图外；不再裁出一条纬线。
+        if (z <= -46.0) return 186.0 + 19.0 * smoothstep(0.,34.,-46.-z);
+        #endif
         if (z < -24.0) return smoothMix(186.0, 156.0, -46.0, -24.0, z);
         if (z < -10.0) return smoothMix(156.0, 134.0, -24.0, -10.0, z);
         if (z <   0.0) return smoothMix(134.0, 126.0, -10.0,   0.0, z);
@@ -1239,46 +1269,75 @@ function makeOceanMaterial(park) {
       void main() {
         float t = clock * (1.0 - softMode);
         float dShore = vWorld.x - (shoreXApprox(vWorld.z) + 4.3);
-        if (dShore < -2.6 || vWorld.z < -62.0) discard;
+        #ifdef COAST_LEGACY
+          if (dShore < -2.6 || vWorld.z < -62.0) discard;
+        #else
+          if (dShore < -2.6) discard;
+        #endif
 
         vec2 p = vWorld.xz;
+        vec3 eyeVector = cameraPosition-vWorld;
+        float dist = length(eyeVector);
+        #ifndef COAST_LEGACY
+          // 主相机在水面以上。先终止不可见碎片，透明边缘不再计算两层波浪。
+          if(dist >= 336.0) discard;
+        #endif
         float nA = n2(p * 0.28 + vec2(-t * 0.55, t * 0.22));
-        float nB = n2(p * 0.72 + vec2(-t * 0.88, -t * 0.36) + 4.1);
+        float farFade=smoothstep(26.,143.,dist);
+        float nB = mix(n2(p * vec2(.78,.54) + vec2(-t * 0.88, -t * 0.36) + 4.1),.5,.83*farFade);
         float wave = nA * 0.62 + nB * 0.38;
 
-        vec3 N = normalize(vec3((nA - 0.5) * 0.24 + sin(p.x * 0.45 - t * 1.6) * 0.08, 1.0, (nB - 0.5) * 0.24));
-        vec3 V = normalize(cameraPosition - vWorld);
+        vec3 N = normalize(vec3((nA - 0.5) * 0.22 + sin(p.x * 0.45 - t * 1.6) * mix(.068,.013,farFade), 1.0, (nB - 0.5) * 0.23));
+        vec3 V = eyeVector / max(.00001,dist);
         float fresnel = pow(1.0 - max(0.0, dot(V, N)), 3.2);
         vec3 R = reflect(-V, N);
-        float sunSpec = pow(max(0.0, dot(R, normalize(sunDir))), 72.0) * 1.15 + pow(max(0.0, dot(R, normalize(sunDir))), 14.0) * 0.22;
+        float sunAngle = max(0.0, dot(R, normalize(sunDir)));
+        float sunSpec = pow(sunAngle, 108.0) * .80 + pow(sunAngle, 16.0) * .12;
 
-        float shallowK = 1.0 - smoothstep(0.0, 26.0, dShore);
+        float shallowK = 1.0 - smoothstep(0.0, 27.0, dShore+(wave-.5)*5.);
         vec3 water = mix(deepCol, shallowCol, shallowK);
-        water = mix(water, skyCol, clamp(0.08 + fresnel * 0.64, 0.0, 0.78));
+        water = mix(water, skyCol, clamp(0.07 + fresnel * 0.55, 0.0, 0.72));
+        water *= 1.+(wave-.5)*(.38-.23*farFade);
         water += sunColor * sunSpec * (1.0 - night * 0.62);
         water += vec3(0.75, 0.90, 1.0) * night * sunSpec * 0.72;
 
         // 海岸涌浪白沫（双层滚涌白浪带）
-        float surfPhase = sin(dShore * 1.15 - t * 2.1 + nA * 2.8);
-        float lineFoam = (1.0 - smoothstep(-0.4, 3.8, dShore)) * smoothstep(0.28, 0.78, wave + surfPhase * 0.35);
-        float breaker = exp(-pow((dShore - 5.5 - sin(t * 0.9 + vWorld.z * 0.12) * 1.8) / 1.45, 2.0)) * smoothstep(0.42, 0.85, wave + 0.25 * surfPhase);
-        float whitecap = smoothstep(0.68, 0.92, wave + vCrest * 0.18) * 0.22;
+        float lineFoam = 0.0, breaker = 0.0;
+        // 离岸 18 米以外，潮头指数项低于 1e-22。保留所有可见白沫和原海浪网格。
+        if(dShore < 18.0) {
+          float surfPhase = sin(dShore * 1.15 - t * 2.1 + nA * 2.8);
+          lineFoam = (1.0 - smoothstep(-0.4, 3.8, dShore)) * smoothstep(0.28, 0.78, wave + surfPhase * 0.35);
+          float front=(dShore - 5.5 - sin(t * 0.9 + vWorld.z * 0.12) * 1.8) / 1.45;
+          breaker = exp(-front*front)*smoothstep(.42,.85,wave+.25*surfPhase);
+        }
+        float whitecap = smoothstep(0.69, 0.90, wave + vCrest * 0.16) * (.17-.15*farFade);
         float foam = clamp(lineFoam * 0.88 + breaker * 0.68 + whitecap, 0.0, 0.92);
         water = mix(water, foamCol, foam);
 
-        // 圆形海天一线柔雾融接 (dist in [220, 390] + 外圆环渐隐)
-        float dist = distance(cameraPosition, vWorld);
-        float horizonFade = smoothstep(220.0, 390.0, dist);
-        water = mix(water, skyCol, horizonFade * 0.90);
-
-        float edgeAlpha = smoothstep(-1.8, 1.4, dShore) * smoothstep(-60.0, -45.0, vWorld.z) * (1.0 - smoothstep(355.0, 425.0, vDiscR));
-        float alpha = clamp(mix(0.76, 0.96, clamp(1.0 - shallowK * 0.55 + fresnel * 0.4 + foam * 0.5, 0.0, 1.0)) * edgeAlpha, 0.0, 0.98);
+        #ifdef COAST_LEGACY
+          water = mix(water, skyCol, smoothstep(220.0, 390.0, dist) * 0.90);
+          float edgeAlpha = smoothstep(-1.8, 1.4, dShore) * smoothstep(-60.0, -45.0, vWorld.z) * (1.0 - smoothstep(355.0, 425.0, vDiscR));
+        #else
+          // 以视距代替固定海盘半径淡出。宽缓的远端渐变在相机远裁面之前结束，
+          // 末端完全透出同雾色的天空，避免俯视时看见几何圆弧。
+          // 外圈透明过渡先越过地形壳的水下边缘，防止远眺时看见壳体投影。
+          float outside=max(vWorld.x-216.,vWorld.z-160.);
+          float blend=max(smoothstep(0.,60.,outside),smoothstep(242.,326.,dist));
+          float edgeAlpha = smoothstep(-1.8, 1.4, dShore) * (1.0 - smoothstep(145.,336.,dist)*blend);
+        #endif
+        // 远离海岸后保持不透底，抑制远近地块边界穿过透明海面形成的矩形色缝。
+        float alpha = clamp((1.-.12*shallowK*shallowK*(1.-fresnel)*(1.-foam)) * edgeAlpha,0.,1.);
         gl_FragColor = vec4(water, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         vec3 fogOut = linearToOutputTexel(vec4(uFogColor, 1.0)).rgb;
         float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist);
         gl_FragColor.rgb = mix(gl_FragColor.rgb, fogOut, clamp(fogFactor, 0.0, 1.0));
+        #ifndef COAST_LEGACY
+          // 仅在远端的 8 位输出加入亚色阶固定抖动，不随时钟或相机平移闪动。
+          float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
+          gl_FragColor.rgb += grain*(1.04/255.)*smoothstep(71.,190.,dist);
+        #endif
       }`
   });
 }
@@ -1326,7 +1385,7 @@ function makeRiverAndPondMaterial(park, kind = 'river') {
   const flowSpeed = isHot ? 0.18 : isWet ? 0.10 : kind==='pond'?.15:.78;
   return new T.ShaderMaterial({
     transparent: true, depthWrite: false, side: T.DoubleSide,
-    customProgramCacheKey: () => 'openworld-water-' + kind + '-v2',
+    customProgramCacheKey: () => 'openworld-water-' + kind + '-v3',
     uniforms: {
       clock: park.time,
       softMode: { value: park.soft ? 1 : 0 },
@@ -1428,6 +1487,15 @@ function makeRiverAndPondMaterial(park, kind = 'river') {
           col = mix(col, vec3(0.84, 0.98, 0.97), ring * 0.16 + 0.08);
         }
         float alpha = isHot > 0.5 ? 0.86 : clamp(0.72 + fres * 0.22, 0.72, 0.94);
+        // 河口末段与起伏海面交织，收掉河面网格末端的矩形截线。
+        // 世界坐标决定汇流点，UV 只用于羽化河道两侧。保留桥头上游的原水面。
+        if (p.x > 129.0 && p.y > 24.0 && p.y < 36.0 && pool < .5 && isHot < .5) {
+          float reach = dot(p - vec2(136.,28.5),vec2(.91037,-.41380));
+          float end = smoothstep(-5.2,-.16,reach+(w-.5)*.30);
+          float rim = smoothstep(.0,.24,min(vUv.x,1.-vUv.x));
+          float feather = smoothstep(-6.5,-2.2,reach);
+          alpha *= (1.-end)*mix(1.,rim,feather);
+        }
         gl_FragColor = vec4(col, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -1750,25 +1818,26 @@ function buildChunkRiverWater(minX, maxX, minZ, maxZ, cx, cz) {
 }
 
 // 区块索引 <-> 世界坐标边界（精确对齐 biome.js x=±56 与 z=+40）
-function chunkIndexX(x) {
+export function chunkIndexX(x) {
   if (x >= -STRIP_X && x <= STRIP_X) return 0;
   return x < -STRIP_X ? -1 - Math.floor((-STRIP_X - x) / CHUNK_SIZE) : 1 + Math.floor((x - STRIP_X) / CHUNK_SIZE);
 }
-function chunkBoundsX(cx) {
+export function chunkBoundsX(cx) {
   if (cx === 0) return [-STRIP_X, STRIP_X];
   if (cx < 0) return [-STRIP_X + cx * CHUNK_SIZE, -STRIP_X + (cx + 1) * CHUNK_SIZE];
   return [STRIP_X + (cx - 1) * CHUNK_SIZE, STRIP_X + cx * CHUNK_SIZE];
 }
-function chunkIndexZ(z) {
+export function chunkIndexZ(z) {
   return Math.floor(z / CHUNK_SIZE);
 }
-function chunkBoundsZ(cz) {
+export function chunkBoundsZ(cz) {
   return [cz * CHUNK_SIZE, (cz + 1) * CHUNK_SIZE];
 }
+export const pineWorld={road:isOpenWorldRoad,roadBuffer:nearestRoadDist,water:isOpenWorldWater,height:macroTerrainY,surface:terrainColorAt};
 
 // 只细分靠近道路和急弯岸线的三角面。相邻面用同一条边的两个端点决定分割，
 // 复用中点和颜色，避免整区加密或单独叠一层路面造成穿插闪烁。
-function roadGeometry(batch,total,season,tier) {
+function roadGeometry(samples,indices,total,tier) {
   const mids=new Map();
   const shoulder=tier===1?1.24:tier===0?.94:.78;
   let serial=0;
@@ -1787,7 +1856,8 @@ function roadGeometry(batch,total,season,tier) {
       else if(road<.9)step=Math.min(step,.64);
       else step=Math.min(step,1.5);
     }
-    return [x,macroTerrainY(x,z,total),z,step,null,serial++];
+    const n=[x,macroTerrainY(x,z,total),z,step,null,serial++];
+    samples.push(n);return n;
   }
   function edge(a,b){
     const step=Math.min(a[3],b[3]);
@@ -1796,12 +1866,8 @@ function roadGeometry(batch,total,season,tier) {
     return d>step*step?d:0;
   }
   function vertex(n,slope){
-    if(!n[4]){
-      // 同一世界坐标颜色固定，不依赖细分次数或区块加载顺序。
-      const grain=.5+.28*Math.sin(n[0]*4.77+n[2]*2.64)+.22*Math.cos(n[0]*1.3-n[2]*3.82);
-      n[4]=terrainColorAt(n[0],n[2],n[1],slope,season,grain);
-    }
-    batch.vertex(n[0],n[1],n[2],n[4]);
+    if(n[4]===null)n[4]=slope;
+    indices.push(n[5]);
   }
   function tri(a,b,c,depth=0){
     const ab=edge(a,b),bc=edge(b,c),ca=edge(c,a);
@@ -1827,54 +1893,89 @@ function roadGeometry(batch,total,season,tier) {
   return {node,tri};
 }
 
-// 区块大部分是静态地表。只保留 CPU 侧只读顶点，不跨生命周期复用 WebGL 几何、纹理或材质。
-// WeakMap 随林地实例回收，单实例按 LRU 限制总量。天气与昼夜用相同网格，切换季节或画质独立重建。
+// 地面位置、细分和接缝不随季节变化。只缓存双精度采样点与紧凑拓扑，
+// 使用时展开成与原有提交路径相同的非索引三角形，保留逐面法线和季节颜色。
+// 不缓存场景、WebGL 资源或地标注册。每个林地的 LRU 字节数与条数同时受限。
 const groundCache=new WeakMap();
-const groundLimit=20*1024*1024;
-function chunkGround(park,cx,cz,tier,seed){
+const groundLimit=10*1024*1024;
+function keepSurface(cache,key,mesh){
+  if(mesh.bytes>groundLimit)return;
+  const prev=cache.entries.get(key);
+  if(prev){cache.bytes-=prev.bytes;cache.entries.delete(key);}
+  while(cache.bytes+mesh.bytes>groundLimit||cache.entries.size>=54){
+    const oldest=cache.entries.keys().next().value;
+    cache.bytes-=cache.entries.get(oldest).bytes;
+    cache.entries.delete(oldest);
+  }
+  cache.entries.set(key,mesh);cache.bytes+=mesh.bytes;
+}
+
+function* chunkGround(park,cx,cz,tier){
   let cache=groundCache.get(park);
-  if(!cache){
-    cache={bytes:0,entries:new Map()};
-    groundCache.set(park,cache);
+  if(!cache){cache={bytes:0,entries:new Map()};groundCache.set(park,cache);}
+  const key=[cx,cz,tier,park.total>=50,park.total>=365,park.total>=1000].join(',');
+  let mesh=cache.entries.get(key);
+  if(mesh)park._openWorld.stream.metrics.terrainHits++;
+  else{
+    mesh=yield* makeGround(cx,cz,tier,park.total);
+    keepSurface(cache,key,mesh);
   }
-  // 外区网格为 |x|>=56 或 z>=40。湖岸和图书馆均在内区，只有两侧溪流衔接带随 50 棵门槛改变。
-  const stream=Math.abs(cx)===1&&cz===-1&&park.total>=50;
-  const key=cx+','+cz+','+tier+','+park.season+','+Number(stream);
-  const prior=cache.entries.get(key);
-  if(prior){
-    cache.entries.delete(key);
-    cache.entries.set(key,prior);
-    const geo=new T.BufferGeometry();
-    for(const [name,attr] of prior.attributes){
-      geo.setAttribute(name,new T.BufferAttribute(attr, name==='sway'?1:3));
+  const {nodes,faces,skirt}=mesh,season=park.season;
+  const size=nodes.length/4,count=faces.length+skirt.length*3;
+  let colors=mesh.colors[season];
+  if(!colors){
+    colors=new Float32Array((size+skirt.length/2)*3);
+    for(let i=0;i<size;i++){
+      const a=i*4,x=nodes[a],y=nodes[a+1],z=nodes[a+2];
+      const grain=.5+.28*Math.sin(x*4.77+z*2.64)+.22*Math.cos(x*1.3-z*3.82);
+      terrainColorAt(x,z,y,nodes[a+3],season,grain).toArray(colors,i*3);
+      if((i&127)===127)yield;
     }
-    geo.boundingSphere=prior.sphere.clone();
-    return geo;
-  }
-  const geo=makeGround(cx,cz,tier,seed,park.total,park.season);
-  const attributes=Object.entries(geo.attributes).map(([name,attr])=>[name,attr.array]);
-  const bytes=attributes.reduce((sum,[,arr])=>sum+arr.byteLength,0);
-  if(bytes<=groundLimit){
-    while(cache.bytes+bytes>groundLimit){
-      const oldest=cache.entries.keys().next().value;
-      cache.bytes-=cache.entries.get(oldest).bytes;
-      cache.entries.delete(oldest);
+    for(let i=0;i<skirt.length;i+=2){
+      const a=skirt[i]*4,c=skirt[i+1]*4;
+      const color=terrainColorAt((nodes[a]+nodes[c])*.5,(nodes[a+2]+nodes[c+2])*.5,
+        (nodes[a+1]+nodes[c+1])*.5,.2,season,.5);
+      tone(color,.88).toArray(colors,(size+i/2)*3);
     }
-    cache.entries.set(key,{attributes,bytes,sphere:geo.boundingSphere.clone()});
-    cache.bytes+=bytes;
+    // 在迭代器让出期间可能已被其它任务淘汰，不能重复计入同一块。
+    if(cache.entries.get(key)===mesh&&!mesh.colors[season]&&mesh.bytes+colors.byteLength<=groundLimit){
+      cache.entries.delete(key);cache.bytes-=mesh.bytes;
+      mesh.colors[season]=colors;mesh.bytes+=colors.byteLength;
+    }
   }
+  if(!cache.entries.has(key)||cache.entries.get(key)===mesh)keepSurface(cache,key,mesh);
+  const p=new Float32Array(count*3),c=new Float32Array(count*3);
+  let cursor=0;
+  function put(id,ink=id,offset=0){
+    const a=id*4,b=ink*3;
+    p[cursor]=nodes[a];c[cursor++]=colors[b];
+    p[cursor]=nodes[a+1]-offset;c[cursor++]=colors[b+1];
+    p[cursor]=nodes[a+2];c[cursor++]=colors[b+2];
+  }
+  for(let i=0;i<faces.length;i++)put(faces[i]);
+  for(let i=0;i<skirt.length;i+=2){
+    const a=skirt[i],b=skirt[i+1],ink=size+i/2;
+    put(a,ink);put(b,ink);put(b,ink,1.4);
+    put(a,ink);put(b,ink,1.4);put(a,ink,1.4);
+  }
+  if(count>12000)yield;
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.BufferAttribute(p,3));
+  geo.setAttribute('color',new T.BufferAttribute(c,3));
+  geo.setAttribute('sway',new T.BufferAttribute(new Float32Array(count),1));
+  flatNormals(geo);geo.computeBoundingSphere();
   return geo;
 }
 
-function makeGround(cx,cz,tier,seed,total,season){
+function* makeGround(cx,cz,tier,total){
   const [minX, maxX] = chunkBoundsX(cx);
   const [minZ, maxZ] = chunkBoundsZ(cz);
   // 1. 区块地形网格（四档自适应步距 + 接缝侧 1.0m 加密对齐 biome.js + 1.4m 防裂裙边）
   const baseSteps = tier === 1 ? 10 : tier >= 2 ? 20 : 12;
   const stepsX = (cx === 0 && cz === 1) ? 112 : (cx === 0 ? Math.round(baseSteps * 2.5) : baseSteps);
   const stepsZ = (cx === -1 || cx === 1) ? 40 : baseSteps;
-  const b = new Batch(seed);
-  const surface=roadGeometry(b,total,season,tier);
+  const samples=[],indices=[],edges=[];
+  const surface=roadGeometry(samples,indices,total,tier);
 
   const grid = [];
   for (let iz = 0; iz <= stepsZ; iz++) {
@@ -1885,6 +1986,7 @@ function makeGround(cx,cz,tier,seed,total,season){
       row.push(surface.node(x,z));
     }
     grid.push(row);
+    if(stepsX>40||(iz&3)===3)yield;
   }
 
   for (let iz = 0; iz < stepsZ; iz++) {
@@ -1894,15 +1996,14 @@ function makeGround(cx,cz,tier,seed,total,season){
       surface.tri(p00,p01,p10);
       surface.tri(p10,p01,p11);
     }
+    if(stepsX>40||(iz&3)===3)yield;
   }
 
   // 四边 1.4m 微下沉防缝裙边，消除不同 LOD/相邻列接缝漏光
   const addSkirt = (edgePts) => {
     for (let i = 0; i < edgePts.length - 1; i++) {
       const a = edgePts[i], c = edgePts[i + 1];
-      const col = terrainColorAt((a[0] + c[0]) * 0.5, (a[2] + c[2]) * 0.5, (a[1] + c[1]) * 0.5, 0.2, season, 0.5);
-      const aLow = [a[0], a[1] - 1.4, a[2]], cLow = [c[0], c[1] - 1.4, c[2]];
-      b.quad(a, c, cLow, aLow, tone(col, 0.88));
+      edges.push(a[5],c[5]);
     }
   };
   addSkirt(grid[0]);
@@ -1910,23 +2011,135 @@ function makeGround(cx,cz,tier,seed,total,season){
   addSkirt(grid.map(r => r[0]));
   addSkirt(grid.map(r => r[stepsX]));
 
-  return b.geometry();
+  const nodes=new Float64Array(samples.length*4);
+  for(let i=0;i<samples.length;i++){
+    const n=samples[i],j=i*4;
+    nodes[j]=n[0];nodes[j+1]=n[1];nodes[j+2]=n[2];nodes[j+3]=n[4];
+  }
+  const Index=samples.length<=65536?Uint16Array:Uint32Array;
+  const faces=new Index(indices),skirt=new Index(edges);
+  return {nodes,faces,skirt,colors:[],bytes:nodes.byteLength+faces.byteLength+skirt.byteLength};
 }
 
-function buildOpenWorldChunk(park, state, cx, cz) {
+// 两套细节共用同一组锚点，近处按原模型建模，远处仅提交轮廓。
+// 只缓存本次世界的坐标，重建后由旧 state 一同释放。
+function outerTrees(state,cx,cz,tier){
+  const key=cx+','+cz;
+  if(state.stands.has(key))return state.stands.get(key);
+  const [minX,maxX]=chunkBoundsX(cx),[minZ,maxZ]=chunkBoundsZ(cz);
+  const trees=[],total=state.total;
+  const seed=((cx+17)*73856093 ^ (cz+29)*19349663 ^ 83492791)>>>0;
+  const vRand = random(seed ^ 0x51a7b3);
+  const dens = tier === 1 ? 0.38 : tier >= 2 ? 1.0 : 0.75;
+  const areaScale = cx === 0 ? 1.75 : 1.0;
+  const treeTarget = Math.round(22 * dens * areaScale);
+
+  for (let i = 0; i < treeTarget; i++) {
+
+    const x = mix(minX + 1.5, maxX - 1.5, vRand());
+    const z = mix(minZ + 1.5, maxZ - 1.5, vRand());
+    if (openWorldMask(x, z) < 0.25) continue;
+    if (nearLandmarkClearing(x, z, 0.8)) continue;
+    if (nearestRoadDist(x, z, true) < 2.2) continue;
+    // 清空雪山眺望台正南前景通廊 (x∈[58,72], z∈[-174,-158])，避免前景松树挡景
+    if (x >= 58 && x <= 72 && z >= -174 && z <= -158) continue;
+    // 清空临水书院微景走廊（竹径、石阶、拱桥、水榭与书院室内），避免程序化竹丛穿模入室 (QA-132-03)
+    if (x >= 77.0 && x <= 109.0 && z >= -90.5 && z <= -78.5) continue;
+    const wInfo = isOpenWorldWater(x, z, total, _waterOut);
+    if (wInfo.inWater) continue;
+
+    const reg = getRegionAt(x, z, 0);
+    const y = macroTerrainY(x, z, total);
+    const sc = 0.85 + vRand() * 0.45;
+    const itemSeed = (seed + i * 977) >>> 0;
+
+    // 区域交界处按 getRegionWeights 概率混交树种，消除一刀切的生硬林缘（海滩沙带与湿地池心保持纯净）。
+    let kind = reg.id;
+    const blendRoll = vRand();
+    if (kind !== 'coast' && kind !== 'wetland') {
+      const wm = getRegionWeights(x, z, 0);
+      let top1 = kind, w1 = wm[kind] || 0, top2 = '', w2 = 0;
+      for (const rk of ['sakura', 'bamboo', 'autumn', 'hotspring', 'ruins', 'valley', 'underground']) {
+        if (rk === top1) continue;
+        const wk = wm[rk] || 0;
+        if (wk > w2) { w2 = wk; top2 = rk; }
+      }
+      if (top2 && w2 >= 0.22 && blendRoll < w2 / (w1 + w2) * 0.72) kind = top2;
+    }
+
+    let h=0,w=0,color='',angle=0;
+    if(kind==='coast'){
+      const d=x-coastShoreX(z);
+      if(d>1.8)continue;
+      if(d>-9.5){kind='palm';h=5.2+vRand()*2.6;angle=vRand()*TAU;}
+      else if(d>-17.5){
+        if(vRand()<0.52){kind='palm';h=4.6+vRand()*2.3;angle=vRand()*TAU;}
+        else {kind='fir';h=4.4+vRand()*3.6;w=1.35+vRand()*.75;color='#367554';}
+      }
+      else {kind='fir';h=5.2+vRand()*4.5;w=1.5+vRand()*.9;color='#2e6c52';}
+    }else if(kind==='hotspring'){
+      h=5.8+vRand()*6.5;w=1.55+vRand()*1.1;color='#1d5148';
+    }else if(kind==='autumn'){
+      kind=vRand()<.42?'ginkgo':'wheat';
+    }else if(kind==='sakura'){
+      if(z>12||vRand()>=.68){kind='fir';h=4.8+vRand()*4.8;w=1.4+vRand()*.8;color='#2d6a4c';}
+    }else if(kind==='wetland'){
+      kind=Math.hypot((x+38)/26.5,(z-62)/20.5)<1.15?'reed':'willow';
+    }else if(kind!=='bamboo'){
+      color=kind==='underground'?'#1c4246':'#2b5848';kind='fir';
+      h=5.0+vRand()*6.2;w=1.45+vRand();
+    }
+    trees.push({kind,x,y,z,h,w,sc,itemSeed,angle,color});
+  }
+  // 后续地被从独立流开始，树叶、积雪或地被长相均不会挪动树干。
+  state.stands.set(key,trees);
+  return trees;
+}
+
+function distantWoods(park,state,rows,vista) {
+  const profile=park.getQualityProfile?.(),tier=profile?.tier??park.quality??0;
+  const woods=new FarCanopy(rows),season=park.season,winter=season===4;
+  const pineCount=profile?.pineCount??[170,95,185,210][tier];
+  for(let k=-1;k<=5;k++){
+    for(const a of trailPines(park,k,pineCount,pineWorld)){
+      const frost=winter||(a.y>8.5&&openWorldMask(a.x,a.z)>.3);
+      woods.top(a.x,a.y,a.z,a.h*.97,a.w,pineTone(a,season,frost),frost);
+    }
+    woods.end(0,-1-k);
+  }
+  for(let cz=-6;cz<=3;cz++)for(let cx=-4;cx<=4;cx++){
+    if(cx===0&&cz<=0)continue;
+    for(const a of outerTrees(state,cx,cz,tier)){
+      const {kind,x,y,z,h,w,sc,color}=a;
+      switch(kind){
+        case 'wheat':case 'reed':break;
+        case 'ginkgo':woods.top(x,y,z,6.5*sc,2.3*sc,'#dfae3e',winter,true);break;
+        case 'palm':woods.top(x,y,z,h,2.3,'#417852',winter,true);break;
+        case 'bamboo':woods.top(x,y,z,8.8,1.3,'#529362',winter);break;
+        case 'sakura':woods.top(x,y,z,4.8*sc,2.9*sc,season===3?'#eb8543':'#ffb7c7',winter,true);break;
+        case 'willow':woods.top(x,y,z,4.8*sc,2.5*sc,season===3?'#d7a739':'#7fa65a',winter,true);break;
+        default:woods.top(x,y,z,h*.96,w,color,winter||(kind==='hotspring'&&y>9.5));
+      }
+    }
+    woods.end(cx,cz);
+  }
+  woods.mount(vista,park.mat);state.canopy=woods;
+}
+
+function* buildOpenWorldChunk(park, state, cx, cz,group) {
   const [minX, maxX] = chunkBoundsX(cx);
   const [minZ, maxZ] = chunkBoundsZ(cz);
   const {season,light,total}=park;
   const winter=season===4,evening=light>=3;
   const tier=park.getQualityProfile?.()?.tier??park.quality??0;
-  const group=new T.Group();
   group.name=`OpenChunk_${cx}_${cz}`;
   // 景观树干和永久植被位置不因换季漂移，花色和枝叶继续跟随季节。
   const seed = ((cx + 17) * 73856093 ^ (cz + 29) * 19349663 ^ 83492791) >>> 0;
-  const groundMesh=new T.Mesh(chunkGround(park,cx,cz,tier,seed),park.floorMaterial);
+  const groundMesh=new T.Mesh(yield* chunkGround(park,cx,cz,tier),park.floorMaterial);
   groundMesh.receiveShadow=true;
   groundMesh.userData.noOcclude=true;
   group.add(groundMesh);
+  yield;
 
   // 2. 区块内河道水面
   const riverGeo = buildChunkRiverWater(minX, maxX, minZ, maxZ, cx, cz);
@@ -2024,62 +2237,29 @@ function buildOpenWorldChunk(park, state, cx, cz) {
   }
 
   // 5. 区域专属生态植被群落（大乔木与近地杂草/麦丛/荷叶分批合批，飞行时远圈自动隐藏杂草子批）
+  yield;
   const vegB = new Batch(seed ^ 0x51a7b3);
   const clutterB = new Batch(seed ^ 0x3b2c4d);
   // Batch.rand 也用来混合每个面的色差，积雪会改变面数。单独生成树干锚点。
-  const vRand = random(seed ^ 0x51a7b3);
-  const dens = tier === 1 ? 0.38 : tier >= 2 ? 1.0 : 0.75;
-  const areaScale = cx === 0 ? 1.75 : 1.0;
-  const treeTarget = Math.round(22 * dens * areaScale);
-
-  for (let i = 0; i < treeTarget; i++) {
-    const x = mix(minX + 1.5, maxX - 1.5, vRand());
-    const z = mix(minZ + 1.5, maxZ - 1.5, vRand());
-    if (openWorldMask(x, z) < 0.25) continue;
-    if (nearLandmarkClearing(x, z, 0.8)) continue;
-    if (nearestRoadDist(x, z, true) < 2.2) continue;
-    // 清空雪山眺望台正南前景通廊 (x∈[58,72], z∈[-174,-158])，避免前景松树挡景
-    if (x >= 58 && x <= 72 && z >= -174 && z <= -158) continue;
-    // 清空临水书院微景走廊（竹径、石阶、拱桥、水榭与书院室内），避免程序化竹丛穿模入室 (QA-132-03)
-    if (x >= 77.0 && x <= 109.0 && z >= -90.5 && z <= -78.5) continue;
-    const wInfo = isOpenWorldWater(x, z, total, _waterOut);
-    if (wInfo.inWater) continue;
-
-    const reg = getRegionAt(x, z, 0);
-    const y = macroTerrainY(x, z, total);
-    const sc = 0.85 + vRand() * 0.45;
-    const itemSeed = (seed + i * 977) >>> 0;
-
-    if (reg.id === 'coast') {
-      const dSea = x - coastShoreX(z);
-      if (dSea > 1.8) continue;
-      if (dSea > -14) addPalmTree(vegB, x, y, z, 5.2 + vRand() * 2.6, vRand() * TAU, winter, itemSeed);
-      else fir(vegB, x, y, z, 5.2 + vRand() * 4.5, 1.5 + vRand() * 0.9, '#2e6c52', winter, itemSeed, false);
-    } else if (reg.id === 'hotspring') {
-      const alpineSnow = winter || y > 9.5;
-      fir(vegB, x, y, z, 5.8 + vRand() * 6.5, 1.55 + vRand() * 1.1, '#1d5148', alpineSnow, itemSeed, false);
-    } else if (reg.id === 'autumn') {
-      if (vRand() < 0.42) {
-        addGinkgoTree(vegB, x, y, z, sc, season, itemSeed);
-      } else {
-        addWheatPatch(clutterB, x, y, z, winter, itemSeed);
-      }
-    } else if (reg.id === 'bamboo') {
-      addBambooCluster(vegB, x, y, z, winter, itemSeed);
-    } else if (reg.id === 'sakura') {
-      if (z <= 12.0 && vRand() < 0.68) addWeepingCherry(vegB, x, y, z, sc, season, itemSeed);
-      else fir(vegB, x, y, z, 4.8 + vRand() * 4.8, 1.4 + vRand() * 0.8, '#2d6a4c', winter, itemSeed, false);
-    } else if (reg.id === 'wetland') {
-      if (Math.hypot((x + 38.0) / 26.5, (z - 62.0) / 20.5) < 1.15) {
-        addWetlandReeds(clutterB, x, y, z, season, itemSeed);
-      } else {
-        addWeepingWillow(vegB, x, y, z, sc * 0.95, season, itemSeed);
-      }
-    } else {
-      // ruins / underground / foothills
-      const shade = reg.id === 'underground' ? '#1c4246' : '#2b5848';
-      fir(vegB, x, y, z, 5.0 + vRand() * 6.2, 1.45 + vRand() * 1.0, shade, winter, itemSeed, false);
+  const trees=outerTrees(state,cx,cz,tier);
+  const crownEnds=[];
+  const dens=tier===1?.38:tier>=2?1:.75;
+  const vRand=random(seed^0x99213);
+  for(let i=0;i<trees.length;i++){
+    if((i&3)===3)yield;
+    const {kind,x,y,z,h,w,sc,itemSeed,angle,color}=trees[i];
+    const begin=vegB.count;
+    switch(kind){
+      case 'palm':addPalmTree(vegB,x,y,z,h,angle,winter,itemSeed);break;
+      case 'ginkgo':addGinkgoTree(vegB,x,y,z,sc,season,itemSeed);break;
+      case 'wheat':addWheatPatch(clutterB,x,y,z,winter,itemSeed);break;
+      case 'bamboo':addBambooCluster(vegB,x,y,z,winter,itemSeed);break;
+      case 'sakura':addWeepingCherry(vegB,x,y,z,sc,season,itemSeed);break;
+      case 'reed':addWetlandReeds(clutterB,x,y,z,season,itemSeed);break;
+      case 'willow':addWeepingWillow(vegB,x,y,z,sc*.95,season,itemSeed);break;
+      default:fir(vegB,x,y,z,h,w,color,winter||(kind==='hotspring'&&y>9.5),itemSeed,false);
     }
+    if(vegB.count>begin)crownEnds.push(vegB.count);
   }
 
   // 额外金秋麦浪带（仅在金秋高原区块内密铺随风摇曳的金色麦丛）
@@ -2100,6 +2280,7 @@ function buildOpenWorldChunk(park, state, cx, cz) {
   if(cx===-1&&cz===-2){
     const shore=random(15893);
     for(let i=0;i<46;i++){
+      if((i&7)===7)yield;
       const a=(i+shore()*.8)*TAU/46;
       const x=-74+8.85*Math.cos(a),z=-52+12.85*Math.sin(a);
       if(Math.abs(z+52)<2.6||z>-59.5&&z<-56&&x>-70||x>-70&&z>-48.5&&z<-43)continue;
@@ -2129,7 +2310,7 @@ function buildOpenWorldChunk(park, state, cx, cz) {
       const lx = -38.0 + Math.cos(a) * 23.0 * rr;
       const lz = 62.0 + Math.sin(a) * 17.0 * rr;
       if (lx < minX || lx > maxX || lz < minZ || lz > maxZ) continue;
-      if (Math.hypot(lx + 22.5, lz - 47.5) < 2.8) continue;
+      if (Math.hypot(lx - wetlandLift.x, lz - wetlandLift.z) < 2.8) continue;
       if (openWorldWalkableOverride(lx, lz, total, _walkOvOut)) continue;
       addWetlandLotus(clutterB, lx, lz, season, (seed + 7000 + i * 89) >>> 0);
     }
@@ -2139,27 +2320,99 @@ function buildOpenWorldChunk(park, state, cx, cz) {
       const rx = -38.0 + Math.cos(a) * 23.5 * rr;
       const rz = 62.0 + Math.sin(a) * 17.5 * rr;
       if (rx < minX || rx > maxX || rz < minZ || rz > maxZ) continue;
-      if (Math.hypot(rx + 22.5, rz - 47.5) < 2.8) continue;
+      if (Math.hypot(rx - wetlandLift.x, rz - wetlandLift.z) < 2.8) continue;
       if (openWorldWalkableOverride(rx, rz, total, _walkOvOut)) continue;
       addWetlandReeds(clutterB, rx, WETLAND_Y - 0.04, rz, season, (seed + 9000 + i * 73) >>> 0);
     }
   }
 
+  // 外区轻量化林下灌木、苔石与海岸过渡草甸/礁石（全部合批进 clutterB，0 新增 Draw Call，飞行中自动裁剪）
+  const underCount = Math.round(16 * dens);
+  for (let i = 0; i < underCount; i++) {
+    if ((i & 7) === 7) yield;
+    const ux = mix(minX + 2.5, maxX - 2.5, vRand());
+    const uz = mix(minZ + 2.5, maxZ - 2.5, vRand());
+    if (ux >= 77.0 && ux <= 109.0 && uz >= -90.5 && uz <= -78.5) continue;
+    if (nearLandmarkClearing(ux, uz, 1.0) || nearestRoadDist(ux, uz, true) < 2.2) continue;
+    if (isOpenWorldWater(ux, uz, total, _waterOut).inWater) continue;
+    const uy = macroTerrainY(ux, uz, total);
+    const uReg = getRegionAt(ux, uz, 0).id;
+    const uRand = random((seed + 11300 + i * 197) >>> 0);
+    if (uReg === 'coast') {
+      const cd = ux - coastShoreX(uz);
+      if (cd > 2.2) continue;
+      if (cd > -6.5) {
+        const rr = 0.16 + uRand() * 0.28;
+        clutterB.ell(ux, uy - 0.04, uz, rr * 1.6, rr * 0.72, rr * 1.1, winter ? '#c3d4da' : '#858b80', [0, uRand() * TAU, 0.12]);
+        for (let b = 0; b < 5; b++) {
+          const ba = uRand() * TAU, bh = 0.22 + uRand() * 0.34;
+          clutterB.tri([ux - Math.sin(ba) * 0.05, uy - 0.05, uz + Math.cos(ba) * 0.05],
+            [ux + Math.sin(ba) * 0.05, uy - 0.05, uz - Math.cos(ba) * 0.05],
+            [ux + Math.cos(ba) * 0.28, uy + bh, uz + Math.sin(ba) * 0.28],
+            winter ? '#9fb5b4' : '#6f8f54', 0.035);
+        }
+      } else {
+        const sr = 0.42 + uRand() * 0.38;
+        clutterB.ell(ux, uy + sr * 0.34, uz, sr * 1.2, sr * 0.72, sr * 1.05, winter ? '#b9cfd8' : '#3f764c', [0, uRand() * TAU, 0]);
+      }
+      continue;
+    }
+    const snowHere = winter || (uReg === 'hotspring' && uy > 10.5);
+    const pick = uRand();
+    if (pick < 0.48) {
+      const sr = 0.38 + uRand() * 0.42;
+      const bushCol = snowHere ? '#c5d9e2'
+        : uReg === 'autumn' ? (uRand() < 0.5 ? '#c68a38' : '#889942')
+        : uReg === 'bamboo' ? '#3d7d52'
+        : uReg === 'sakura' ? (season === 1 && uRand() < 0.3 ? '#f0b8c9' : '#4a7f4e')
+        : '#356648';
+      clutterB.ell(ux, uy + sr * 0.36, uz, sr * 1.18, sr * 0.74, sr, bushCol, [0, uRand() * TAU, 0]);
+    } else if (pick < 0.78) {
+      const grassCol = snowHere ? '#a8c0c4' : uReg === 'autumn' ? '#b89444' : '#4d8246';
+      for (let b = 0; b < 5; b++) {
+        const ba = (b / 5) * TAU + uRand() * 0.6, bh = 0.24 + uRand() * 0.36;
+        clutterB.tri([ux - Math.sin(ba) * 0.05, uy - 0.04, uz + Math.cos(ba) * 0.05],
+          [ux + Math.sin(ba) * 0.05, uy - 0.04, uz - Math.cos(ba) * 0.05],
+          [ux + Math.cos(ba) * 0.32, uy + bh, uz + Math.sin(ba) * 0.32], grassCol, 0.03);
+      }
+    } else {
+      const rr = 0.22 + uRand() * 0.34;
+      clutterB.ell(ux, uy + rr * 0.16, uz, rr * 1.45, rr * 0.78, rr * 1.1, snowHere ? '#cfdce3' : '#6b776e', [0, uRand() * TAU, 0.15]);
+    }
+  }
+
+  yield;
   const vegMesh = vegB.mesh(group, park.mat, tier >= 2, true);
   if (vegMesh) vegMesh.userData.noOcclude = true;
+  yield;
   const clutterMesh = clutterB.mesh(group, park.mat, false, true);
   if (clutterMesh) clutterMesh.userData.noOcclude = true;
 
+  // Chunk geometry uses world-space vertices. Allow room for wind and waves.
+  const drawBounds=[];
+  for(const mesh of group.children){
+    const geo=mesh.geometry;
+    if(!geo?.attributes?.position)continue;
+    if(mesh===groundMesh||mesh===vegMesh||mesh===clutterMesh){
+      // 只对固定的非索引结构做分段。把大网格的扫描与造树/地被错开，交给现有的帧预算调度。
+      if(geo.attributes.position.count>=6000)yield;
+      drawBounds.push(staticDrawBounds(mesh));
+    }else{
+      geo.computeBoundingBox();mesh.updateMatrix();
+      drawBounds.push({mesh,box:geo.boundingBox.clone().applyMatrix4(mesh.matrix).expandByScalar(.85)});
+    }
+  }
   return {
     key: `${cx},${cz}`, cx, cz, group,
+    drawBounds,
     bounds: { minX, maxX, minZ, maxZ },
     hasBridge,
-    vegMesh,
+    vegMesh,crownEnds,
     clutterMesh
   };
 }
 
-function buildOceanDiscGeo(radius = 430, rings = 28, segs = 72) {
+export function buildOceanDiscGeo(radius = 430, rings = 28, segs = 72,clip=true, offshore=false) {
   const verts = [0, 0, 0], idx = [];
   for (let r = 1; r <= rings; r++) {
     const u = r / rings;
@@ -2167,6 +2420,17 @@ function buildOceanDiscGeo(radius = 430, rings = 28, segs = 72) {
     for (let s = 0; s < segs; s++) {
       const a = (s / segs) * TAU;
       verts.push(Math.cos(a) * rad, 0, Math.sin(a) * rad);
+    }
+  }
+  if(offshore){
+    // 最远的可见海点落在东侧，离海盘中心不超过相机偏移与水面淡出半径之和。
+    // 只增加盘外稀疏裙边，已有近海网格的顶点、波纹与采样密度不变。
+    for(const r of [radius+112,radius+242]){
+      for(let s=0;s<segs;s++){
+        const a=(s/segs)*TAU;
+        verts.push(Math.cos(a)*r,0,Math.sin(a)*r);
+      }
+      rings++;
     }
   }
   for (let s = 0; s < segs; s++) idx.push(0, 1 + s, 1 + (s + 1) % segs);
@@ -2177,14 +2441,43 @@ function buildOceanDiscGeo(radius = 430, rings = 28, segs = 72) {
       idx.push(row0 + s, row1 + s, row1 + sNext, row0 + s, row1 + sNext, row0 + sNext);
     }
   }
-  const geo = new T.BufferGeometry();
-  geo.setAttribute('position', new T.Float32BufferAttribute(verts, 3));
+  // Ocean vertex displacement is vertical only. Remove triangles for which every
+  // fragment would be discarded. The minimum x is conservative across each full
+  // z interval, not just sampled at the vertices. Retain original winding and order.
+  if(clip){
+    let n=0;
+    // Preserve two full tiles around the discard boundary. At a grazing
+    // angle MSAA on the horizon may evaluate a fragment outside its primitive.
+    const margin=80;
+    for(let i=0;i<idx.length;i+=3){
+      const a=idx[i]*3,b=idx[i+1]*3,c=idx[i+2]*3;
+      const mz=20+Math.max(verts[a+2],verts[b+2],verts[c+2]);
+      if(!offshore&&mz< -63-margin)continue;
+      const mx=110+Math.max(verts[a],verts[b],verts[c]);
+      const shoreMin=mz< -46?186:mz< -24?156:mz< -10?134:mz<62?124:mz<96?110:mz<126?88:62;
+      if(mx<shoreMin+1-margin)continue;
+      idx[n++]=idx[i];idx[n++]=idx[i+1];idx[n++]=idx[i+2];
+    }
+    idx.length=n;
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(verts,3));
   geo.setIndex(idx);
-  geo.computeVertexNormals();
   return geo;
 }
 
 // 远景宏观壳 + 无垠大海 + 远景地标剪影（保站在雪山/古迹/浮岛/山坡时肉眼可见远湖、大海、灯塔与木屋！）
+const vistaHeights=new WeakMap();
+const standingSites=new WeakMap();
+function seasonSites(park){
+  // 换季和切换昼夜只换颜色。水体解锁、画质和林径重建后再为外圈取样。
+  const key=park.map||park,tier=park.getQualityProfile?.()?.tier??park.quality??0;
+  let cache=standingSites.get(key);
+  if(!cache||cache.tier!==tier||cache.total!==park.total){
+    cache={total:park.total,tier,stands:new Map()};standingSites.set(key,cache);
+  }
+  return cache.stands;
+}
 function buildVistaShell(park, state) {
   const { season, light, total } = park;
   const night = light === 4, evening = light >= 3, winter = season === 4;
@@ -2198,23 +2491,28 @@ function buildVistaShell(park, state) {
   const minZ = OPEN_WORLD_BOUNDS.visualMinZ, maxZ = OPEN_WORLD_BOUNDS.visualMaxZ;
   const step = 8;
   const nx = Math.round((maxX - minX) / step), nz = Math.round((maxZ - minZ) / step);
-  const rows = [];
-  for (let iz = 0; iz <= nz; iz++) {
+  // 远景壳体采样与季节和光照无关。每座林地只持有一张高度表，树数变化立即替换；
+  // 明暗与季节色仍按当前主题逐面生成。相邻边上的半步高度只计算一次。
+  const prior=vistaHeights.get(park);
+  const rows=prior?.total===total?prior.rows:[];
+  const buildRows=!rows.length;
+  const previousSouth=buildRows?new Float64Array(nx+1):null;
+  for (let iz=0;buildRows&&iz<=nz;iz++){
     const z = minZ + iz * step;
     const row = [];
+    let right;
     for (let ix = 0; ix <= nx; ix++) {
       const x = minX + ix * step;
-      const yMin = Math.min(
-        macroTerrainY(x, z, total),
-        macroTerrainY(x - 4, z, total),
-        macroTerrainY(x + 4, z, total),
-        macroTerrainY(x, z - 4, total),
-        macroTerrainY(x, z + 4, total)
-      );
+      const left=ix?right:macroTerrainY(x-4,z,total);
+      const north=iz?previousSouth[ix]:macroTerrainY(x,z-4,total);
+      right=macroTerrainY(x+4,z,total);
+      previousSouth[ix]=macroTerrainY(x,z+4,total);
+      const yMin=Math.min(macroTerrainY(x,z,total),left,right,north,previousSouth[ix]);
       row.push([x, yMin - 0.35, z]);
     }
     rows.push(row);
   }
+  if(buildRows)vistaHeights.set(park,{total,rows});
   for (let iz = 0; iz < nz; iz++) {
     for (let ix = 0; ix < nx; ix++) {
       const p00 = rows[iz][ix], p10 = rows[iz][ix + 1], p01 = rows[iz + 1][ix], p11 = rows[iz + 1][ix + 1];
@@ -2222,6 +2520,26 @@ function buildVistaShell(park, state) {
       const my = (p00[1] + p10[1] + p01[1] + p11[1]) * 0.25 + 0.35;
       const slope = Math.hypot((p10[1] - p00[1]) / step, (p01[1] - p00[1]) / step);
       const col = terrainColorAt(mx, mz, my, slope, season, rand());
+      // 延续远处的弯曲小路。共用地壳的八米边线和遮罩，近地块到达后整段让位。
+      if(Math.abs(mx)<16&&mz<0&&!(total>=50&&mz> -28&&mz< -13)){
+        if(p00[0]===-16){
+          const span=(j)=>{
+            const r=rows[j],s=-r[ix][2],tx=track(s);
+            return [r[ix],...[-6,-1.47,1.47,6].map(dx=>{
+              const x=tx+dx,idx=Math.floor((x-minX)/step),l=r[idx],u=r[idx+1];
+              return [x,mix(l[1],u[1],(x-l[0])/step),-s];
+            }),r[ix+4]];
+          };
+          const top=span(iz),bottom=span(iz+1);
+          for(let i=0;i<top.length-1;i++){
+            const base=i===2?tint(col,winter?'#bfc8cc':'#c6b285',.76)
+              :tone(col,.84+.125*Math.sin(mx*.19+mz*.15+i));
+            b.tri(top[i],bottom[i],top[i+1],base);
+            b.tri(top[i+1],bottom[i],bottom[i+1],tone(base,.965));
+          }
+        }
+        continue;
+      }
       b.tri(p00, p01, p10, col);
       b.tri(p10, p01, p11, tone(col, 0.98));
     }
@@ -2233,8 +2551,8 @@ function buildVistaShell(park, state) {
     shellMesh.raycast = () => {};
   }
 
-  // 2. 东南无垠蔚蓝海面（半径 430m 圆形渐隐海盘，dist∈[220,390] 融接天色，彻底消除高空矩形海边）
-  const oceanGeo = buildOceanDiscGeo(430, 28, 72);
+  // 2. 东南海面。保留半径 430 米的原波浪网格，盘外仅补两圈稀疏裙边。
+  const oceanGeo = buildOceanDiscGeo(430, 28, 72, park.streamOptions?.seaClip!==false,!park.streamOptions?.legacySea);
   const oceanMesh = new T.Mesh(oceanGeo, state.sharedMats.ocean);
   oceanMesh.position.set(110, OCEAN_Y, 20);
   oceanMesh.name = 'OpenWorldOcean';
@@ -2287,7 +2605,7 @@ function buildVistaShell(park, state) {
   lodWindmill.name = 'VistaWindmill';
   {
     const wb = new Batch(9812);
-    const wx = 37.5, wz = -39.8, wy = terrain(37.5, -38.0, total) + 0.22;
+    const wx = 37.5, wz = sanctuaryZ(-39.8,'meadow'), wy = terrain(37.5, sanctuaryZ(-38.0,'meadow'), total) + 0.22;
     wb.tube(wx, wy + 4.2, wz, 2.2, 8.4, 1.5, winter ? '#e9f2f7' : '#f4eee0', 8);
     wb.tube(wx, wy + 9.2, wz, 1.85, 2.4, 0.2, winter ? '#dcebf5' : '#4b6b7d', 8);
     const m = wb.mesh(lodWindmill, park.mat, false, false);
@@ -2300,7 +2618,7 @@ function buildVistaShell(park, state) {
   lodWorldTree.name = 'VistaWorldTree';
   {
     const tb = new Batch(9813);
-    const tx = -38.0, tz = -112.0, ty = terrain(tx, tz, total) + 0.85;
+    const tx = -38.0, tz = sanctuaryZ(-112.0), ty = terrain(tx, tz, total) + 0.85;
     const canopy = winter ? '#b9dce8' : season === 3 ? '#ebb042' : '#43965a';
     const topCanopy = winter ? '#e8f7fc' : season === 3 ? '#ffd862' : '#7cc862';
     tb.tube(tx, ty + 9.0, tz, 2.4, 18.0, 1.1, '#583b2a', 8);
@@ -2332,23 +2650,9 @@ function buildVistaShell(park, state) {
   }
   vista.add(lodValleyRiver);
 
-  // 8. 东南海滨远景红白灯塔微轮廓（仅作未构建 regions 时的兜底？不，regions.js 全局已建真灯塔！
-  //    但这里加一层淡淡的远山松林色块在东北/西北高脊，进一步丰富天际线纵深）
-  const rimB = new Batch(9815);
-  const rimRnd = rimB.rand;
-  const rimAnchors = [
-    [95, -206], [118, -196], [142, -178], [40, -210], [-146, -196], [-164, -172], [-152, -138]
-  ];
-  for (const [ax, az] of rimAnchors) {
-    for (let k = 0; k < 5; k++) {
-      const x = ax + (rimRnd() - 0.5) * 28, z = az + (rimRnd() - 0.5) * 24;
-      const y = macroTerrainY(x, z, total);
-      fir(rimB, x, y - 0.5, z, 7.5 + rimRnd() * 6.5, 2.0 + rimRnd() * 1.1, '#224c48', winter || y > 12, (Math.abs(ax * 31 + k * 97)) | 0, false);
-    }
-  }
-  const rimM = rimB.mesh(vista, park.mat, false, false);
-  if (rimM) rimM.userData.noOcclude = true;
-
+  if(park.streamOptions?.farCanopy!==false)distantWoods(park,state,rows,vista);
+  state.hills=addShoulders(vista,park,pineWorld);
+  state.northWings=addNorthGroundWings(vista,park,pineWorld);
   state.lods = {
     lodCoreLake, vistaSakuraBay, vistaWetlandPond,
     lodCabin, lodWindmill, lodWorldTree, lodValleyRiver
@@ -2391,8 +2695,257 @@ function syncVistaOccupancy(park, state) {
   }
   state.sharedMats.vistaShell.userData.uCellsZRange.value.set(minCellZ, maxCellZ);
   state.maskTex.needsUpdate = true;
+  state.canopy?.sync(park);
   state.lastCellsSize = park.cells ? park.cells.size : 0;
   state.lastCellsCentre = park.centre;
+}
+
+// 区块先在场景外完成建模，再整块挂载。未就绪时保留远景壳，不把半成品放进碰撞、选择或渲染列表。
+const reserveLimit=10*1024*1024,reserveCount=8;
+const streamState=()=>({
+  active:null,plan:[],reserve:new Map(),bytes:0,lease:null,next:0,vx:0,vz:0,
+  epoch:0,grid:0,headingX:0,headingZ:0,
+  metrics:{hits:0,backHits:0,terrainHits:0,started:0,canceled:0,evicted:0,steps:0,slices:0,
+    maxSliceMs:0,overBudget:0,attaches:0,waitFrames:0,maxQueue:0,teleports:0,budgetSkips:0,
+    turns:0,rejected:0,reusedBehind:0,warpHits:0,buildChecks:0,attachChecks:0}
+});
+
+// 场景、网格或目标中任一项改变后，旧预测不能继续生成，也不能代替实时所需的地块。
+// 完整的离线区块可以按空间键复用，只有当前 keepSet 中的区块会被挂到世界。
+function eligible(park,state,key,forecast){
+  if(park._openWorld!==state||state.season!==park.season||state.light!==park.light||
+     state.quality!==park.quality||!state.root.parent)return false;
+  const s=state.stream;
+  if(s.lease!=null&&s.lease!==park._warpSeq)return false;
+  return forecast?s.plan.some(p=>p.key===key):state.keepSet.has(key);
+}
+
+function updateDirection(park,state){
+  const s=state.stream,f=park.flight;
+  if(!f||park.streamOptions?.legacyAir||s.lease!=null||f.phase!=='flying')return;
+  // 以实际航迹为准。反转经过零速时保留上次单位方向，不能只看相邻两帧的速度点积。
+  const vx=f.vx||0,vz=f.vz||0,speed=Math.hypot(vx,vz);
+  if(speed<1.6)return;
+  const x=vx/speed,z=vz/speed;
+  if(s.headingX*x+s.headingZ*z<.35){
+    if(s.headingX||s.headingZ){
+      s.epoch++;s.metrics.turns++;s.next=0;s.plan.length=0;
+      if(s.active?.forecast)clearTask(s);
+      // 网格最近经过的下一行仍可能成为折返点。仅保留已有缓存，绝不增加上限。
+      for(const back of s.reserve.values()){
+        if(back.back)back.until=(park.elapsed||0)+1.35;
+      }
+    }
+    s.headingX=x;s.headingZ=z;
+  }
+}
+
+function clearTask(stream) {
+  if(!stream.active)return;
+  const task=stream.active;
+  stream.active=null;
+  task.steps.return();
+  disposeGroup(task.group);
+  stream.metrics.canceled++;
+}
+
+function dropReserve(stream,key) {
+  const item=stream.reserve.get(key);
+  if(!item)return;
+  stream.bytes-=item.bytes;
+  stream.reserve.delete(key);
+  disposeGroup(item.chunk.group);
+  stream.metrics.evicted++;
+}
+
+function stash(stream,chunk,back,elapsed,legacy=false) {
+  const key=chunk.key;
+  if(stream.reserve.has(key))dropReserve(stream,key);
+  chunk.group.removeFromParent();
+  let bytes=0;
+  for(const child of chunk.group.children){
+    const geo=child.geometry;
+    if(!geo)continue;
+    for(const attr of Object.values(geo.attributes))bytes+=attr.array.byteLength;
+    bytes+=geo.index?.array.byteLength||0;
+  }
+  if(bytes>reserveLimit){disposeGroup(chunk.group);return;}
+  while(stream.bytes+bytes>reserveLimit||stream.reserve.size>=reserveCount){
+    // Do not displace a predicted arrival when parking a row behind the pilot.
+    let victim=null;
+    for(const [key,item] of stream.reserve){
+      if(item.back&&!(item.until>elapsed)){victim=key;break;}
+    }
+    if(back&&victim===null){disposeGroup(chunk.group);return;}
+    if(victim===null&&!legacy){
+      for(const [k,v] of stream.reserve){
+        if(!v.back&&!stream.plan.some(row=>row.key===k)){victim=k;break;}
+      }
+    }
+    dropReserve(stream,victim??stream.reserve.keys().next().value);
+  }
+  stream.bytes+=bytes;
+  stream.reserve.set(key,{chunk,back,bytes,expires:elapsed+(back?3.2:5),until:back&&!legacy?elapsed+.85:0,warp:stream.lease});
+}
+
+function takeChunk(park,state,item,budget,forecast=false) {
+  const s=state.stream,metrics=s.metrics;
+  const guarded=!park.streamOptions?.legacyAir;
+  if(guarded){
+    metrics.buildChecks++;
+    if(!eligible(park,state,item.key,forecast)){metrics.rejected++;return null;}
+    if(s.active&&(s.active.grid!==s.grid||s.active.forecast&&s.active.epoch!==s.epoch)){
+      if(s.active.key===item.key&&!forecast){
+        s.active.grid=s.grid;s.active.epoch=s.epoch;s.active.forecast=false;
+      }else clearTask(s);
+    }
+  }
+  const available=s.reserve.get(item.key);
+  if(available){
+    s.reserve.delete(item.key);
+    s.bytes-=available.bytes;
+    if(available.warp!=null&&park._warpApplying)metrics.warpHits++;
+    if(available.back&&available.until>park.elapsed)metrics.reusedBehind++;
+    if(available.back)metrics.backHits++;
+    else metrics.hits++;
+    return available.chunk;
+  }
+  if(s.active?.key!==item.key){
+    clearTask(s);
+    const group=new T.Group();
+    s.active={group,key:item.key,forecast,epoch:s.epoch,grid:s.grid,steps:buildOpenWorldChunk(park,state,item.cx,item.cz,group)};
+    metrics.started++;
+  }else if(!forecast)s.active.forecast=false;
+  const task=s.active,start=performance.now();
+  let step;
+  do{
+    step=task.steps.next();
+    metrics.steps++;
+  }while(!step.done&&performance.now()-start<budget);
+  const ms=performance.now()-start;
+  if(Number.isFinite(budget)){
+    metrics.slices++;
+    metrics.maxSliceMs=Math.max(ms,metrics.maxSliceMs);
+    if(ms>budget+.35)metrics.overBudget++;
+  }
+  if(!step.done)return null;
+  s.active=null;
+  if(guarded&&(task.grid!==s.grid||task.forecast&&task.epoch!==s.epoch||!eligible(park,state,task.key,task.forecast))){
+    disposeGroup(step.value.group);metrics.rejected++;return null;
+  }
+  return step.value;
+}
+
+export function cancelOpenWorldWork(park,flush=false){
+  const s=park._openWorld?.stream;
+  if(!s)return;
+  clearTask(s);
+  s.epoch++;s.grid++;s.headingX=s.headingZ=0;
+  s.plan.length=0;s.next=0;s.lease=null;s.vx=s.vz=0;
+  if(flush)for(const key of s.reserve.keys())dropReserve(s,key);
+}
+
+// 在网格边界的预计抵达时间相同时，先补镜头前方的地块。飞行速度单位为米/秒。
+// x 中央列宽 112m、外围 40m；z=0 对齐中央林径，不用均匀的偏移网格代替。
+export function predictOpenWorld(park,state,x,z,vx,vz,warp=false){
+  const options=park.streamOptions||{};
+  const horizon=clamp(options.horizon||1.5,.5,1.5);
+  const s=state.stream;
+  s.plan.length=0;
+  const seen=new Set();
+  const probe=(px,pz,eta)=>{
+    const cx0=chunkIndexX(px),cz0=chunkIndexZ(pz);
+    const base=state.lastTier===1?2:3;
+    const radius=warp?1:Math.abs(px)<60&&pz> -200?2:base;
+    if(!warp&&cx0===state.lastCx&&cz0===state.lastCz&&radius===state.lastRadius)return;
+    const mx=park.camera?.matrixWorld?.elements;
+    for(let cx=Math.max(-4,cx0-radius);cx<=Math.min(4,cx0+radius);cx++){
+      for(let cz=Math.max(-6,cz0-radius);cz<=Math.min(3,cz0+radius);cz++){
+        if(!cx&&cz<=0)continue;
+        const key=cx+','+cz;
+        if(seen.has(key)||park.openChunks.has(key)||state.keepSet.has(key))continue;
+        seen.add(key);
+        const edge=chunkBoundsX(cx),dx=(edge[0]+edge[1])*.5-px,dz=cz*40+20-pz;
+        const d=Math.hypot(dx,dz);
+        const facing=mx?-(dx*mx[8]+dz*mx[10])/Math.max(1,d):0;
+        const score=eta*90+d-facing*18;
+        s.plan.push({key,cx,cz,score});
+      }
+    }
+  };
+  if(warp)probe(x,z,0);
+  else if(Math.abs(vx)+Math.abs(vz)>1.6){
+    for(const t of [.5,1,1.5]){
+      probe(x+vx*Math.min(horizon,t),z+vz*Math.min(horizon,t),Math.min(horizon,t));
+      if(t>=horizon)break;
+    }
+  }
+  s.plan.sort((a,b)=>a.score-b.score);
+  let available=reserveCount;
+  if(!options.legacyAir&&!warp){
+    for(const [key,item] of s.reserve){
+      if(item.back&&item.until>park.elapsed&&!seen.has(key)){
+        available--;
+        if(available<=reserveCount-3)break;
+      }
+    }
+  }
+  if(s.plan.length>available)s.plan.length=available;
+  // Rank cached entries too. Otherwise a diagonal frontier larger than the
+  // reserve would repeatedly evict and rebuild itself before arrival.
+  for(let i=s.plan.length-1;i>=0;i--)if(s.reserve.has(s.plan[i].key))s.plan.splice(i,1);
+  s.next=(park.elapsed||0)+.12;s.vx=vx;s.vz=vz;
+  if(s.active?.forecast&&!s.plan.some(c=>c.key===s.active.key))clearTask(s);
+}
+
+export function planOpenWorldWarp(park,x,z){
+  if(!park._openWorld||park.streamOptions?.legacy||!Number.isFinite(x)||!Number.isFinite(z))return;
+  cancelOpenWorldWork(park);
+  const state=park._openWorld;
+  state.stream.lease=park._warpSeq;
+  state.stream.metrics.teleports++;
+  predictOpenWorld(park,state,x,z,0,0,true);
+  advanceOpenWorldWork(park,1.15);
+}
+
+export function advanceOpenWorldWork(park,budget,idle=false){
+  const state=park._openWorld;
+  if(!state||park.streamOptions?.legacy)return;
+  const s=state.stream,now=park.elapsed||0;
+  if(s.lease!=null&&s.lease!==park._warpSeq){cancelOpenWorldWork(park);return;}
+  const warp=s.lease!=null&&s.lease===park._warpSeq;
+  updateDirection(park,state);
+  if(!idle&&now>=s.next)for(const [key,item] of s.reserve)if(item.expires<=now)dropReserve(s,key);
+  if(!warp&&park.flight?.phase!=='flying'){
+    if(s.active?.forecast||s.plan.length)cancelOpenWorldWork(park);
+    return;
+  }
+  if(!warp&&(park.replayLocked||park.flight?.cinematic?.active||state.buildQueue.length>0))return;
+  if(!idle&&!warp){
+    const vx=park.flight.vx||0,vz=park.flight.vz||0;
+    if(now>=s.next||Math.abs(vx-s.vx)+Math.abs(vz-s.vz)>4){
+      if(vx*s.vx+vz*s.vz<0&&s.active?.forecast)clearTask(s);
+      predictOpenWorld(park,state,park.x,park.z,vx,vz);
+    }
+  }
+  if(!s.plan.length)return;
+  if(budget<=0){s.metrics.budgetSkips++;return;}
+  const item=(s.active&&s.plan.find(c=>c.key===s.active.key))||s.plan[0];
+  if(!park.openChunks.has(item.key)&&!s.reserve.has(item.key)){
+    const chunk=takeChunk(park,state,item,budget,true);
+    if(!chunk)return;
+    stash(s,chunk,false,now,park.streamOptions?.legacyAir);
+  }
+  const index=s.plan.indexOf(item);
+  if(index>=0)s.plan.splice(index,1);
+}
+
+export function openWorldStats(park){
+  const state=park._openWorld,s=state?.stream,cache=groundCache.get(park);
+  if(!s)return null;
+  return {...s.metrics,waiting:state.buildQueue.length,preparing:s.active?.key||null,epoch:s.epoch,grid:s.grid,
+    predicted:s.plan.length,cached:s.reserve.size,cacheBytes:s.bytes,cacheLimit:reserveLimit,
+    surfaceCount:cache?.entries.size||0,surfaceBytes:cache?.bytes||0,surfaceLimit:groundLimit};
 }
 
 function initOpenWorldState(park) {
@@ -2440,7 +2993,9 @@ function initOpenWorldState(park) {
     lastLookCz: NaN,
     lastCellsSize: -1,
     lastCellsCentre: NaN,
+    stands:seasonSites(park),canopy:null,
     keepSet: new Set(),
+    stream: streamState(),
     buildQueue: []
   };
   state.vistaGroup = buildVistaShell(park, state);
@@ -2503,13 +3058,17 @@ export function ensureOpenWorldChunks(park, refX = 0, refZ = 0, opts = _emptyOpt
     (Math.abs(cx0 - state.lastCx) >= 2 || Math.abs(cz0 - state.lastCz) >= 2);
   const gridChanged = state.lastCx !== cx0 || state.lastCz !== cz0 ||
     state.lastRadius !== radius || state.lastFlying !== flying ||
-    state.lastTier !== tier || state.lastLookCx !== lookCx || state.lastLookCz !== lookCz;
+    state.lastTier !== tier || !Object.is(state.lastLookCx,lookCx) || !Object.is(state.lastLookCz,lookCz);
 
   if (!gridChanged && state.buildQueue.length === 0 && !forceAll) {
     return changed;
   }
 
   if (gridChanged || forceAll) {
+    const s=state.stream;
+    s.grid++;
+    if(s.lease==null)s.plan.length=0;
+    s.next=0;
     state.lastCx = cx0;
     state.lastCz = cz0;
     state.lastRadius = radius;
@@ -2536,13 +3095,15 @@ export function ensureOpenWorldChunks(park, refX = 0, refZ = 0, opts = _emptyOpt
     // 卸载超出半径的区块并 100% 释放资源；飞行中裁隐藏远圈杂草与植被以稳控 DrawCall
     for (const [key, entry] of park.openChunks) {
       if (!keep.has(key)) {
-        disposeGroup(entry.group);
+        if(!park.streamOptions?.legacy&&activeFlight&&!forceAll&&!isJumpTeleport)
+          stash(s,entry,true,park.elapsed||0,park.streamOptions?.legacyAir);
+        else disposeGroup(entry.group);
         park.openChunks.delete(key);
         changed = true;
       } else {
         const distChunks = Math.max(Math.abs(entry.cx - cx0), Math.abs(entry.cz - cz0));
         if (entry.clutterMesh) entry.clutterMesh.visible = !flying || distChunks < 1;
-        if (entry.vegMesh) entry.vegMesh.visible = !flying || (tier === 1 ? distChunks < 1 : distChunks < 2);
+        if (entry.vegMesh) entry.vegMesh.visible = entry.detailTarget = !flying || (tier === 1 ? distChunks < 1 : distChunks < 2);
       }
     }
 
@@ -2567,10 +3128,18 @@ export function ensureOpenWorldChunks(park, refX = 0, refZ = 0, opts = _emptyOpt
       }
     }
     queue.sort((a, b) => a.dist2 - b.dist2);
+    s.metrics.maxQueue=Math.max(s.metrics.maxQueue,queue.length);
+    if(s.active&&!keep.has(s.active.key)&&s.lease==null)clearTask(s);
+    if(s.active&&keep.has(s.active.key)){
+      s.active.forecast=false;s.active.grid=s.grid;
+    }
   }
 
   // 分帧时间切片构建：opts.force 时全量同步建完 keep 队列（零泄漏至稳态帧）；步行/运镜每帧 <= 1 块
   const queue = state.buildQueue;
+  // While the existing 220ms veil is active, spend the budget on the target,
+  // not the distant blocks of the view the player just left.
+  if(state.stream.lease!=null&&!forceAll&&!park._warpApplying)return changed;
   if (queue.length > 0) {
     let built = 0;
     const maxPerFrame = 1;
@@ -2586,15 +3155,25 @@ export function ensureOpenWorldChunks(park, refX = 0, refZ = 0, opts = _emptyOpt
         idx++;
         continue;
       }
-      const entry = buildOpenWorldChunk(park, state, item.cx, item.cz);
+      const immediate=buildNow||park.streamOptions?.legacy||item.cheb===0;
+      const slice=activeFlight&&!park.streamOptions?.legacyAir?(park._wasOverBudget ? .70 : 1.1):tier>=2?1.2:1.7;
+      const entry=takeChunk(park,state,item,immediate?Infinity:slice);
+      if(!entry){state.stream.metrics.waitFrames++;break;}
+      if(!park.streamOptions?.legacyAir){
+        state.stream.metrics.attachChecks++;
+        if(!eligible(park,state,entry.key,false)||park.openChunks.has(entry.key)){
+          disposeGroup(entry.group);state.stream.metrics.rejected++;break;
+        }
+      }
       const cheb = Math.max(Math.abs(item.cx - cx0), Math.abs(item.cz - cz0));
       if (entry.clutterMesh) {
         entry.clutterMesh.visible = !flying || cheb < 1;
       }
       if (entry.vegMesh) {
-        entry.vegMesh.visible = !flying || (tier === 1 ? cheb < 1 : cheb < 2);
+        entry.vegMesh.visible = entry.detailTarget = !flying || (tier === 1 ? cheb < 1 : cheb < 2);
       }
       state.root.add(entry.group);
+      state.stream.metrics.attaches++;
       park.openChunks.set(item.key, entry);
       queue.splice(idx, 1);
       built++;
@@ -2602,7 +3181,7 @@ export function ensureOpenWorldChunks(park, refX = 0, refZ = 0, opts = _emptyOpt
     }
   }
 
-  if (changed || state.lastCellsSize !== (park.cells?.size || 0) || state.lastCellsCentre !== park.centre) {
+  if (changed || gridChanged || forceAll || state.lastCellsSize !== (park.cells?.size || 0) || state.lastCellsCentre !== park.centre) {
     syncVistaOccupancy(park, state);
   }
 
@@ -2614,6 +3193,11 @@ export function updateOpenWorld(park, t = 0, dt = 0.016) {
   const state = park?._openWorld;
   if (!state) return;
 
+  if(state.canopy){
+    let coreMask=0;
+    for(const [k,cell] of park.cells||[])if(k>=-1&&k<=5&&cell.group?.visible)coreMask|=1<<(k+1);
+    if(coreMask!==state.coreMask||state.canopy.changing){state.coreMask=coreMask;state.canopy.sync(park);}
+  }
   const softVal = park.soft ? 1 : 0;
   const mats = state.sharedMats;
   if (mats) {
@@ -2666,10 +3250,10 @@ export function updateOpenWorld(park, t = 0, dt = 0.016) {
     const hasK1 = park.cells?.has(1);
     const hasK2 = park.cells?.has(2);
     lods.lodCabin.visible = !hasK0;
-    lods.lodWindmill.visible = !hasK0;
+    lods.lodWindmill.visible = !park.cells?.has(4);
     lods.lodValleyRiver.visible = park.total >= 50 && !hasK0;
     lods.lodCoreLake.visible = park.total >= 365 && !hasK1;
-    lods.lodWorldTree.visible = !hasK2;
+    lods.lodWorldTree.visible = !park.cells?.has(5);
     lods.vistaSakuraBay.visible = !park.openChunks?.has('-1,-2');
     lods.vistaWetlandPond.visible = !park.openChunks?.has('0,1');
   }
@@ -2686,12 +3270,13 @@ export function disposeOpenWorldChunks(park) {
   }
   const state = park._openWorld;
   if (state) {
+    cancelOpenWorldWork(park,true);
     if (state.vistaGroup) disposeGroup(state.vistaGroup);
     if (state.root) disposeGroup(state.root);
     if (state.maskTex) state.maskTex.dispose();
     if (state.sharedMats) {
       for (const mat of Object.values(state.sharedMats)) {
-        mat?.dispose?.();
+        if(mat?.dispose)disposeMaterial(mat);
       }
     }
     park._openWorld = null;

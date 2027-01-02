@@ -53,3 +53,8 @@ python -X utf8 tools/release_check.py --index
 - 涉及连续运行的改动，记录程序 SHA-256、总耗时、画质和机型。长测开始前完整体验每个场景，区分首次使用登记的模型和持续增加的资源。
 - 不提交真实用户档案、机器路径、密钥、环境变量值、云令牌、缓存、个人标记或二进制构建产物。已随库提供的第三方组件需保留许可。请检查所有新增文件，忽略规则只是辅助措施。
 
+## Contributing
+
+Use a clean checkout, synthetic records and local test endpoints. See [build and verification](docs/RELEASING.md). Explain what changed and which tests you ran. Supply both English and Chinese text for new controls. Keep credentials, signed builds, personal assets and data out of submissions.
+
+Submit only material you have permission to contribute under MPL 2.0. Keep existing notices and add an SPDX header to new original source files. Document third-party sources and licensing in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

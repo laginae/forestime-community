@@ -18,6 +18,12 @@ namespace Forestime
         public int Hours = 1, Failures;
         [DataMember]
         public long LastSuccess, RetryAt;
+        [DataMember(EmitDefaultValue=false)]
+        public string LastFault;
+        [DataMember(EmitDefaultValue=false)]
+        public long LastFaultUtc;
+        [DataMember(EmitDefaultValue=false)] public int LastReceived, LastApplied, LastPublished;
+        [DataMember(EmitDefaultValue=false)] public bool PendingPublish;
         [DataMember]
         public bool HasBackup, HasJoined;
         [DataMember(EmitDefaultValue = false)]
@@ -108,6 +114,11 @@ namespace Forestime
 
         internal void Set(string key, string value, string device)
         {
+            RecordVersion(key,value,device,null);
+        }
+
+        void RecordVersion(string key,string value,string device,IEnumerable<CloudRevision> parents)
+        {
             var r = new CloudRevision
             {
                 Key = key,
@@ -115,8 +126,8 @@ namespace Forestime
                 Value = value
             };
             List<CloudRevision> heads;
-            if (Rows.TryGetValue(key, out heads))
-                foreach (var h in heads)
+            if (parents!=null || Rows.TryGetValue(key,out heads))
+                foreach (var h in parents??Rows[key])
                     foreach (var p in h.Clock)
                     {
                         long n;
@@ -131,10 +142,21 @@ namespace Forestime
             Accept(r);
         }
 
-        internal void Observe(Dictionary<string, string> current, string device, bool privateOK, ISet<string> adopt)
+        // 仅当无关联任务除共享标记外完全一致，才视为同一个版本。
+        internal static bool ScopeEquivalent(string key,string value,string priorHash)
+        {
+            if(!key.StartsWith("note/",StringComparison.Ordinal)||value==null||priorHash==null||priorHash=="-")return false;
+            var entry=LocalFiles.Parse<TaskEntry>(value);
+            if(entry.PlannerId!=null)return false;
+            entry.PlanLinkOmitted=!entry.PlanLinkOmitted;
+            return Fingerprint(LocalFiles.Json(entry))==priorHash;
+        }
+
+        internal void Observe(Dictionary<string, string> current, string device, bool privateOK, ISet<string> adopt, bool plans = true)
         {
             foreach (string key in current.Keys.Concat(Applied.Keys).Distinct().ToArray())
             {
+                if (!plans && key.StartsWith("scheduled/", StringComparison.Ordinal)) continue;
                 if (!privateOK && CloudData.Private(key))
                     continue;
                 string value, old;
@@ -142,7 +164,21 @@ namespace Forestime
                 string hash = Fingerprint(value);
                 if (Applied.TryGetValue(key, out old) ? hash == old : value == null || adopt.Contains(key))
                     continue;
-                Set(key, value, device);
+                // 未关联的工作切换共享范围时，传输标记会变化。只更新本机基线，
+                // 避免把另一端已裁决的冲突重新写回。真正改动正文或解绑仍走版本合并。
+                if(ScopeEquivalent(key,value,old))
+                {
+                    Applied[key]=hash;
+                    continue;
+                }
+                List<CloudRevision> unresolved;
+                if (Rows.TryGetValue(key,out unresolved) && unresolved.Select(r=>r.Value).Distinct().Skip(1).Any())
+                {
+                    // 冲突尚未裁决时，继续写作只推进正在编辑的分支，不替用户确认另一台设备的版本。
+                    var parents=unresolved.Where(r=>Fingerprint(r.Value)==old).ToList();
+                    RecordVersion(key,value,device,parents);
+                }
+                else Set(key, value, device);
                 Applied[key] = hash;
             }
         }

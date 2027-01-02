@@ -3,6 +3,7 @@ import * as T from './three.module.min.js';
 import {Batch,TAU,tint} from './geometry.js';
 import {random} from './atlas.js';
 import {JOY_LINES,DESK_QUOTES} from './sagereadings.js';
+import {L} from './walklang.js';
 
 // 题记使用本机字体和固定材料，数据不写回日志、计时与林地。
 export const bambooStone=Object.freeze({x:-6.37,y:1.53,z:-2.3,yaw:.68,w:4.26,h:2.537});
@@ -154,6 +155,55 @@ export function markJoy(space,line=-1,conceal=false){
     target.material.opacity=conceal?1:.17;target.material.color.set(conceal?'#426348':'#c5762b');
   }
 }
+function starPage(c,record,n){
+  const color='#294759',ink='#182f42',gilt='#ae733d';
+  c.strokeStyle=gilt;c.lineWidth=3;c.strokeRect(37,34,1246,932);
+  c.lineWidth=1.3;c.strokeRect(52,49,1216,902);
+  c.textAlign='left';c.fillStyle=color;c.font='bold 43px Georgia,serif';
+  c.fillText('I. KANT',95,128);
+  c.textAlign='right';c.font='italic 40px Georgia,serif';c.fillText(record.folio,1221,126);
+  c.strokeStyle=gilt;c.lineWidth=2;line(c,94,166,1225,166);line(c,94,793,1225,793);
+  c.save();c.translate(244,475);
+  for(const r of [71,111,138,151]){
+    c.beginPath();c.arc(0,0,r,0,TAU);c.stroke();
+  }
+  for(let i=0;i<48;i++){
+    const a=i*TAU/48,r=i%4?137:111;
+    line(c,r*Math.sin(a),r*Math.cos(a),151*Math.sin(a),151*Math.cos(a));
+  }
+  c.strokeStyle=color;c.lineWidth=3;
+  for(let j=0;j<4;j++){
+    c.beginPath();c.ellipse(0,0,112,53,j*PI/4,0,TAU);c.stroke();
+  }
+  for(let j=0;j<8;j++){
+    c.save();c.rotate(j*PI/4);c.fillStyle=j%2?gilt:color;
+    c.beginPath();c.moveTo(0,0);c.lineTo(-12,-21);c.lineTo(0,j%2?-49:-88);c.lineTo(12,-21);c.fill();c.restore();
+  }
+  c.restore();
+  function block(words,at,style,fill,lead){
+    c.font=style;c.textAlign='left';c.fillStyle=fill;
+    const chinese=/[\u3400-\u9fff]/.test(words);
+    const width=c.measureText(words).width;
+    const limit=chinese&&width>763?Math.min(763,width*.56):763;
+    let lines=[],prev='';
+    for(const part of words.match(/[^\s\u3400-\u9fff]+\s*|[\u3400-\u9fff]/g)||[]){
+      if(prev&&c.measureText(prev+part).width>limit&&!/^[，。！？]/.test(part)){lines.push(prev.trim());prev=''}
+      prev+=part;
+      if(chinese&&/，$/.test(part)&&width>763&&c.measureText(prev).width>width*.29){
+        lines.push(prev.trim());prev='';
+      }
+    }
+    if(prev)lines.push(prev.trim());
+    const d=Math.min(lead,244/lines.length);
+    lines.forEach((t,i)=>c.fillText(t,442,at+(i-(lines.length-1)/2)*d,770));
+  }
+  block(record.de||record.en,360,'italic 49px Georgia,serif',ink,65);
+  c.strokeStyle=gilt;c.lineWidth=2;line(c,444,496,523,496);
+  block(L(record.zh,record.en),641,'43px Georgia,KaiTi,"Microsoft YaHei UI",serif',color,65);
+  c.textAlign='left';c.fillStyle=ink;c.font='italic 36px Georgia,"Microsoft YaHei UI",serif';
+  c.fillText(L(record.source,record.sourceEn),94,885,952);
+  c.fillStyle=color;c.textAlign='right';c.font='bold 37px Georgia,serif';c.fillText('0'+(n+1)+' / 03',1228,886);
+}
 function drawPage(c,w,h,i,n,night){
   const record=DESK_QUOTES[i][n],spin=i===2;
   c.save();c.scale(w/1320,h/1000);
@@ -165,6 +215,7 @@ function drawPage(c,w,h,i,n,night){
     c.fillStyle=j%2?'#794f2719':'#f2dbad59';
     c.fillRect(r()*1320,r()*1000,r()*9+.5,1);
   }
+  if(i===4){starPage(c,record,n);c.restore();return}
   const accent=spin?'#225857':'#863c2a',ink=spin?'#122f39':'#253752';
   c.strokeStyle='#8f6e4482';c.lineWidth=3;c.strokeRect(37,34,1246,932);
   c.fillStyle=accent;c.font='bold 42px Georgia,serif';c.textAlign='left';
@@ -204,7 +255,7 @@ function drawPage(c,w,h,i,n,night){
 }
 export function addPaper(space,b,index,night,eco){
   const {x,y,z,w,h}=folio,spin=index===2;
-  const accent=spin?'#2d5c57':'#783729';
+  const accent=index===4?'#253a4f':spin?'#2d5c57':'#783729';
   const journal=new T.Group();space.scene.add(journal);
   journal.name='ReadingDesk';journal.position.set(x,y,z);journal.rotation.y=spin?.034:-.034;
   const surface=space.paper=paperMesh(journal,w,h,'ReadingLeaf',(c,u,v)=>drawPage(c,u,v,index,0,night),eco?660:1320,eco?500:1000);

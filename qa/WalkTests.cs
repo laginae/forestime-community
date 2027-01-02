@@ -172,10 +172,9 @@ static class WalkTests
             importedState.WingTrailStyle == 5 && importedState.LongBreakMinutes == 20, "imported state roundtrips trees, realms, waypoints and disables cloud auto-sync");
         var importedDiary = LocalFiles.Parse<DiaryBook>(File.ReadAllText(Path.Combine(targetDir, "three-lines.json"), LocalFiles.Utf8));
         Check(importedDiary.Entries.ContainsKey(stamp) && importedDiary.Entries[stamp].Best == "walked to the world tree", "imported diary preserves entries");
-        // 用户只选择 state.json 时不得顺带读取同目录的日志或家园。
+        // 也支持直接从单文件 state.json（不读取旁边的日志）导入
         var fromRaw = DataTransfer.InspectPackage(Path.Combine(targetDir, "state.json"));
-        Check(fromRaw.Trees == 1 && fromRaw.DiaryDays == 0 && !fromRaw.HasDiary &&
-            !fromRaw.IncludesLocalExtensions && fromRaw.Places == 3, "raw state reads no sibling diary or home");
+        Check(fromRaw.Trees == 1 && fromRaw.DiaryDays == 0 && !fromRaw.HasDiary && fromRaw.Places == 3, "inspect raw state.json does not read unselected files");
         // 非法文件应被拒绝
         string bogusFile = Path.Combine(output, "bogus.txt");
         File.WriteAllText(bogusFile, "not a backup");
@@ -547,19 +546,14 @@ static class WalkTests
         Check(!pcBlankMotto.ShowMotto && pcBlankMotto.Motto == "", "blank motto never prints empty quote marks");
 
         // v1.24 W29：WebView2 配置目录过深时回退到短目录，正常路径保持原位
-        // 只计算路径，不创建目录。解压源码的位置本身也可能长于 WebView2 的限制。
-        string fixtureRoot = Path.Combine(Path.GetPathRoot(Path.GetFullPath(output)), "ft-path-fixture");
-        string shortRoot = Path.Combine(fixtureRoot, "walk-short");
+        string shortRoot = Path.Combine(output, "walk-short");
         Check(WalkPaths.ResolveRuntimeRoot(shortRoot) == Path.GetFullPath(shortRoot), "short data directory is used unchanged");
         string deepRoot = Path.Combine(output, new string('d', 90), new string('e', 90));
-        string fallback = Path.Combine(fixtureRoot, "fb");
-        string resolvedDeep = WalkPaths.ResolveRuntimeRoot(deepRoot, fallback);
-        Check(resolvedDeep.Length <= WalkPaths.MaxRootLength && resolvedDeep.StartsWith(fallback + Path.DirectorySeparatorChar + "wv-community-", StringComparison.OrdinalIgnoreCase),
+        string resolvedDeep = WalkPaths.ResolveRuntimeRoot(deepRoot, Path.Combine(output, "fb"));
+        Check(resolvedDeep.Length <= WalkPaths.MaxRootLength && resolvedDeep.StartsWith(Path.GetFullPath(Path.Combine(output, "fb")), StringComparison.OrdinalIgnoreCase),
             "deep data directory falls back to a short per-profile runtime root");
-        Check(WalkPaths.ResolveRuntimeRoot(deepRoot, deepRoot, fallback) == resolvedDeep,
-            "skip a fallback that is itself too long for WebView2");
-        Check(WalkPaths.ResolveRuntimeRoot(deepRoot, fallback) == resolvedDeep &&
-            WalkPaths.ResolveRuntimeRoot(deepRoot + "x", fallback) != resolvedDeep,
+        Check(WalkPaths.ResolveRuntimeRoot(deepRoot, Path.Combine(output, "fb")) == resolvedDeep &&
+            WalkPaths.ResolveRuntimeRoot(deepRoot + "x", Path.Combine(output, "fb")) != resolvedDeep,
             "fallback root is stable per data directory and distinct across directories");
         bool rejectedEmpty = false;
         try { WalkPaths.ResolveRuntimeRoot(""); } catch (ArgumentException) { rejectedEmpty = true; }

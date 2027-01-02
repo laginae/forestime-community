@@ -17,3 +17,12 @@ title: ""
 ## 可选截图
 
 请只用模拟资料，遮住姓名、项目、任务、账号和路径。不要上传程序目录、密钥、工作日志或备份包。涉及安全问题请先看 SECURITY.md。
+
+## Bug report in English
+
+- Community version, platform and distribution (archive or source build)
+- Steps to reproduce with made-up data
+- Expected and observed behavior
+- Optional screenshots with private details removed
+
+Do not include personal records, credentials, logs, exports or account details. Use the private channel in SECURITY.md for sensitive issues.

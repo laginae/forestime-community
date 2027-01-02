@@ -1,0 +1,99 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* 森时课程编辑器 */
+/* 固定工具栏与启动按钮；动作和预览在同一可键盘滚动区域。 */
+#coachLayer .coachLibrary[data-page="courses"]{width:min(1020px,100%);height:100%;background:#f8f9f2}
+#coachLayer .coachLibrary[data-page="courses"] .libBody{flex:1;min-height:0}
+#coachLayer .courseStudio{flex:1;min-height:0;padding:3px 5px;color:var(--ink);text-align:left;font-size:14px}
+#coachLayer .courseStudio :is(input,select,button){font:inherit;color:inherit}
+#coachLayer .courseStudio button{min-height:32px}
+#coachLayer .courseTitle,.courseLine,.courseThemes,.courseKit,.seriesHeading{
+ display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0
+}
+#coachLayer .courseTitle,.seriesHeading{justify-content:space-between}
+#coachLayer .courseTitle small{margin-top:4px}
+#coachLayer .courseThemes{margin:13px 0 15px;gap:6px}
+#coachLayer .courseThemes .coursePreset{background:#e6eee2;color:#345942;border:1px solid #d6e5d4;border-radius:11px;padding:6px 11px;font-size:13px}
+#coachLayer .courseThemes .coursePreset:hover{background:#d2e6cd}
+#coachLayer .courseLayout{display:grid;grid-template-columns:minmax(0,1.17fr) minmax(302px,1fr);gap:12px;align-items:start}
+#coachLayer .courseBuild,#coachLayer .courseAside{min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;border:1px solid #dbe5d7;background:#fffef9;border-radius:18px;padding:14px}
+#coachLayer .courseBuild .courseField{border:1px solid #d8e2d2;border-radius:9px;background:#f8f9f5;padding:7px;min-width:0;max-width:100%;font-size:13px;line-height:1.5}
+#coachLayer .courseBuild .courseName{flex:1 1 132px;font-weight:650}
+#coachLayer .courseRow{border-bottom:1px solid #e4ebdf;padding:9px 0 6px}
+#coachLayer .courseRows .courseRow:first-child{padding-top:1px}
+#coachLayer .courseRows .courseRow :is(.courseLine,.courseDetails){flex-wrap:nowrap}
+#coachLayer .courseRow select:first-of-type{flex:1}
+#coachLayer .courseRow select:last-of-type{max-width:85px}
+#coachLayer .courseNumber{border-radius:10px;background:#dfeedd;color:#36624a;padding:7px 9px;font-size:13px;font-weight:700}
+#coachLayer .courseDetails{margin:3px 0}
+#coachLayer .courseDetails small{margin-right:auto;font-variant-numeric:tabular-nums}
+#coachLayer .courseDetails .libLink{background:#edf2e9;padding:0 9px;min-width:30px;min-height:27px;font-size:16px}
+#coachLayer .courseDetails .libLink:last-child{background:#f7efde;color:#865329}
+#coachLayer .courseAdd select:nth-child(2){min-width:95px;flex:1 1 140px}
+#coachLayer .courseAdd .libLink{background:#d7edd4;min-height:34px}
+#coachLayer .courseHero{border-radius:14px;padding:14px 16px;background:linear-gradient(128deg,#25503e,#386753);color:#fff}
+#coachLayer .coachLibrary .courseHero small{color:#e5f2e2;font-size:12px}
+#coachLayer .courseTotal{font-weight:630;font-size:32px;line-height:1.3;font-variant-numeric:tabular-nums;color:#fffefa}
+#coachLayer .courseMeter{display:flex;height:7px;overflow:hidden;margin:9px 0 8px;border-radius:6px;background:#ffffff38}
+#coachLayer .courseMeter .move{background:#d0eab8}
+#coachLayer .courseMeter .rest{background:#f5c97e}
+#coachLayer .courseMeter .tail{background:#9dbdd5}
+#coachLayer .courseLegend{white-space:pre-wrap;color:#e8f4e4;font-size:12px;line-height:1.7}
+#coachLayer .courseBudget .libWindows{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+#coachLayer .courseFree{font-size:13px;color:#ffebb9;margin-top:3px;font-weight:650}
+#coachLayer .courseAside .libWindows{display:flex;gap:3px;flex-wrap:wrap}
+#coachLayer .courseAside .libWindows button{width:auto;min-width:50px;font-size:12px;padding:5px}
+#coachLayer .courseAside .libDuration{display:block}
+#coachLayer .courseKit:empty{display:none}
+#coachLayer .courseKit{padding:10px 12px;background:#f7f2de;color:#714b20;border-radius:12px}
+#coachLayer .courseKit strong{flex-basis:100%;font-size:13px}
+#coachLayer .courseCheck{display:flex;align-items:center;font-size:13px;gap:5px;line-height:1.5}
+#coachLayer .courseCheck input{inline-size:16px;block-size:16px;accent-color:#3d7651;margin:2px}
+#coachLayer .courseExplain{margin-top:-5px}
+#coachLayer .courseSaves{border-top:1px solid #e0e8db;padding-top:6px}
+#coachLayer .courseSaves .libLink{background:#eaf1e5}
+#coachLayer .courseShelves{margin-top:14px;padding:14px;background:#e9efe4;border-radius:13px;display:flex;flex-direction:column;gap:8px}
+#coachLayer .courseStored{padding:3px 6px;background:#fafbf5;border-radius:11px}
+#coachLayer .courseStored .libLink:first-child{flex:1;min-width:88px;white-space:normal;word-break:break-word;text-align:left}
+#coachLayer .courseChange{margin:9px 0;padding:12px 16px;background:#fff1d5;border:1px solid #ecd8ad;border-radius:13px;line-height:1.7;color:#6e4821;overflow-wrap:anywhere}
+#coachLayer .courseChange .libMain{color:white}
+#coachLayer .courseChange small{margin:5px 0 10px}
+#coachLayer .courseFoot{padding:9px 3px 0;margin-top:5px;border-top:1px solid #dbe5d7}
+#coachLayer .courseFoot small{margin-right:auto;flex:1 1 140px}
+#coachLayer .seriesInterval{padding:15px;background:#edf3e7;border-radius:17px;margin:10px 0;color:#214835}
+#coachLayer .coachFinish .seriesInterval h2{font-size:19px;line-height:1.4;margin:9px 0;color:#214835}
+#coachLayer .seriesInterval p{font-size:14px;line-height:1.4;margin:6px 0}
+#coachLayer .seriesInterval .coachControls{margin-top:9px}
+#coachLayer .seriesClock{font-variant-numeric:tabular-nums;color:#3e684d}
+#coachLayer .seriesReplay{margin:8px 0;display:grid;gap:4px;position:relative;pointer-events:auto}
+#coachLayer .seriesReplay small{font-size:13px;line-height:1.45}
+#coachLayer .onlyText .seriesReplay{justify-items:center}
+#coachLayer.onlyText .seriesReplay .coachBtn{justify-self:center}
+#coachLayer .seriesReplay .coachBtn[hidden]{display:none!important}
+#coachLayer .seriesReplay .coachBtn{justify-self:start;pointer-events:auto;min-height:32px}
+#coachLayer .coachLibrary .libTabs{max-width:100%;flex-wrap:wrap}
+#coachLayer .coachLibrary .libTabs button{white-space:nowrap}
+#coachLayer .coachFinish p{overflow-wrap:anywhere}
+#coachLayer .courseShelves button{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+#coachLayer .coachLibrary .courseAside .libWindows button{min-width:0}
+#coachLayer .coachLibrary .courseAside .libWindows{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+#coachLayer .coachControls button[hidden]{display:none!important}
+@media(max-width:814px){
+ #coachLayer .courseLayout{grid-template-columns:minmax(0,1fr)}
+ #coachLayer .courseBuild,#coachLayer .courseAside{padding:10px}
+ #coachLayer .courseStudio{font-size:13px}
+ #coachLayer .courseThemes .coursePreset{font-size:12px;padding:4px 8px}
+ #coachLayer .courseFoot{gap:5px}
+ #coachLayer .courseFoot .libMain{padding:8px 9px}
+}
+@media(max-width:540px),(max-height:540px){
+ #coachLayer .coachLibrary .libHeader{margin-bottom:6px;gap:4px}
+ #coachLayer .coachLibrary .libTabs button{font-size:12px!important;padding:5px 8px!important}
+ #coachLayer .courseRow select:last-of-type{max-width:73px}
+ #coachLayer .courseNumber{font-size:12px;padding:6px}
+ #coachLayer .courseFoot small{flex:1 1 115px}
+ #coachLayer .courseFoot .libLink{font-size:12px}
+}
+@media(forced-colors:active){
+ #coachLayer .courseNumber,#coachLayer .courseHero,#coachLayer .courseChange{border:1px solid CanvasText}
+ #coachLayer .courseFoot button{border:1px solid ButtonText}
+}

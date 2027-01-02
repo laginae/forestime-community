@@ -129,7 +129,7 @@ static partial class JournalOffscreenTests
         });
         foreach(int option in new[]{4,5,6})
         {
-            WithController(app,Path.Combine(output,"cabin-rest-"+option),new SavedState{BreakWalkMode=option,SoundEnabled=false},
+            WithController(app,Path.Combine(output,"cabin-rest-"+option),new SavedState{BreakWalkMode=option,ShortBreakWalk=true,SoundEnabled=false},
                 delegate(DesktopController d,Window main,StateStore store)
             {
                 var shown=new List<Window>();QuietPresenter(d,shown);
@@ -142,7 +142,19 @@ static partial class JournalOffscreenTests
                 Check(Field<object>(d,"walk")==null && timer.IsActive && timer.DeadlineUtc==deadline && store.Load().Work.Trees.Count==0,"leaving the cabin preserves rest and earned tree count");
             });
         }
-        WithController(app,Path.Combine(output,"walk-only"),new SavedState{BreakWalkMode=3,SoundEnabled=false,DisableCenterBreak=true},
+        WithController(app,Path.Combine(output,"short-quiet"),new SavedState{BreakWalkMode=2,SoundEnabled=false},
+            delegate(DesktopController d,Window main,StateStore store){
+                var shown=new List<Window>();QuietPresenter(d,shown);
+                Call(d,"StartBreak",1);var timer=Field<TimerEngine>(d,"engine");
+                Check(Field<object>(d,"walk")==null&&timer.IsBreak&&timer.IsActive,"one minute rest stays 2D by default");
+                var deadline=timer.DeadlineUtc;
+                Click(E<Button>(main,"BreakWalk"));
+                var session=Field<object>(d,"walk");
+                Check(session!=null&&deadline==timer.DeadlineUtc,"manual entry remains available in short breaks");
+                Call(d,"ReceiveWalk",session,"plain");
+                Check(Field<object>(d,"walk")==null&&timer.IsActive&&timer.DeadlineUtc==deadline,"plain returns without consuming time");
+            });
+        WithController(app,Path.Combine(output,"walk-only"),new SavedState{BreakWalkMode=3,ShortBreakWalk=true,SoundEnabled=false,DisableCenterBreak=true},
             delegate(DesktopController d,Window main,StateStore store)
         {
             var shown=new List<Window>();QuietPresenter(d,shown);

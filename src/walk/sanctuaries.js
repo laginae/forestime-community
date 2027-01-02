@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import * as T from './three.module.min.js';
 import {Batch,TAU,rgb,tint,tone,buildTree,makeSign,disposeGroup,clearGroup} from './geometry.js';
-import {track,terrain,riverS,streamY,clamp,smooth,mix,random} from './atlas.js';
+import {sanctuaryZ,sanctuaryShift,northLandmark,track,terrain,riverS,streamY,clamp,smooth,mix,random} from './atlas.js';
 import {haloMap} from './craft.js';
 import {extraSanctuaryDefs,updraftDefs,waystoneDefs,cliffRampHeight,buildExtraSanctuary,buildSkyBridge,buildUpdrafts,buildWaystones,REGION_LANDMARK_DEFS,OPEN_WORLD_UPDRAFTS} from './realms.js';
 
@@ -28,35 +28,35 @@ function attachDiscoveryZone(def){
 }
 
 export const sanctuaryDefs=[
-  {id:'pavilion',name:'东坡听风茶亭',mood:'治愈',hint:'入口右侧青石阶上坡',
+  {id:'pavilion',name:'东坡听风茶亭',mood:'治愈',hint:'木屋北侧林径右手边，沿青石阶上坡',
     desc:'飞檐八角木亭立于东坡，凭栏可俯瞰林径、木桥与木屋，石桌上置有一张古琴与青瓷香炉。',
     x:16.8,z:-11.5,r:6.8,deckR:4.2,deckLift:.55,tile:0,
     visit:{x:20.0,z:-4.2,yaw:-.44,pitch:.18},
     altVisits:[{x:16.8,z:-5.4,yaw:0,pitch:.06},{x:16.8,z:-17.2,yaw:Math.PI,pitch:.06},{x:22.4,z:-11.5,yaw:-1.57,pitch:.06}],
     seat:{x:15.1,z:-11.5,yaw:-1.65,pitch:-.05},
     framing:{camDist:4.3,camHeight:.24,camLateral:.55,lookAtOffset:[-.35,1.45,2.4],pitchOffset:.10,releaseDist:4.0}},
-  {id:'observatory',name:'西坡观星台',mood:'梦幻',hint:'入口左侧石径上高坡',
+  {id:'observatory',name:'西坡观星台',mood:'梦幻',hint:'木屋北侧林径左手边，沿石径登高坡',
     desc:'星盘刻纹圆石台中央立着黄铜日晷浑仪，台边架有天文望远镜，昼观远山，夜望星月。',
     x:-17.5,z:-10.5,r:7.0,deckR:4.8,deckLift:.55,tile:0,
-    visit:{x:-14.35,z:-9.85,yaw:-1.05,pitch:.08},
+    visit:{x:-16.21,z:-7.82,yaw:-.43,pitch:.08},
     altVisits:[{x:-14.2,z:-9.1,yaw:-1.16,pitch:.06},{x:-14.2,z:-11.9,yaw:-1.98,pitch:.06},{x:-17.5,z:-4.4,yaw:0,pitch:.08}],
     seat:{x:-16.3,z:-11.8,yaw:1.12,pitch:.16},
-    framing:{camDist:3.9,camHeight:.20,camLateral:-1.05,lookAtOffset:[.25,.95,1.8],pitchOffset:.06,releaseDist:3.5}},
-  {id:'waterfall',name:'溪畔飞瀑水车',mood:'治愈',hint:'沿溪流木桥向东溯溪',
+    framing:{camDist:3.87,camHeight:.65,camLateral:-1.1,lookAtOffset:[.25,.95,1.8],pitchOffset:.06,releaseDist:3.5}},
+  {id:'waterfall',name:'溪畔飞瀑水车',mood:'治愈',hint:'沿北段林径东行到飞瀑潭',
     desc:'青石叠瀑从苍苔林岩倾泻入潭，拱桥横卧潭口，木质水车吱呀慢转，晴日可见水雾彩虹。',
     x:21.5,z:-22.2,r:8.2,deckR:0,deckLift:0,tile:0,
     visit:{x:18.6,z:-27.2,yaw:2.52,pitch:.05},
     altVisits:[{x:16.4,z:-17.2,yaw:.78,pitch:.05},{x:17.3,z:-27.4,yaw:2.35,pitch:.04}],
     seat:{x:17.3,z:-27.2,yaw:2.35,pitch:.04},
     framing:{camDist:4.2,camHeight:.32,camLateral:.62,lookAtOffset:[-.45,.85,2.4],pitchOffset:.04,releaseDist:3.8}},
-  {id:'camp',name:'松林秘密营地',mood:'治愈',hint:'木屋对面东侧松林空地',
+  {id:'camp',name:'松林秘密营地',mood:'治愈',hint:'飞瀑以北的东侧松林空地',
     desc:'暖光帆布帐篷、野餐垫与石圈篝火隐在松林间，挂着暖光灯串，树桩旁倚着一把木吉他。',
     x:16.5,z:-34.5,r:7.4,deckR:0,deckLift:0,tile:0,
     visit:{x:14.4,z:-30.3,yaw:.34,pitch:.03},
     altVisits:[{x:15.6,z:-30.0,yaw:.24,pitch:.03},{x:16.5,z:-29.4,yaw:0,pitch:.03},{x:21.4,z:-34.5,yaw:-1.57,pitch:.04}],
     seat:{x:14.55,z:-33.55,yaw:2.15,pitch:-.06},
     framing:{camDist:4.1,camHeight:.24,camLateral:-.68,lookAtOffset:[.52,.65,2.2],pitchOffset:.01,releaseDist:3.6}},
-  {id:'bamboo',name:'幽篁竹径',mood:'治愈',hint:'林径中段右侧翠竹岔路',
+  {id:'bamboo',name:'幽篁竹径',mood:'治愈',hint:'北段林径右侧翠竹岔路',
     desc:'青翠竹林深处藏着祈愿木牌廊与定时轻叩的山泉惊鹿竹筒，清幽宁静。',
     x:16.5,z:-50.5,r:7.8,deckR:0,deckLift:0,tile:1,
     visit:{x:13.4,z:-50.5,yaw:1.57,pitch:.04},
@@ -69,8 +69,7 @@ export const sanctuaryDefs=[
     visit:{x:-8.6,y:27.5,z:-40.8,yaw:1.02,pitch:.02},
     seat:{x:-4.5,y:27.5,z:-35.5,yaw:Math.PI,pitch:-.32},
     framing:{camDist:4.3,camHeight:.32,camLateral:.65,lookAtOffset:[-.35,.95,2.8],pitchOffset:.02,releaseDist:4.2}},
-  ...extraSanctuaryDefs
-].map(attachDiscoveryZone);
+].map(northLandmark).concat(extraSanctuaryDefs).map(attachDiscoveryZone);
 export const allLandmarkDefs=Object.freeze([...sanctuaryDefs,...REGION_LANDMARK_DEFS]);
 export {updraftDefs,waystoneDefs,REGION_LANDMARK_DEFS,OPEN_WORLD_UPDRAFTS};
 
@@ -91,21 +90,22 @@ export const sundialLines=[
 ];
 
 export function nearGroundSanctuary(x,z){
-  if(x>=16&&x<=32&&Math.abs(z+92.0)<3.6)return true;
+  const local=z+sanctuaryShift;
+  if(x>=16&&x<=32&&Math.abs(local+92.0)<3.6)return true;
   // 为到达机位与镜头走廊保留干净视野，避免背景松树生在旅人与镜头之间
-  if(Math.hypot(x-16.8,z+3.2)<4.4)return true; // 茶亭南入镜走廊
-  if(Math.hypot(x-19.6,z+4.4)<4.6)return true; // 茶亭右前方 25° 入镜走廊
-  if(Math.hypot(x-21.0,z+2.2)<4.4)return true; // 茶亭远景入镜走廊
-  if(Math.hypot(x-15.4,z+28.2)<4.4)return true; // 营地南入镜走廊
-  if(Math.hypot(x-15.2,z+16.0)<4.2)return true; // 飞瀑南岸入镜走廊
-  if(Math.hypot(x+11.5,z+8.5)<4.2)return true; // 观星台东侧入镜走廊
-  if(Math.hypot(x-31.8,z+26.8)<5.2)return true; // 风车花海低坡远望走廊
-  if(Math.hypot(x-35.0,z+24.0)<5.6)return true; // 风车花海南坡相机走廊
-  if(Math.hypot(x+27.0,z+29.8)<4.6)return true; // 水镜东岸入镜走廊
-  if(Math.hypot(x+26.0,z+84.0)<5.2)return true; // 秘窟洞口前空地
-  if(Math.hypot(x+32.0,z+95.5)<6.0)return true; // 世界树南望全景空地
-  if(x>=-62&&x<=-36&&z>=-108&&z<=-80)return true; // 世界树西南远景无遮挡视野走廊
-  if(x>=-38&&x<=-13&&z>=-150&&z<=-118)return true; // 世界树东北全景视野走廊（避开秘窟岩背与个人林带）
+  if(Math.hypot(x-16.8,local+3.2)<4.4)return true; // 茶亭南入镜走廊
+  if(Math.hypot(x-19.6,local+4.4)<4.6)return true; // 茶亭右前方 25° 入镜走廊
+  if(Math.hypot(x-21.0,local+2.2)<4.4)return true; // 茶亭远景入镜走廊
+  if(Math.hypot(x-15.4,local+28.2)<4.4)return true; // 营地南入镜走廊
+  if(Math.hypot(x-15.2,local+16.0)<4.2)return true; // 飞瀑南岸入镜走廊
+  if(Math.hypot(x+11.5,z-sanctuaryZ(-8.5,'observatory'))<4.2)return true; // 观星台东侧入镜走廊
+  if(Math.hypot(x-31.8,z-sanctuaryZ(-26.8,'meadow'))<5.2)return true; // 风车花海低坡远望走廊
+  if(Math.hypot(x-35.0,z-sanctuaryZ(-24,'meadow'))<5.6)return true; // 风车花海南坡相机走廊
+  if(Math.hypot(x+27.0,local+29.8)<4.6)return true; // 水镜东岸入镜走廊
+  if(Math.hypot(x+26.0,local+84.0)<5.2)return true; // 秘窟洞口前空地
+  if(Math.hypot(x+32.0,local+95.5)<6.0)return true; // 世界树南望全景空地
+  if(x>=-62&&x<=-36&&local>=-108&&local<=-80)return true; // 世界树西南远景无遮挡视野走廊
+  if(x>=-38&&x<=-13&&local>=-150&&local<=-118)return true; // 世界树东北全景视野走廊（避开秘窟岩背与个人林带）
   for(const u of updraftDefs)if((x-u.x)**2+(z-u.z)**2<10.5)return true;
   for(const w of waystoneDefs)if((x-w.x)**2+(z-w.z)**2<4.2)return true;
   for(const d of sanctuaryDefs){
@@ -122,40 +122,42 @@ export function nearGroundSanctuary(x,z){
 
 // 供地表网格(biome.js)与脚底高度共用的平滑地貌整形：消除花海/水镜硬台壁与秘窟草坡穿洞，不改动主径/木屋/溪流/湖泊。
 export function sanctuaryGroundY(x,z,total){
-  let y=terrain(x,z,total);
+  const natural=terrain(x,z,total);
+  let y=natural;
+  const local=z+sanctuaryShift;
   // 1. 风车花海原野：低缓花坡自然过渡
   {
-    const d=Math.hypot(x-37.5,z+38.0);
+    const d=Math.hypot(x-37.5,z-sanctuaryZ(-38,'meadow'));
     if(d<15.2){
-      const lvl=terrain(37.5,-38.0,total)+.22;
+      const lvl=terrain(37.5,sanctuaryZ(-38.0, 'meadow'),total)+.22;
       y=mix(y,lvl,1-smooth(7.4,15.2,d));
     }
   }
   // 2. 绯樱水镜花廊：水池嵌入草坡，池沿温和收边
   {
-    const d=Math.hypot(x+38.5,z+29.8);
+    const d=Math.hypot(x+38.5,local+29.8);
     if(d<14.5){
-      const lvl=terrain(-38.5,-29.8,total)+.08;
+      const lvl=terrain(-38.5,sanctuaryZ(-29.8),total)+.08;
       y=mix(y,lvl,1-smooth(7.6,14.5,d));
     }
   }
   // 3. 星萤水晶秘窟：削平洞口东侧草坡，确保洞口畅通不穿模
   {
     const segX=clamp(x,-37.0,-23.5);
-    const d=Math.hypot(x-segX,z+84.0);
+    const d=Math.hypot(x-segX,local+84.0);
     if(d<12.5){
-      const lvl=terrain(-37.0,-84.0,total)+.32;
-      y=mix(y,lvl,1-smooth(5.8,12.5,d));
+      const lvl=terrain(-37.0,sanctuaryZ(-84.0),total)+.32;
+      y=mix(y,lvl,1-smooth(8.3,12.5,d));
     }
   }
   // 4. 千年世界树圣殿：缓丘与圣坛平缓衔接 + 东北远望草坪平缓收坡，确保首镜视线畅通无遮挡
   {
-    const d=Math.hypot(x+38.0,z+112.0);
+    const d=Math.hypot(x+38.0,local+112.0);
     if(d<17.0){
-      const lvl=terrain(-38.0,-112.0,total)+.85;
-      y=mix(y,lvl,1-smooth(8.6,17.0,d));
+      const lvl=terrain(-38.0,sanctuaryZ(-112.0),total)+.85;
+      y=mix(y,lvl,1-smooth(9.38,17.0,d));
     }
-    const dNe=Math.hypot(x+24.5,z+132.0);
+    const dNe=Math.hypot(x+24.5,local+132.0);
     if(dNe<14.0){
       const k=1-smooth(6.0,14.0,dNe);
       y=mix(y,Math.min(y,2.25),k);
@@ -163,49 +165,73 @@ export function sanctuaryGroundY(x,z,total){
   }
   // 5. 松林秘密营地：帐篷与篝火落在同一块平坦林间空地（扩宽平坡覆盖落点，消除地形高差）
   {
-    const d=Math.hypot(x-16.5,z+34.5);
+    const d=Math.hypot(x-16.5,local+34.5);
     if(d<10.4){
-      const lvl=terrain(16.5,-34.5,total);
+      const lvl=terrain(16.5,sanctuaryZ(-34.5),total);
       y=mix(y,lvl,1-smooth(5.6,10.4,d));
     }
   }
-  // 6. 溪畔飞瀑南北观景干岸轻微整平：紧收外裙(3.2m)覆盖飞瀑落点与长椅，不侵入营地平坡
-  {
-    const dNorth=Math.hypot(x-18.0,z+27.2);
-    if(dNorth<3.2){
-      const lvl=terrain(17.3,-27.2,total);
-      y=mix(y,lvl,1-smooth(1.6,3.2,dNorth));
-    }
-    const dSouth=Math.hypot(x-18.8,z+18.2);
-    if(dSouth<4.2){
-      const lvl=Math.min(terrain(18.8,-18.2,total),streamY+.72);
-      y=mix(y,lvl,1-smooth(1.8,4.2,dSouth));
-    }
+  // 北谷新水潭与原木桥下的溪水独立。视觉与足底共享盆地、浅岸及两端高程。
+  const pool=Math.hypot(x-21.5,local+22.2);
+  if(pool<9){
+    const water=streamY+.02;
+    const edge=mix(water-.64,water+.22,smooth(3.4,5.0,pool));
+    y=mix(edge,y,smooth(5.25,9,pool));
   }
-  return y;
+  // 观瀑椅与两侧落脚处留出小片平台，坡面在桥头和潭岸前收回。
+  if(pool>5.25&&pool<10.5){
+    const seat=Math.hypot(x-17.3,local+27.2);
+    if(seat<3.85)y=mix(y,waterfallBenchY(total),(1-smooth(.91,3.85,seat))*smooth(5.25,6.12,pool));
+  }
+  const bamboo=Math.hypot(x-16.5,local+50.5);
+  if(bamboo<9)y=mix(terrain(16.5,sanctuaryZ(-50.5),total),y,smooth(4.7,9,bamboo));
+  // 林径两侧真实工作树的最外行距中心 9.8 米。地标裙坡在树根之外再开始过渡。
+  return y===natural?natural:mix(natural,y,smooth(9.9,11.8,Math.abs(x-track(-z))));
 }
 
-// 可见桥面、石阶、步石与云梯的精确通行面登记：仅覆盖真实可见几何，不铺隐形平面。
-export function walkableOverride(x,z,total){
-  // 1. 溪畔飞瀑青石小拱桥（连接南北干岸，覆盖溪流禁行带）
-  if(x>=16.40&&x<=18.10&&z>=-26.0&&z<=-18.4){
-    const poolY=streamY+.02;
-    let y;
-    if(z>=-24.5&&z<=-19.9){
-      const u=(z+24.5)/4.6;
-      y=poolY+.36+.52*Math.sin(u*Math.PI);
-    }else if(z>-19.9){
-      const t=clamp((z+19.9)/1.5,0,1);
-      y=mix(poolY+.36,sanctuaryGroundY(17.25,-18.4,total),t);
-    }else{
-      const t=clamp((-24.5-z)/1.5,0,1);
-      y=mix(poolY+.36,sanctuaryGroundY(17.25,-26.0,total),t);
-    }
-    return {walkable:true,y,wood:false,surface:'waterfall-bridge'};
+function waterfallBenchY(total){
+  return mix(streamY+.24,terrain(17.3,sanctuaryZ(-27.2),total),.285);
+}
+// 两个桥头、桥拱、桥板与脚下高度同时使用这一条剖面。
+const fallsZ=sanctuaryZ(-22.2);
+function bridgeY(dz,total){
+  const d=Math.abs(dz);
+  if(d<2.3)return streamY+.38+.52*Math.cos(d*Math.PI/4.6);
+  const end=sanctuaryGroundY(17.25,fallsZ+Math.sign(dz)*3.8,total);
+  return mix(streamY+.38,end,clamp((d-2.3)/1.5,0,1));
+}
+// 限制在台基、扶手和实岩之外，防止从侧面一步登上高台。入口只留在合适的踏面上。
+export function blockedLedge(x,z){
+  if(z> -124||z< -224||Math.abs(x)>48)return false;
+  if(Math.abs(z-fallsZ)<3.61&&Math.abs(x-17.25)>.56&&Math.abs(x-17.25)<.95)return true;
+  const dz=Math.abs(z-sanctuaryZ(-92));
+  if(dz<11&&x>17){
+    if(x>=17.7&&x<30.55&&dz<=1.36)return false;
+    if(x>=17.7&&x<30.55&&dz<2.05)return true;
+    const r=Math.hypot(x-37,dz);
+    if(r>7.04&&r<9.84)return true;
   }
+  const px=x-16.8,pz=z-sanctuaryZ(-11.5);
+  if(Math.abs(px)<6&&Math.abs(pz)<6){
+    if(px< -4.15&&Math.abs(pz)>=1.02&&Math.abs(pz)<1.32||
+       pz>4.15&&Math.abs(px)>=1.02&&Math.abs(px)<1.32)return true;
+    const r=Math.hypot(px,pz);
+    if(r>3.82&&r<4.58&&!(px<0&&Math.abs(pz)<1.02||pz>0&&Math.abs(px)<1.02))return true;
+  }
+  const ox=x+17.5,oz=z-sanctuaryZ(-10.5,'observatory');
+  if(Math.abs(ox)<7.04&&Math.abs(oz)<5.4){
+    const r=Math.hypot(ox,oz);
+    if(ox>4.45&&Math.abs(oz)<1.02)return false;
+    if(r>4.53&&r<5.29||ox>4.55&&Math.abs(oz)<1.39)return true;
+  }
+  return false;
+}
+export function walkableOverride(x,z,total){
+  if(Math.abs(x-17.25)<=.56&&Math.abs(z-fallsZ)<=3.80001)
+    return {walkable:true,y:bridgeY(z-fallsZ,total),wood:false,surface:'waterfall-bridge'};
   // 2. 绯樱水镜东岸入池步石与水心月门台（严格贴合实体石台与 10 枚青玉步石顶面轮廓）
   {
-    const cx=-38.5,cz=-29.8,dx=x-cx,dz=z-cz;
+    const cx=-38.5,cz=sanctuaryZ(-29.8),dx=x-cx,dz=z-cz;
     const baseY=terrain(cx,cz,total)+.08;
     if(Math.hypot(dx,dz)<=2.08)return {walkable:true,y:baseY+.12,wood:false,surface:'mirror-island'};
     if(dx>=6.86&&dx<=7.92&&Math.abs(dz)<=.74)return {walkable:true,y:baseY+.12,wood:false,surface:'mirror-landing'};
@@ -218,13 +244,13 @@ export function walkableOverride(x,z,total){
   }
   // 3. 东坡茶亭西侧与南侧石阶
   {
-    const cx=16.8,cz=-11.5,topY=terrain(cx,cz,total)+.55+.10;
-    if(x>=cx-5.95&&x<=cx-4.10&&Math.abs(z-cz)<=1.25){
+    const cx=16.8,cz=sanctuaryZ(-11.5),topY=terrain(cx,cz,total)+.55+.10;
+    if(x>=cx-5.95&&x<=cx-4.10&&Math.abs(z-cz)<=1.10){
       const footY=sanctuaryGroundY(cx-5.95,cz,total);
       const u=clamp((x-(cx-5.95))/1.85,0,1);
       return {walkable:true,y:mix(footY,topY,u),wood:false,surface:'pavilion-west-stairs'};
     }
-    if(z>=cz+4.10&&z<=cz+5.95&&Math.abs(x-cx)<=1.25){
+    if(z>=cz+4.10&&z<=cz+5.95&&Math.abs(x-cx)<=1.10){
       const footY=sanctuaryGroundY(cx,cz+5.95,total);
       const u=clamp(((cz+5.95)-z)/1.85,0,1);
       return {walkable:true,y:mix(footY,topY,u),wood:false,surface:'pavilion-south-stairs'};
@@ -232,10 +258,10 @@ export function walkableOverride(x,z,total){
   }
   // 4. 西坡观星台东侧落地石阶
   {
-    const cx=-17.5,cz=-10.5,topY=terrain(cx,cz,total)+.55+.12;
-    if(x>=cx+4.65&&x<=cx+7.05&&Math.abs(z-cz)<=1.25){
+    const cx=-17.5,cz=sanctuaryZ(-10.5,'observatory'),topY=terrain(cx,cz,total)+.55+.1;
+    if(x>=cx+4.70&&x<=cx+7.05&&Math.abs(z-cz)<=1.10){
       const footY=sanctuaryGroundY(cx+7.05,cz,total);
-      const u=clamp(((cx+7.05)-x)/2.40,0,1);
+      const u=clamp(((cx+7.05)-x)/2.35,0,1);
       return {walkable:true,y:mix(footY,topY,u),wood:false,surface:'observatory-stairs'};
     }
   }
@@ -247,7 +273,8 @@ export function walkableOverride(x,z,total){
 
 export function isBlockedSanctuaryWater(x,z){
   // 绯樱水镜水面禁行（步石与中心月岛由 walkableOverride 放行）
-  const dMirror=Math.hypot(x+38.5,z+29.8);
+  if(Math.hypot(x-21.5,z-sanctuaryZ(-22.2))<4.55)return true;
+  const dMirror=Math.hypot(x+38.5,z-sanctuaryZ(-29.8));
   if(dMirror<6.95&&dMirror>2.08)return true;
   return false;
 }
@@ -255,17 +282,25 @@ export function isBlockedSanctuaryWater(x,z){
 export function sanctuaryFloorY(x,z,total){
   const over=walkableOverride(x,z,total);
   if(over)return over.y;
-  let y=sanctuaryGroundY(x,z,total);
+  const y=sanctuaryGroundY(x,z,total);
+  if(z> -124||z< -243)return y;
+  // 实体台基以外直接落在坡地。外沿护栏单独参与碰撞，不能在空气中沿隐形裙坡行走。
   for(const d of sanctuaryDefs){
-    if(d.sky||!d.deckR)continue;
-    if(d.id==='meadow'||d.id==='mirror'||d.id==='grotto'||d.id==='worldtree')continue; // 已由 sanctuaryGroundY 精确融合
+    if(d.sky||!d.deckR||Math.abs(z-d.z)>d.deckR+.4)continue;
     const dist=Math.hypot(x-d.x,z-d.z);
-    const skirt=d.id==='cliff'?1.2:1.6;
-    if(dist<d.deckR+skirt){
-      const pad=d.id==='observatory'?.12:d.id==='pavilion'?.10:.10;
-      const level=terrain(d.x,d.z,total)+d.deckLift+pad;
-      const k=1-smooth(d.deckR-.12,d.deckR+skirt-.12,dist);
-      y=mix(y,level,k);
+    if(d.id==='meadow')continue;
+    if(d.id==='mirror'){
+      if(dist>=6.95&&dist<=7.75)return terrain(d.x,d.z,total)+.2;
+    }else if(d.id==='grotto'){
+      if(dist<=7.75)return terrain(d.x,d.z,total)+d.deckLift+.067;
+    }else if(d.id==='worldtree'){
+      // 石坛是十八边形，取所在扇区到外边的法向距离，避免圆形判定伸出边沿。
+      const half=Math.PI/18;
+      const offset=(Math.atan2(x-d.x,z-d.z)+Math.PI)%(half*2)-half;
+      const extent=dist*Math.cos(offset)/Math.cos(half);
+      if(extent<=9.2)return terrain(d.x,d.z,total)+d.deckLift+(extent<=7.2?.14:.11);
+    }else if(dist<=d.deckR+.04){
+      return terrain(d.x,d.z,total)+d.deckLift+(d.id==='pavilion'&&dist<3.18?.125:.10);
     }
   }
   return y;
@@ -293,14 +328,14 @@ function steppingTrail(park,b,x0,z0,x1,z1,seed){
   }
 }
 
-// 茶亭岔路与第二排日期牌共用立柱。上方指路牌常驻，日期层按回看日期独立开关。
-const teaPostS=11.7;
+// 茶亭岔路与重合的日期牌共用立柱。上方指路牌常驻，日期层按回看日期独立开关。
+const teaPostS=-sanctuaryZ(-11.7);
 export const atTeaPost=s=>Math.abs(s-teaPostS)<.001;
 export const dayPostX=s=>track(s)+(atTeaPost(s)?2.24:2.70);
 
 function branchPost(park,parent,x,z,lines,action){
-  const y=terrain(x,z,park.total);
-  const joint=action.place==='pavilion'&&park.map?.chunks.get(0)?.signs.some(sign=>atTeaPost(sign.s));
+  const y=sanctuaryGroundY(x,z,park.total);
+  const joint=action.place==='pavilion'&&park.map?.chunks.get(3)?.signs.some(sign=>atTeaPost(sign.s));
   const yaw=joint?-.26:x<track(-z)?.48:-.48;
   const center=joint?2.32:1.34;
   const b=new Batch(219+Math.round(Math.abs(x*13+z*7)));
@@ -328,6 +363,9 @@ function buildPavilion(park,parent,def,halo){
   b.tube(0,-1.22,0,4.42,2.44,4.20,'#6a675f',8);
   b.tube(0,.02,0,4.30,.16,4.26,'#aca18d',8);
   b.tube(0,.10,0,3.25,.05,3.25,'#c2b69f',8);
+  // 楼梯与八边台基的交接处补两块门槛石，盖住斜边留下的三角缝。
+  b.box(-4.02,-.15,0,.62,.48,2.24,'#a99e89');
+  b.box(0,-.15,4.02,2.24,.48,.62,'#a99e89');
   const westFoot=sanctuaryGroundY(cx-5.95,cz,park.total)-baseY;
   const westDrop=Math.max(.35,.08-westFoot);
   const wSteps=clamp(Math.ceil(westDrop/.22),3,8);
@@ -430,7 +468,7 @@ function buildPavilion(park,parent,def,halo){
   park.hit({type:'guqin',title:'轻抚亭中古琴',point:{x:cx,y:baseY+1.0,z:cz}},cx-.22,baseY+.92,cz,.95);
   park.hit({type:'seat-place',place:'pavilion',title:'在茶亭凭栏远眺'},cx-2.1,baseY+.9,cz-1.8,1.25);
   const pathB=new Batch(603);
-  steppingTrail(park,pathB,track(11.5)+1.9,-11.5,cx-4.5,cz,604);
+  steppingTrail(park,pathB,track(-sanctuaryZ(-11.5))+1.9,sanctuaryZ(-11.5),cx-4.5,cz,604);
   const pm=pathB.mesh(parent,park.mat,false,true);if(pm)pm.userData.noOcclude=true;
   branchPost(park,parent,dayPostX(teaPostS),-teaPostS,['东坡茶亭 ↗'],{type:'visit-place',place:'pavilion',title:'前往东坡听风茶亭'});
 }
@@ -483,10 +521,10 @@ function buildObservatory(park,parent,def,halo){
   // 石阶从真实台面逐级下探至地面，下方实心砌筑不悬空、不穿身
   const obsFoot=sanctuaryGroundY(cx+7.05,cz,park.total)-baseY;
   const obsDrop=Math.max(.42,.10-obsFoot);
-  const obsSteps=clamp(Math.ceil(obsDrop/.21),3,10);
+  const obsSteps=clamp(Math.ceil(obsDrop/.16),3,16);
   for(let i=0;i<obsSteps;i++){
-    const u=(i+.5)/obsSteps,sx=4.78+u*2.22,top=mix(.09,obsFoot,u),h=Math.max(.26,top-obsFoot+.75);
-    b.box(sx,top-h*.5,0,2.22/obsSteps+.08,h,2.28,i%2?'#989b99':'#84888a');
+    const u=(i+.5)/obsSteps,sx=4.70+u*2.35,top=mix(.10,obsFoot,u),h=Math.max(.26,top-obsFoot+.75);
+    b.box(sx,top-h*.5,0,2.35/obsSteps+.02,h,2.28,i%2?'#989b99':'#84888a');
   }
   // 矮石栏弧段（留出东侧石阶入口）
   for(let i=0;i<16;i++){
@@ -569,9 +607,9 @@ function buildObservatory(park,parent,def,halo){
   park.hit({type:'telescope',title:'透过望远镜观星望山',point:{x:cx+2.25,y:baseY+1.52,z:cz-2.35}},cx+2.25,baseY+1.35,cz-2.35,1.05);
   park.hit({type:'seat-place',place:'observatory',title:'在观星台小憩'},cx-2.4,baseY+.65,cz+2.2,1.25);
   const pathB=new Batch(614);
-  steppingTrail(park,pathB,track(10.5)-1.9,-10.5,cx+5.1,cz,615);
+  steppingTrail(park,pathB,track(-sanctuaryZ(-10.5,'observatory'))-1.9,sanctuaryZ(-10.5,'observatory'),cx+5.1,cz,615);
   const pm=pathB.mesh(parent,park.mat,false,true);if(pm)pm.userData.noOcclude=true;
-  branchPost(park,parent,track(9.9)-2.45,-9.9,['↖ 西坡观星台'],{type:'visit-place',place:'observatory',title:'前往西坡观星台'});
+  branchPost(park,parent,track(-sanctuaryZ(-9.9,'observatory'))-2.45,sanctuaryZ(-9.9,'observatory'),['↖ 西坡观星台'],{type:'visit-place',place:'observatory',title:'前往西坡观星台'});
 }
 
 // 3. 溪畔飞瀑与水车（苍苔叠岩 + 垂蕨鸢尾 + 青石小拱桥 + 水车飞珠 + 晴日水雾彩虹）
@@ -626,19 +664,31 @@ function buildWaterfall(park,parent,def,halo){
     if(Math.hypot(rx+.15,rz-2.05)<1.95||Math.hypot(rx+4.2,rz+5.0)<1.6)continue;
     b.ell(rx,.12,rz,s*1.2,s*.65,s,tint(rockA,winter?'#d2e6f2':'#577851',b.rand()*.55),[0,b.rand()*TAU,0]);
   }
-  // 横跨潭口西侧的小巧青石拱桥（两端延伸引桥顺接南北干岸，与 walkableOverride 严格一致）
-  for(let i=0;i<11;i++){
-    const u=i/10,bz=-2.3+u*4.6,arch=.52*Math.sin(u*Math.PI);
-    const slope=Math.atan(.52*Math.PI*Math.cos(u*Math.PI)/4.6);
-    b.box(-4.25,.28+arch,bz,1.62,.16,.48,tone('#8e8b82',.92+b.rand()*.15),[slope,0,0]);
-    if(i%2===0)for(const sx of [-.72,.72])b.box(-4.25+sx,.58+arch,bz,.15,.52,.16,'#727069');
+  // 独立石板共用接边顶点，保留完整的桥面和拱腹。桥台落在两端的实地上。
+  const stone='#8d8a80',shade='#706e67';
+  function bridgeSpan(a,d,color){
+    const start=bridgeY(a,park.total)-poolY,end=bridgeY(d,park.total)-poolY;
+    const at=(x,z,y)=>[x-4.25,y,z];
+    const l=at(-.81,a,start),r=at(.81,a,start),f=at(-.81,d,end),h=at(.81,d,end);
+    const L=at(-.81,a,start-.185),R=at(.81,a,start-.185),F=at(-.81,d,end-.185),H=at(.81,d,end-.185);
+    b.quad(l,f,h,r,color);b.quad(L,R,H,F,shade);b.quad(l,L,F,f,stone);b.quad(r,h,H,R,stone);
+    // 窄石缝沿拱面缓升，嵌入石板边缘。
+    if(a> -3.79)b.box(-4.25,start-.009,a,1.60,.028,.018,'#6e695d');
+    if(a<=-3.8)b.quad(l,r,R,L,shade);
+    if(d>=3.8)b.quad(f,F,H,h,shade);
   }
-  const southEndY=sanctuaryGroundY(cx-4.25,cz+3.8,park.total)-poolY;
-  const northEndY=sanctuaryGroundY(cx-4.25,cz-3.8,park.total)-poolY;
-  for(let i=1;i<=4;i++){
-    const t=i/4;
-    b.box(-4.25,mix(.26,southEndY,t),2.3+t*1.5,1.60,.22,.46,'#8d8a80');
-    b.box(-4.25,mix(.26,northEndY,t),-2.3-t*1.5,1.60,.22,.46,'#8d8a80');
+  for(const s of [-1,1]){
+    for(let i=0;i<4;i++){
+      const a=2.3+i*.375;
+      bridgeSpan(s<0?-a-.375:a,s<0?-a:a+.375,tone(stone,i%2?.94:1));
+    }
+    b.box(-4.25,bridgeY(s*3.4,park.total)-poolY-.56,s*3.4,1.62,1,.64,shade);
+  }
+  for(let i=0;i<=10;i++){
+    const a=-2.3+i*.46;
+    const color=tone('#8e8b82',.92+b.rand()*.15);
+    if(i<10)bridgeSpan(a,a+.46,color);
+    if(i%2===0)for(const sx of [-.72,.72])b.box(-4.25+sx,bridgeY(a,park.total)-poolY+.22,a,.15,.52,.16,'#727069');
   }
   // 桥头小暖灯
   b.box(-4.95,.88,-2.2,.18,.34,.18,'#64635d');
@@ -647,13 +697,27 @@ function buildWaterfall(park,parent,def,halo){
     glowSprite(halo,0xffca6e,.45,1.8,-4.95,1.12,-2.2,g);
     park.lamp(cx-4.95,poolY+1.15,cz-2.2,1.5,'#ffc66a',.07);
   }
-  // 观瀑长椅移至北侧干岸（绝对避开溪流禁行区，坐下和起身均畅通）
+  // 椅脚分别取样，靠坡侧、靠水侧各自入土。
   const benchY=sanctuaryGroundY(cx-4.2,cz-5.0,park.total)-poolY;
   b.box(-4.2,benchY+.44,-5.0,1.95,.12,.52,'#9c673d',[0,.62,0]);
-  b.box(-4.5,benchY+.20,-4.7,.22,.44,.42,'#5f3b26',[0,.62,0]);
-  b.box(-3.9,benchY+.20,-5.3,.22,.44,.42,'#5f3b26',[0,.62,0]);
-  b.beam([2.6,2.65,1.15],[.45,2.12,1.95],.28,.16,'#7a4e32');
-  b.box(-.55,1.05,2.38,.22,2.25,.22,'#5e3b28');
+  for(const s of [-1,1]){
+    const x=-4.2+.55*s,z=-5-.39*s;
+    const base=sanctuaryGroundY(cx+x,cz+z,park.total)-poolY-.36;
+    b.box(x,(base+benchY+.4)*.5,z,.22,benchY+.4-base,.42,'#5f3b26',[0,.62,0]);
+  }
+  // 轴承架固定在潭底，轮盘围绕同轴旋转。两侧支撑在叶片扫掠范围外。
+  const axle=[-.15,1.38,2.05],axisYaw=-.36;
+  const frame=(x,y,z)=>[axle[0]+Math.cos(axisYaw)*x+Math.sin(axisYaw)*z,
+    y,axle[2]-Math.sin(axisYaw)*x+Math.cos(axisYaw)*z];
+  b.beam(frame(0,1.38,-.85),frame(0,1.38,.85),.18,.18,'#4a3528');
+  for(const z of [-.61,.61]){
+    b.box(...frame(0,1.38,z),.37,.34,.29,'#755234',[0,axisYaw,0]);
+    for(const x of [-.66,.66]){
+      b.beam(frame(x,-.82,z),frame(0,1.36,z),.15,.17,'#694631');
+      b.tube(...frame(x,-.52,z),.24,.73,.20,'#68635a',7);
+    }
+    b.beam(frame(-.49,.09,z),frame(.49,.09,z),.13,.12,'#91623c');
+  }
   b.mesh(g,park.mat);
   const lm=lit.mesh(g,new T.MeshBasicMaterial({vertexColors:true}),false,false);
   if(lm)lm.userData.ownMaterial=true;
@@ -731,10 +795,10 @@ function buildWaterfall(park,parent,def,halo){
       #include <colorspace_fragment>
     }`
   });
-  const pool=new T.Mesh(poolGeo,poolMat);pool.position.y=.04;pool.userData.ownMaterial=true;pool.userData.noOcclude=true;g.add(pool);
+  const pool=new T.Mesh(poolGeo,poolMat);pool.position.y=0;pool.userData.ownMaterial=true;pool.userData.noOcclude=true;g.add(pool);
 
   // 缓缓转动的木质水车（北移至开放水潭槽 z=2.05，彻底避开南岸泥坡）+ 叶片甩落水珠粒子
-  const wheel=new T.Group();wheel.name='WaterfallWaterwheel';wheel.position.set(-.15,1.38,2.05);wheel.rotation.y=-.36;g.add(wheel);
+  const wheel=new T.Group();wheel.name='WaterfallWaterwheel';wheel.position.set(...axle);wheel.rotation.y=axisYaw;g.add(wheel);
   const wb=new Batch(622);
   for(const dz of [-.24,.24]){
     for(let i=0;i<10;i++){
@@ -787,9 +851,9 @@ function buildWaterfall(park,parent,def,halo){
   });
   park.hit({type:'seat-place',place:'waterfall',title:'在飞瀑潭边听水'},cx-4.2,poolY+benchY+.75,cz-5.0,1.35);
   const pathB=new Batch(623);
-  steppingTrail(park,pathB,track(20.5)+2.2,-20.5,cx-5.2,cz+1.4,624);
+  steppingTrail(park,pathB,track(-sanctuaryZ(-20.5))+2.2,sanctuaryZ(-20.5),cx-5.2,cz+1.4,624);
   const pm=pathB.mesh(parent,park.mat,false,true);if(pm)pm.userData.noOcclude=true;
-  branchPost(park,parent,track(18.2)+2.55,-18.2,['飞瀑水车 →'],{type:'visit-place',place:'waterfall',title:'前往溪畔飞瀑水车'});
+  branchPost(park,parent,track(-sanctuaryZ(-18.2))+2.55,sanctuaryZ(-18.2),['飞瀑水车 →'],{type:'visit-place',place:'waterfall',title:'前往溪畔飞瀑水车'});
 }
 
 // 4. 松林秘密营地（拉绳木桩帐篷 + 织纹野餐垫 + 露营灯与保温杯 + 篝火火星与炊烟）
@@ -900,6 +964,7 @@ function buildCamp(park,parent,def,halo){
         }`
     });
     const flm=new T.Mesh(new T.PlaneGeometry(1.15,1.25),mat);
+    if(!j)flm.userData.airFirst=true;
     flm.position.set(0,.66,0);flm.rotation.y=j*Math.PI*.5+.35;
     flm.userData.ownMaterial=true;flm.userData.noOcclude=true;g.add(flm);
   }
@@ -935,9 +1000,9 @@ function buildCamp(park,parent,def,halo){
   park.hit({type:'guitar',title:'轻拨营地木吉他',point:{x:cx+gx,y:baseY+.75,z:cz+gz}},cx+gx,baseY+.68,cz+gz,.88);
   park.hit({type:'seat-place',place:'camp',title:'围坐营地篝火'},cx-1.95,baseY+.65,cz+.95,1.15);
   const pathB=new Batch(633);
-  steppingTrail(park,pathB,track(34.5)+1.9,-34.5,cx-3.2,cz,634);
+  steppingTrail(park,pathB,track(-sanctuaryZ(-34.5))+1.9,sanctuaryZ(-34.5),cx-3.2,cz,634);
   const pm=pathB.mesh(parent,park.mat,false,true);if(pm)pm.userData.noOcclude=true;
-  branchPost(park,parent,track(33.2)+2.5,-33.2,['松林营地 →'],{type:'visit-place',place:'camp',title:'前往松林秘密营地'});
+  branchPost(park,parent,track(-sanctuaryZ(-33.2))+2.5,sanctuaryZ(-33.2),['松林营地 →'],{type:'visit-place',place:'camp',title:'前往松林秘密营地'});
 }
 
 // 5. 幽篁竹径与祈愿廊（竹节环 + 青苔汀步 + 红白流苏彩绳 + 竹林微光）
@@ -1107,9 +1172,9 @@ function buildBamboo(park,parent,def,halo){
   park.hit({type:'shishi',state:shishiState,title:'轻触山泉惊鹿竹筒'},cx+fx,baseY+.72,cz+fz,.95);
   park.hit({type:'seat-place',place:'bamboo',title:'在竹林中静坐听风'},cx-1.35,baseY+.65,cz+1.85,1.15);
   const pathB=new Batch(644);
-  steppingTrail(park,pathB,track(50.5)+1.9,-50.5,cx-3.4,cz,645);
+  steppingTrail(park,pathB,track(-sanctuaryZ(-50.5))+1.9,sanctuaryZ(-50.5),cx-3.4,cz,645);
   const pm=pathB.mesh(parent,park.mat,false,true);if(pm)pm.userData.noOcclude=true;
-  branchPost(park,parent,track(49.2)+2.5,-49.2,['幽篁竹径 →'],{type:'visit-place',place:'bamboo',title:'前往幽篁竹径'});
+  branchPost(park,parent,track(-sanctuaryZ(-49.2))+2.5,sanctuaryZ(-49.2),['幽篁竹径 →'],{type:'visit-place',place:'bamboo',title:'前往幽篁竹径'});
 }
 
 // 6. 云端浮岛秘境（绕岛云环 + 垂落云端天瀑 + 白石观景拱门 + 星辉古树）
@@ -1315,6 +1380,10 @@ export class SanctuaryManager{
     this._skyLamps=[];
   }
   resetWorld(){
+    if(this.north){
+      for(const tile of this.north.values())disposeGroup(tile.group);
+      this.north.clear();
+    }
     clearGroup(this.globalRoot);
     if(!this.globalRoot.parent&&this.park.scene)this.park.scene.add(this.globalRoot);
     this._clearSkyLamps();
@@ -1349,15 +1418,75 @@ export class SanctuaryManager{
     this.skyObj=nextSky;this.bridgeObj=nextBridge;
     this._skyLamps=addedLamps;
   }
+  // 最先遇到的两组秘境在原版位于出生地块。利用换景建模的时间并行编译，
+  // 到达时才把几何、碰撞、动画、交互和灯光移交给地块，不做重复构建。
+  prepareNorth(){
+    const p=this.park,prior=p.building;
+    if(!p.airMaterials?.passes||p.streamOptions.legacyAir||this.north?.size)return;
+    this.north=new Map();
+    for(const k of [3,4]){
+      if(p.cells.has(k))continue;
+      const cell={k,group:new T.Group(),hits:[],blocks:[],loops:[],lamps:[],pendingStates:{}};
+      try{
+        p.building=cell;
+        this.buildTile(cell.group,k);
+        p.renderer.compile(cell.group,p.camera,p.scene);
+        p.airMaterials.keepParticles?.(p,cell);
+        this.north.set(k,cell);
+      }catch{
+        disposeGroup(cell.group);
+      }finally{p.building=prior;}
+    }
+  }
+  // 林径的 5 号地块会同时出现水晶秘窟、天门与世界树。接近时每次只做一处，
+  // 先放在独立暂存区，抵达地块后按原顺序接入碰撞、交互与局部灯光。
+  prepareAirSite(cell){
+    const def=extraSanctuaryDefs.find(d=>d.tile===cell.k&&!cell.airSites.has(d.id)&&
+      (d.id==='grotto'||d.id==='cliff'||d.id==='worldtree'));
+    if(!def)return false;
+    const p=this.park,previous=p.building;
+    const site={group:new T.Group(),hits:[],blocks:[],loops:[],lamps:[],pendingStates:{}};
+    try{
+      p.building=site;
+      buildExtraSanctuary(p,site.group,def,this.halo,this.park.siteFloor||sanctuaryFloorY);
+      site.group.traverse(o=>{
+        if(o.material?.isShaderMaterial&&o.userData.ownMaterial)cell.airShaders.push(o);
+      });
+      cell.airSites.set(def.id,site);
+      return true;
+    }catch{
+      disposeGroup(site.group);
+      // 预备失败只撤回本次暂存，抵达时按原来的同步构建路径处理。
+      p._discardAirSites(cell);
+      return false;
+    }finally{p.building=previous;}
+  }
   buildTile(parent,k){
+    const cell=this.park.building;
+    const ready=this.north?.get(k);
+    if(ready){
+      this.north.delete(k);
+      parent.add(...ready.group.children.slice());
+      for(const key of ['hits','blocks','loops','lamps'])cell[key].push(...ready[key]);
+      Object.assign(this,ready.pendingStates);
+      return;
+    }
     for(const def of sanctuaryDefs){
       if(def.tile!==k)continue;
+      const site=cell?.airSites?.get(def.id);
+      if(site){
+        parent.add(...site.group.children.slice());
+        for(const key of ['hits','blocks','loops','lamps'])cell[key].push(...site[key]);
+        Object.assign(this,site.pendingStates);
+        cell.airSites.delete(def.id);
+        continue;
+      }
       if(def.id==='pavilion')buildPavilion(this.park,parent,def,this.halo);
       else if(def.id==='observatory')buildObservatory(this.park,parent,def,this.halo);
       else if(def.id==='waterfall')buildWaterfall(this.park,parent,def,this.halo);
       else if(def.id==='camp')buildCamp(this.park,parent,def,this.halo);
       else if(def.id==='bamboo')buildBamboo(this.park,parent,def,this.halo);
-      else buildExtraSanctuary(this.park,parent,def,this.halo,sanctuaryFloorY);
+      else buildExtraSanctuary(this.park,parent,def,this.halo,this.park.siteFloor||sanctuaryFloorY);
     }
     buildUpdrafts(this.park,parent,k,this.halo);
     buildWaystones(this.park,parent,k,this.halo);

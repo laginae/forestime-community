@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import * as T from './three.module.min.js';
 import {buildLodge} from './cabin.js';
-import {Batch, tint, tone, rgb, TAU} from './geometry.js';
+import {SceneBatch as Batch, tint, tone, rgb, TAU} from './geometry.js';
 import {track, terrain, deckY, riverS, lakeY, streamY, clamp} from './atlas.js';
 import {haloMap} from './craft.js';
 
@@ -90,12 +90,13 @@ function water(park,parent,points,lake) {
           float a=fbm((p+warp*.85)*.64+vec2(t*.24,-t*.17));
           float b=fbm((p-warp*.55)*1.42+vec2(-t*.21,t*.26)+3.7);
           return a*.62+b*.38;
+        }else{
+          vec2 flow=vec2(-t*.86,0.);
+          vec2 warp=vec2(n2(p*.55+flow*.55),n2(p*.65+flow*.42+8.2))-.5;
+          float a=fbm((p*vec2(.52,1.18)+warp*.72)+flow);
+          float b=fbm((p*vec2(1.05,2.15)-warp*.45)+flow*1.38+5.1);
+          return a*.58+b*.42;
         }
-        vec2 flow=vec2(-t*.86,0.);
-        vec2 warp=vec2(n2(p*.55+flow*.55),n2(p*.65+flow*.42+8.2))-.5;
-        float a=fbm((p*vec2(.52,1.18)+warp*.72)+flow);
-        float b=fbm((p*vec2(1.05,2.15)-warp*.45)+flow*1.38+5.1);
-        return a*.58+b*.42;
       }
       float streamCenter(float x){
         float rs=21.+2.6*sin((x-${track21})*.14)-1.52*exp(-((x+11.)*(x+11.))/36.);

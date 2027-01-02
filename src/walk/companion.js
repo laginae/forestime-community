@@ -12,7 +12,7 @@ import {
 import { disposeGroup } from './geometry.js';
 import { Joinery, deep, fern, group, softShadow } from './craft.js';
 import { OPEN_WORLD_BOUNDS, openWorldWalkableOverride, isOpenWorldBlockedWater } from './openworld.js';
-import { walkableOverride, isBlockedSanctuaryWater } from './sanctuaries.js';
+import { walkableOverride, isBlockedSanctuaryWater, blockedLedge } from './sanctuaries.js';
 import { LIVE_MODES, TOP_SURFACES } from './modehub.js';
 import { rememberDrawer } from './home.js';
 import { OrangeCatRig, CatMotionController, CAT_APPEARANCES, CAT_STATES } from './petmotion.js';
@@ -1036,14 +1036,16 @@ export class CompanionController {
       return true;
     }
 
-    if (!clearOfWalls(wx, wz, total)) return false;
+    if (!clearOfWalls(wx, wz, total) || blockedLedge(wx, wz)) return false;
     // 书院地板也在纸窗和书桌的正下方。复用书院墙体、柱子、案几的碰撞体，
     // 在跟随、避让和传送后的落点都为猫的头部及转身留出空间。
     if (p?.shanshui?.canStandAcademy?.(wx, wz, 0.38) === false) return false;
 
     const inCore = wx >= b.coreMinX && wx <= b.coreMaxX && wz >= b.coreMinZ && wz <= b.coreMaxZ;
     const acSurf = p?.shanshui?.sampleAcademySurface?.(wx, wz, _acSurfBuf);
-    const over = inCore ? walkableOverride(wx, wz, total) : openWorldWalkableOverride(wx, wz, total, _owWalkBuf);
+    // 北侧秘境已越过旧核心矩形。与人物共用桥、步石和栈道的可行走表面。
+    const over = walkableOverride(wx, wz, total) ||
+      (!inCore && openWorldWalkableOverride(wx, wz, total, _owWalkBuf));
     if ((!over || !over.walkable) && !(acSurf && acSurf.hit)) {
       const s = -wz, dx = Math.abs(wx - track(s));
       if (wx >= b.coreMinX && wx <= b.coreMaxX && total >= 50 && Math.abs(s - riverS(wx)) < 3.45 && dx > 1.35) {

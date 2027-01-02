@@ -40,29 +40,6 @@ namespace Forestime
             return new HashSet<string>(settings.Cloud.Replica.Conflicts(settings.ShareDiary), StringComparer.Ordinal);
         }
 
-        void InitializePersonalTools()
-        {
-            var config = settings.Cloud;
-            // 优先使用独立安装号。仅在旧社区版已拥有设备记录时匹配原标识，保持原有提醒归属。
-            deviceId = CommunityDeviceId(config);
-            if (config.Replica == null)
-                config.Replica = new CloudReplica();
-            if (config.Devices == null)
-                config.Devices = new Dictionary<string, string>();
-            config.Devices[deviceId] = "Community-" + deviceId.Substring(0, 8);
-            // 不接收旧设备的自动提醒。只有用户重新启用此规则，才在本机安排日程。
-            var reminders = settings.Reminders;
-            if (reminders != null && reminders.Rules != null)
-            {
-                if (reminders.Owners == null) reminders.Owners = new Dictionary<string, ReminderOwner>();
-                foreach (var rule in reminders.Rules.Values.ToArray())
-                    if (rule != null && !rule.Enabled && !String.IsNullOrEmpty(rule.Id) && !reminders.Owners.ContainsKey(rule.Id))
-                        reminders.Put(rule, deviceId);
-            }
-            RecoverDiaryCommit();
-            LoadDiary();
-        }
-
         string CommunityDeviceId(SyncOptions config)
         {
             string file = Path.Combine(store.DirectoryPath, "community-device.dpapi");
@@ -79,11 +56,6 @@ namespace Forestime
                     if (!(ex is CryptographicException) && !ReviewLog.IsFileError(ex)) throw;
                 }
             }
-            else if (config != null && config.Devices != null && config.Devices.Count > 0)
-            {
-                var legacy = PreviousCommunityId();
-                if (config.Devices.ContainsKey(legacy)) id = legacy;
-            }
             if (id == null) id = Guid.NewGuid().ToString("N");
             try { LocalFiles.SaveSecret(file, id); }
             catch (Exception ex)
@@ -95,19 +67,17 @@ namespace Forestime
             return id;
         }
 
-        string PreviousCommunityId()
+        void InitializePersonalTools()
         {
-            string machine = Environment.MachineName;
-            try
-            {
-                machine = Convert.ToString(Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Cryptography", "MachineGuid", machine));
-            }
-            catch (System.Security.SecurityException)
-            {
-            }
-            catch (UnauthorizedAccessException) { }
-
-            return LocalFiles.Hash(machine + "|" + WindowsIdentity.GetCurrent().User.Value + "|" + Path.GetFullPath(store.DirectoryPath).TrimEnd('\\').ToUpperInvariant()).Substring(0, 32);
+            var config = settings.Cloud;
+            deviceId = CommunityDeviceId(config);
+            if (config.Replica == null)
+                config.Replica = new CloudReplica();
+            if (config.Devices == null)
+                config.Devices = new Dictionary<string, string>();
+            config.Devices[deviceId] = "Community-"+deviceId.Substring(0,8);
+            RecoverDiaryCommit();
+            LoadDiary();
         }
 
         string StagedDiary(string token)
@@ -139,10 +109,10 @@ namespace Forestime
             }
         }
 
-        void BackupForSync(bool force)
+        string BackupForSync(bool force)
         {
             if (settings.Cloud.HasBackup && !force)
-                return;
+                return null;
             CaptureState(DateTime.UtcNow);
             string dir = Path.Combine(store.DirectoryPath, "sync-backups", DateTime.Now.ToString("yyyyMMdd-HHmmssfff") + "-" + Guid.NewGuid().ToString("N").Substring(0, 6));
             var snapshot = LocalFiles.Parse<SavedState>(LocalFiles.Json(settings));
@@ -154,6 +124,7 @@ namespace Forestime
             else
                 LocalFiles.Write(Path.Combine(dir, "three-lines.json"), diary);
             settings.Cloud.HasBackup = true;
+            return dir;
         }
 
         void PrivacyChanged()
@@ -193,6 +164,8 @@ namespace Forestime
             c.Failures = 0;
             c.Replica = new CloudReplica();
             c.HasBackup = c.HasJoined = false;
+            c.PendingPublish=false;
+            c.LastApplied=c.LastReceived=c.LastPublished=0;
             c.PendingDiary = null;
             c.LastMessage = "本机已重置，自动同步已关闭。重新连接可取回云端记录。";
         }
@@ -257,6 +230,7 @@ namespace Forestime
 
         void RefreshMergedUi()
         {
+            if (PlannerVisible) DrawPlans();
             if (walk != null) walk.Catalogue = null;
             if (editedNote != null)
                 editedNote = settings.Notebook.Entries.FirstOrDefault(e => e.Id == editedNote.Id);
@@ -341,6 +315,8 @@ namespace Forestime
                     throw new DavProblem("云端缺少上次的同步库标识，已保留本机数据。请核对坚果云目录。", 1800);
                 if (c.HasJoined)
                 {
+                    if(engine.IsActive||engine.HasInterruptedWork)
+                        throw new DavProblem(CareText("云端历史已重置。请先结束本轮计时，稍后再同步。","Cloud history changed. Finish the current timer before syncing."),60);
                     BackupForSync(true);
                     ApplySharedReset(download.Generation);
                 }
@@ -361,11 +337,13 @@ namespace Forestime
             foreach (var remote in download.Items)
             {
                 string value, def;
-                if (!replica.Applied.ContainsKey(remote.Key) && local.TryGetValue(remote.Key, out value) && (remote.Value == value || defaults.TryGetValue(remote.Key, out def) && value == def))
+                if (!replica.Applied.ContainsKey(remote.Key) && local.TryGetValue(remote.Key, out value) &&
+                    (remote.Value == value || defaults.TryGetValue(remote.Key, out def) && value == def ||
+                     remote.Key.StartsWith("note/",StringComparison.Ordinal) && CloudReplica.ScopeEquivalent(remote.Key,value,CloudReplica.Fingerprint(remote.Value))))
                     adopt.Add(remote.Key);
             }
 
-            replica.Observe(local, deviceId, share, adopt);
+            replica.Observe(local, deviceId, share, adopt, settings.SyncPlanner);
             foreach (var r in download.Items)
                 replica.Accept(r);
             string generating = digestRequest == null ? null : activePeriod.Key;
@@ -387,6 +365,20 @@ namespace Forestime
                 LocalFiles.Write(StagedDiary(staged), previewDiary);
             }
 
+            // 先把变化和相应的因果版本写成可恢复的检查点。磁盘写满时，页面和原工作记录仍保持原值。
+            var trial=CloudData.Capture(preview,previewDiary,share);
+            if(journalChange || local.Count!=trial.Count || trial.Any(p=>!local.ContainsKey(p.Key)||local[p.Key]!=p.Value))
+            {
+                var pending=preview.Cloud;
+                pending.Replica=LocalFiles.Parse<CloudReplica>(LocalFiles.Json(replica));
+                pending.Replica.ReadBlobs=download.Blobs.ToList();
+                CloudData.Remember(pending.Replica,trial,share,null,settings.SyncPlanner);
+                pending.HasJoined=true;
+                pending.PendingPublish=true;
+                pending.PendingDiary=staged;
+                foreach(var d in download.Devices)pending.Devices[d.Key]=d.Value;
+                if(!store.Save(preview))throw new IOException("空间不足或无法写入，已停止合并。");
+            }
             bool rebuild = CloudData.Apply(settings, diary, replica, local, share, generating);
             c.Replica = replica;
             if (rebuild)
@@ -396,12 +388,12 @@ namespace Forestime
             // 先记住本轮接收的内容，再记录本机完成的移交；接手方只能读到已落盘的移交。
             var merged = CloudData.Capture(settings, diary, share);
             bool viewChanged = local.Count != merged.Count || merged.Any(p => !local.ContainsKey(p.Key) || local[p.Key] != p.Value);
-            CloudData.Remember(replica, merged, share);
+            CloudData.Remember(replica, merged, share, null, settings.SyncPlanner);
             bool correctedWork = work.RecoverLegacyTasks(settings.Notebook, null, unresolved);
             bool correctedMotto = !unresolved.Contains("pref/mottos") && settings.CorrectStoredReadings();
             if (correctedWork || correctedMotto)
             {
-                replica.Observe(CloudData.Capture(settings, diary, share), deviceId, share, new HashSet<string>());
+                replica.Observe(CloudData.Capture(settings, diary, share), deviceId, share, new HashSet<string>(), settings.SyncPlanner);
                 viewChanged = true;
                 if (correctedWork) rebuild = true;
             }
@@ -409,14 +401,18 @@ namespace Forestime
             settings.Reminders.Advance(deviceId, clock, TimeZoneInfo.Local);
             if (settings.Reminders.Transfer(deviceId, clock))
             {
-                replica.Observe(CloudData.Capture(settings, diary, share), deviceId, share, new HashSet<string>());
+                replica.Observe(CloudData.Capture(settings, diary, share), deviceId, share, new HashSet<string>(), settings.SyncPlanner);
                 viewChanged = true;
             }
 
             foreach (var d in download.Devices)
-                c.Devices[d.Key] = "Community-" + d.Key.Substring(0, Math.Min(8, d.Key.Length));
+                c.Devices[d.Key] = d.Value;
             replica.ReadBlobs = download.Blobs.ToList();
             c.HasJoined = true;
+            c.LastReceived=download.Items.Count;
+            c.LastApplied=local.Keys.Concat(merged.Keys).Distinct().Count(key=>
+                !local.ContainsKey(key)||!merged.ContainsKey(key)||local[key]!=merged[key]);
+            c.PendingPublish=true;
             DurableMerge(journalChange, staged);
             if (rebuild)
                 reviewLog.Sync(work, DateTime.UtcNow, true);
@@ -464,13 +460,16 @@ namespace Forestime
                     var downloaded = await dav.Pull(deviceId, c.Generation, known, share);
                     token.ThrowIfCancellationRequested();
                     MergeCloud(downloaded, share);
-                    var mine = c.Replica.Rows.Values.SelectMany(h => h).Where(r => r.Writer == deviceId).ToList();
-                    await Task.Run(() => dav.Push(deviceId, "Community-" + deviceId.Substring(0, 8), downloaded.Generation, mine, share, downloaded.Own),token);
+                    var mine = c.Replica.Rows.Values.SelectMany(h => h).Where(r => r.Writer == deviceId &&
+                        (settings.SyncPlanner || !r.Key.StartsWith("scheduled/", StringComparison.Ordinal))).ToList();
+                    await Task.Run(() => dav.Push(deviceId, "Community-"+deviceId.Substring(0,8), downloaded.Generation, mine, share, downloaded.Own),token);
                     token.ThrowIfCancellationRequested();
+                    c.PendingPublish=false;
+                    c.LastPublished=mine.Count;
                     c.LastSuccess = DateTime.UtcNow.Ticks;
                     c.Failures = 0;
                     c.RetryAt = 0;
-                    int conflicts = c.Replica.Conflicts(share).Count() + work.Overlaps.Count;
+                    int conflicts = c.Replica.Conflicts(share).Count(k=>settings.SyncPlanner || !k.StartsWith("scheduled/",StringComparison.Ordinal)) + work.Overlaps.Count;
                     c.LastMessage = conflicts == 0 ? "同步完成。" : "同步完成，有 " + conflicts + " 项可核对。";
                 }
             }
@@ -500,6 +499,7 @@ namespace Forestime
 
         static void CloudFailure(SyncOptions c, string message, int wait)
         {
+            c.LastFault=message;c.LastFaultUtc=DateTime.UtcNow.Ticks;
             int failures = Math.Min(8, Math.Abs(c.Failures) + 1);
             c.LastMessage = message;
             c.Failures = wait > 0 ? -failures : failures;

@@ -211,6 +211,111 @@ function percentile(sorted, p) {
   return +sorted[idx].toFixed(2);
 }
 
+// 只在近岛、均衡档且最近留有余量时，短暂提升交互帧率。与固定档/画质降载互相独立。
+export class GardenMotion {
+  constructor(){this.enabled=true;this.cooldown=0;this.reset();}
+  reset(){this.hold=0;this.good=0;this.strikes=0;this.on=false;this.lastYaw=this.lastPitch=NaN;}
+  choose(p,t,cfg,blocked,dragging,vsync){
+    if(!this.enabled||blocked||cfg.modeKey!=='auto-free'||cfg.targetFps!==36||p.soft||
+       p.renderPolicy==='fixed'||p.fpsScale<.999||p.dynamicLevel>0||!p.garden.near||
+       p.flight.active||p.seated||p.garden.stroll||p.x<152||p.x>170||p.z<37||p.z>59||
+       vsync>20||t<this.cooldown){
+      if(this.good||this.hold)this.reset();
+      return false;
+    }
+    const step=Math.abs(p.yaw-this.lastYaw)+Math.abs(p.pitch-this.lastPitch);
+    this.lastYaw=p.yaw;this.lastPitch=p.pitch;
+    if((step>.001&&step<.8)||dragging||p.keys.has('ArrowLeft')||p.keys.has('ArrowRight')){
+      this.hold=t+360;
+    }
+    this.on=this.good>=10&&this.hold>t;
+    if(this.on)cfg.targetFps=Math.min(60,Math.round(1000/Math.max(1,vsync)));
+    return this.on;
+  }
+  sample(meta,work){
+    if(!meta||!this.enabled)return;
+    const gap=meta.rawDeltaMs||0;
+    if(!meta.gardenBoost){
+      if(gap>52||work>11)this.good=0;
+      else this.good=Math.min(10,this.good+1);
+      return;
+    }
+    if(gap>meta.targetIntervalMs*1.45||work>12)this.strikes++;
+    else this.strikes=Math.max(0,this.strikes-.25);
+    if(this.strikes>=3||work>32||gap>78){
+      this.cooldown=meta.nowMs+4500;
+      this.reset();
+    }
+  }
+}
+
+// 飞行跟手帧率与画质调节互斥。只在均衡档、实际运动并有预算时尝试更快刷新。
+// 不衰减画质来换帧，超过预算先恢复常规节流，再由原画质调节器接手。
+// 可选任务不争抢下一帧。连续超预算时保留必要地形、近景与主画面，
+// 等平稳三帧后恢复离屏着色器准备。刷新慢但节奏稳定不视为过载。
+export class FlightBudget {
+  constructor(){this.reset();}
+  reset(){this.pressure=0;this.hold=0;this.scale=1;}
+  sample(work,target,meta){
+    if(!meta||meta.hidden||meta.passive||!(target>0)){this.reset();return;}
+    const refresh=meta.vSyncIntervalMs;
+    const budget=Number.isFinite(refresh)&&refresh>=6&&refresh<=40?Math.max(refresh,target):target;
+    // 75 Hz 输出 60 帧时部分帧天然相隔两个刷新周期，不能误判为掉帧。
+    const quantized=refresh>=6&&refresh<=40?Math.ceil(target/refresh-.04)*refresh:target;
+    const late=meta.rawDeltaMs>Math.max(budget*1.45,quantized)+1;
+    const high=work>target*.78||late;
+    if(high){
+      this.pressure=Math.min(4,this.pressure+2);
+      if(this.pressure>=3)this.hold=3;
+    }else{
+      if(this.hold)this.hold--;
+      if(this.pressure)this.pressure--;
+    }
+    this.scale=this.hold ? 0 : this.pressure ? .5 : 1;
+  }
+}
+
+export class FlightMotion {
+  constructor(enabled=true){this.enabled=enabled;this.cooldown=0;this.boosted=0;this.fallbacks=0;this.reset();}
+  reset(){this.good=0;this.strikes=0;this.on=false;this.hold=0;this.slowRefresh=0;this.lastYaw=this.lastPitch=NaN;}
+  choose(p,t,cfg,blocked,dragging,vsync){
+    const f=p.flight;
+    // 60 Hz 偶尔漏一拍会把刷新估值从 16.7 推到 19.2 ms。已经提速时给估值
+    // 两次回落机会，不为一次漏拍再经历十帧热身。持续低刷新和实际超支仍立即降回。
+    if(vsync>19)this.slowRefresh++;else this.slowRefresh=0;
+    const tooSlow=vsync>19&&(!this.on||vsync>21.5||this.slowRefresh>2);
+    if(!this.enabled||blocked||cfg.modeKey!=='auto-free'||cfg.targetFps!==36||p.soft||
+       p.quality!==0||p.renderPolicy==='fixed'||p.fpsScale<.999||p.dynamicLevel>0||
+       f.phase!=='flying'||f.cruise||f.glide||f.cinematic?.active||p._warpTimer||p.replayLocked||
+       tooSlow||t<this.cooldown){
+      if(this.good||this.hold)this.reset();
+      return false;
+    }
+    const turn=Math.abs(p.yaw-this.lastYaw)+Math.abs(p.pitch-this.lastPitch);
+    this.lastYaw=p.yaw;this.lastPitch=p.pitch;
+    if(dragging||turn>.001||f.speed>.8||Math.abs(f.vertical)>.6||
+       p.keys.has('ArrowLeft')||p.keys.has('ArrowRight')||p.keys.has('SprintForward'))this.hold=t+360;
+    this.on=this.hold>t&&this.good>=10;
+    if(this.on)cfg.targetFps=60;
+    return this.on;
+  }
+  sample(meta,work){
+    if(!meta||!this.enabled||meta.passive||meta.hidden)return;
+    const gap=meta.rawDeltaMs;
+    if(!meta.flightBoost){
+      this.good=gap>49||work>10?0:Math.min(10,this.good+1);
+      return;
+    }
+    this.boosted++;
+    this.strikes=gap>25||work>12?this.strikes+1:Math.max(0,this.strikes-.2);
+    if(this.strikes>=3||gap>75||work>31){
+      this.cooldown=meta.nowMs+4800;
+      this.fallbacks++;
+      this.reset();
+    }
+  }
+}
+
 export class QualityGovernor {
   constructor(options = {}) {
     this.minScale = Number.isFinite(options.minScale) ? options.minScale : 0.65;
@@ -233,11 +338,30 @@ export class QualityGovernor {
     this.wakeWarmupFrames = Number.isInteger(options.wakeWarmupFrames) && options.wakeWarmupFrames >= 0 ? options.wakeWarmupFrames : 8;
     this.ringCapacity = Number.isInteger(options.ringCapacity) && options.ringCapacity >= 16 ? options.ringCapacity : 240;
     this.maxDynamicLevel = Number.isInteger(options.maxDynamicLevel) && options.maxDynamicLevel >= 1 ? options.maxDynamicLevel : 5;
+    this.policy='balanced';
     this.reset();
+  }
+
+  setPolicy(value) {
+    const next=value==='quality'||value==='fixed'?value:'balanced';
+    if(next===this.policy)return false;
+    this.policy=next;
+    this.restoreClarity();
+    return true;
+  }
+
+  restoreClarity() {
+    const changed=this.scale!==1||this.dynamicLevel!==0;
+    this.scale=1;
+    this.dynamicLevel=0;
+    this._cooldown=this._stressWindows=this._goodWindows=0;
+    this._resetWindow();
+    return changed;
   }
 
   reset() {
     this.scale = this.maxScale;
+    this._stressWindows=0;
     this.dynamicLevel = 0;
     this.modeKey = '';
     this._passive = false;
@@ -301,6 +425,7 @@ export class QualityGovernor {
   }
 
   onWake() {
+    this._stressWindows=this._goodWindows=0;
     this._resetWindow();
     this._warmupFrames = Math.max(this._warmupFrames, this.wakeWarmupFrames);
     this._recent3Count = 0;
@@ -362,13 +487,14 @@ export class QualityGovernor {
     }
 
     // Manual quality presets (quality !== 0) are NEVER altered by auto governor.
-    if (quality !== 0) {
+    if (quality !== 0 || this.policy==='fixed') {
       this._resetWindow();
       return { changed: false, scale: this.scale, dynamicLevel: this.dynamicLevel, direction: 'none' };
     }
 
     // Never downgrade or accumulate load during idle/seated/panel/hidden/soft modes.
     if (hidden || soft || effectivePassive) {
+      this._stressWindows=0;
       this._resetWindow();
       return { changed: false, scale: this.scale, dynamicLevel: this.dynamicLevel, direction: 'none' };
     }
@@ -412,6 +538,25 @@ export class QualityGovernor {
 
     const workOverloaded = workRatio > this.workOverloadRatio;
     const intervalOverloaded = overrunRatio > this.intervalOverloadRatio && avgOverrun > this.intervalOverloadMs;
+
+    // Keep the base model, shadow and reflection profile intact. Three consecutive
+    // busy windows allow one resolution step while moving, never below 95%.
+    if(this.policy==='quality'){
+      const busy=workOverloaded||intervalOverloaded;
+      this._stressWindows=busy?this._stressWindows+1:0;
+      this._goodWindows=!busy&&workRatio<this.workResetRatio&&overrunRatio<this.intervalResetRatio?this._goodWindows+1:0;
+      const prev=this.scale;
+      if(this._stressWindows>=3&&this._cooldown===0)this.scale=.95;
+      if(this._goodWindows>=5&&this._cooldown===0)this.scale=1;
+      const changed=prev!==this.scale;
+      const direction=changed?(prev>this.scale?'down':'up'):'none';
+      if(changed){
+        this._cooldown=3;
+        if(this._transitions.length>=64)this._transitions.shift();
+        this._transitions.push({t:nowMs,from:prev,to:this.scale,fromLevel:0,toLevel:0,direction,modeKey:this.modeKey});
+      }
+      return {changed,scale:this.scale,dynamicLevel:0,direction};
+    }
 
     if ((workOverloaded || intervalOverloaded) && (this.scale > this.minScale || this.dynamicLevel < this.maxDynamicLevel)) {
       const prev = this.scale;

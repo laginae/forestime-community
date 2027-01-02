@@ -21,7 +21,7 @@ static class CommunityProfileTests
     public static int Run(string directory)
     {
         n = 0;
-        string root=Path.GetFullPath(Path.Combine(directory,"community-"+Guid.NewGuid().ToString("N").Substring(0,6)));
+        string root=Path.GetFullPath(Path.Combine(Directory.GetParent(directory).FullName,"community-"+Guid.NewGuid().ToString("N").Substring(0,6)));
         Directory.CreateDirectory(root);
         string personal=Path.Combine(root,"Forestime"), standard=Path.Combine(root,"ForestimeCommunity");
         Directory.CreateDirectory(personal);
@@ -52,13 +52,19 @@ static class CommunityProfileTests
         Reject(()=>path(foreign),"unmarked state root");
         Reject(()=>path(Path.Combine(foreign,"community-data")),"foreign parent with manually selected child");
         Check(!Directory.Exists(Path.Combine(foreign,"community-data")),"no write to foreign root");
+        var unknown=Path.Combine(root,"unmarked");
+        Directory.CreateDirectory(unknown);
+        File.WriteAllText(Path.Combine(unknown,"router-text.dpapi"),"opaque test value");
+        Reject(()=>CommunityProfile.Claim(unknown),"no implicit adoption of unmarked data");
+        Reject(()=>path(Path.Combine(unknown,"child","grandchild")),"reject nested foreign account");
+        CommunityProfile.Claim(standard);
         var old=new StateStore(standard);
-        Check(old.Save(new SavedState{DraftTaskName="Fixture Community"}),"seed pre-marker community");
+        Check(old.Save(new SavedState{DraftTaskName="Fixture Community"}),"seed marked community");
         var saved=File.ReadAllBytes(Path.Combine(standard,"state.json"));
         CommunityProfile.Claim(standard);
         CommunityProfile.Claim(standard);
         Check(saved.SequenceEqual(File.ReadAllBytes(Path.Combine(standard,"state.json")))&&
-            File.Exists(Path.Combine(standard,CommunityProfile.Marker))&&old.Load().DraftTaskName=="Fixture Community","legacy default remains intact");
+            File.Exists(Path.Combine(standard,CommunityProfile.Marker))&&old.Load().DraftTaskName=="Fixture Community","marked community profile remains intact");
         var portable=path(Path.Combine(root,"portable"));
         CommunityProfile.Claim(portable);
         Check(File.Exists(Path.Combine(portable,CommunityProfile.Marker)),"portable marker");
@@ -89,7 +95,7 @@ static class CommunityProfileTests
         var model=new SavedState{ShareDiary=true,DiaryForAi=true,PendingReminder=true,PendingBreakOffer=true};
         var flags=model.EnsureProjectBook().Flags;
         flags.CoachPreviewUnreviewed=true;
-        Check(!new CoachHost().PersonalUse && new CoachHost().AllowedClipIds(model,300000).Length==0,
+        Check(!new CoachHost().TrainingEnabled && new CoachHost().AllowedClipIds(model,300000).Length==0,
             "unreviewed exercise denied with imported preview flag");
         model.ProjectBook.Normalize();
         Check(!flags.CoachPreviewUnreviewed,"untrusted preview bit reset");

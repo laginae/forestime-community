@@ -24,6 +24,19 @@ namespace Forestime
         [DataMember] public int TrailStyle, BestSkips, Hair, Skin, Outfit;
     }
 
+    public sealed partial class TaskEntry
+    {
+        // 只用于传输，区分“此设备不共享计划关联”和“用户明确取消了关联”。
+        [DataMember(EmitDefaultValue=false)] internal bool PlanLinkOmitted;
+        internal TaskEntry WithoutPlanReference()
+        {
+            var clone=(TaskEntry)MemberwiseClone();
+            clone.PlannerId=null;
+            clone.PlanLinkOmitted=true;
+            return clone;
+        }
+    }
+
     internal static class CloudData
     {
         internal static bool Private(string key)
@@ -113,7 +126,16 @@ namespace Forestime
                 }
             }
             foreach (var e in s.Notebook.Entries.Where(e => e.Outcome != NoteOutcome.Active))
-                Put(rows, "note/" + e.Id, e);
+            {
+                Put(rows,"note/"+e.Id,s.SyncPlanner?e:e.WithoutPlanReference());
+            }
+            if (s.SyncPlanner && s.Planner != null)
+                foreach (var entry in s.Planner.Items.Values)
+                {
+                    var copy = entry.Copy();
+                    copy.ProjectId = null;
+                    Put(rows, "scheduled/" + copy.Id, copy);
+                }
             foreach (var e in s.Ideas.Entries)
                 Put(rows, "idea/" + e.Id, e);
             var line = s.Work.Timeline ?? WorkTimeline.From(s.Work);
@@ -186,7 +208,7 @@ namespace Forestime
 
             if (group == "diary" || group == "legacy")
                 Require(LocalFiles.IsDay(id));
-            else if (group == "span" || group == "owner" || group == "rule" || group == "coverage")
+            else if (group == "scheduled" || group == "span" || group == "owner" || group == "rule" || group == "coverage")
                 Require(GuidKey(id));
             else if (group == "choice" || group == "handoff")
                 Require(id.Split('.').Length == 2 && id.Split('.').All(GuidKey));
@@ -200,6 +222,10 @@ namespace Forestime
                 return;
             switch (group)
             {
+                case "scheduled":
+                    var goal = Read<ScheduledPlan>(v);
+                    Require(goal != null && goal.Id == id && goal.ProjectId == null && goal.Valid());
+                    break;
                 case "waypoint":
                     var wpRaw = Read<string>(v);
                     int wpSlot; string wpNorm;
@@ -435,6 +461,17 @@ namespace Forestime
                 string id = parts[1];
                 switch (parts[0])
                 {
+                    case "scheduled":
+                        if (!s.SyncPlanner) break;
+                        if (value == null) s.Planner.Items.Remove(id);
+                        else
+                        {
+                            var scheduled = Read<ScheduledPlan>(value);
+                            var original = s.Planner.Find(id);
+                            if (original != null) scheduled.ProjectId = original.ProjectId;
+                            s.Planner.Items[id] = scheduled;
+                        }
+                        break;
                     case "pref":
                         if (id != "notes" || active == null)
                             ApplyPreference(s, id, value, managedWaypointSlots);
@@ -461,9 +498,15 @@ namespace Forestime
                     case "note":
                         if (active != null && active.Id == id)
                             break;
+                        var previousNote=s.Notebook.Entries.FirstOrDefault(e=>e.Id==id);
                         s.Notebook.Entries.RemoveAll(e => e.Id == id);
                         if (value != null)
-                            s.Notebook.Entries.Add(Read<TaskEntry>(value));
+                        {
+                            var incoming=Read<TaskEntry>(value);
+                            if(!s.SyncPlanner||incoming.PlanLinkOmitted)incoming.PlannerId=previousNote==null?null:previousNote.PlannerId;
+                            incoming.PlanLinkOmitted=false;
+                            s.Notebook.Entries.Add(incoming);
+                        }
                         break;
                     case "idea":
                         s.Ideas.Entries.RemoveAll(e => e.Id == id);
@@ -507,28 +550,36 @@ namespace Forestime
             return timeline;
         }
 
-        internal static void Remember(CloudReplica replica, Dictionary<string, string> values, bool share, ISet<string> only = null)
+        internal static void Remember(CloudReplica replica, Dictionary<string, string> values, bool share, ISet<string> only = null, bool plans = true)
         {
             foreach (string key in replica.Rows.Keys.Where(k => (only==null||only.Contains(k)) && (share || !Private(k))))
             {
+                if (!plans && key.StartsWith("scheduled/", StringComparison.Ordinal)) continue;
                 string v;
                 values.TryGetValue(key, out v);
                 replica.Applied[key] = CloudReplica.Fingerprint(v);
             }
         }
 
-        internal static string Describe(string key, string value)
+        internal static string Describe(string key, string value, bool en=false)
         {
             if (value == null)
-                return "删除此记录";
+                return en?"Deleted":"删除此记录";
             switch (Parts(key)[0])
             {
+                case "scheduled":
+                    var goal = Read<ScheduledPlan>(value);
+                    return goal.Title+"  ·  "+goal.Id.Substring(0,6)+"\n"+(en?"Estimate / session  ":"整项预计 / 单轮  ")+(goal.Estimate.HasValue?goal.Estimate.Value.ToString():"—")+" / "+goal.SessionMinutes+(en?" min":" 分钟")+
+                        "\n" + (String.IsNullOrEmpty(goal.Begin)?(en?"Unscheduled":"待安排"):goal.Begin+" – "+goal.Due) + (goal.Done ? (en?" · Done":" · 已完成") : "") +
+                        "\n" + String.Join("\n",(goal.Lines ?? new List<PlanLink>()).Select(l =>
+                        (goal.Checked!=null&&goal.Checked.Contains(l.Key)?"✓ ":"○ ")+l.Label));
                 case "note":
                     var n = Read<TaskEntry>(value);
                     string changes = String.Join("\n", n.Items.Where(i => i.Added || !i.Included || i.Text != i.Original)
                         .Select(i => i.Display));
-                    return n.Title + "\n开始计划\n" + n.Plan + (changes.Length == 0 ? "" : "\n计划调整\n" + changes) +
-                        "\n结束补充\n" + n.Result;
+                    return n.Title + (en?"\nPlan at start\n":"\n开始计划\n") + n.Plan + (changes.Length == 0 ? "" : (en?"\nPlan changes\n":"\n计划调整\n") + changes) +
+                        (en?"\nReview\n":"\n结束补充\n") + n.Result+
+                        (n.PlanLinkOmitted?(en?"\nPlan link not shared":"\n计划关联未共享"):String.IsNullOrEmpty(n.PlannerId)?(en?"\nUnlinked":"\n未关联计划"):(en?"\nPlan · ":"\n关联计划 · ")+n.PlannerId.Substring(0,Math.Min(n.PlannerId.Length,6)));
                 case "idea":
                     return Read<QuickIdea>(value).Text;
                 case "diary":
@@ -542,7 +593,7 @@ namespace Forestime
                     long[] work;
                     List<PlantedTree> trees;
                     d.Materialize(out work, out trees);
-                    return "工时 " + TimeSpan.FromTicks(work.Sum()) + " · 休息 " + TimeSpan.FromTicks(d.Rest) + " · " + trees.Count + " 棵树";
+                    return (en?"Work ":"工时 ") + TimeSpan.FromTicks(work.Sum()) + (en?" · Break ":" · 休息 ") + TimeSpan.FromTicks(d.Rest) + " · " + trees.Count + (en?" trees":" 棵树");
                 case "rule":
                     return Read<ExtraReminder>(value).ToString();
                 case "waypoint":

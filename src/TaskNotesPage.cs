@@ -32,6 +32,8 @@ namespace Forestime
             WireReviewActions();
             C<Button>("ManageTaskPlan").Click += delegate { if (editedNote != null) OpenPlanManager(editedNote); };
             C<Button>("OpenGuide").Click += delegate { OpenGuide(); };
+            C<Button>("FindFeatures").Click += delegate { OpenFinder(); };
+            WireTraining();
             C<RadioButton>("NotesNav").Checked += delegate
             {
                 LeaveDiaryLibrary();
@@ -280,11 +282,14 @@ namespace Forestime
             }
             // 即使只删除文字，旧树牌和旧请求也要失效。撤回与后续元数据使用同一新修订。
             if (!Projects.IsFutureSchemaReadOnly && Projects.Revision == savedProjects.Revision) Projects.BumpRevision();
+            string oldStep=settings.ReturnStep,oldOwner=settings.ReturnStepOwner;
+            if(oldOwner==entry.Id)settings.ReturnStepOwner=settings.ReturnStep=null;
             Notes.Entries.RemoveAt(index);
             var oldPin = settings.TreePin;
             if (TreeMemory.RefersTo(settings, entry)) settings.TreePin = null;
             if (!Save(store.Save))
             {
+                settings.ReturnStep=oldStep;settings.ReturnStepOwner=oldOwner;
                 settings.TreePin = oldPin;
                 Notes.Entries.Insert(index, entry);
                 if (savedProjects != null) settings.ProjectBook = savedProjects;
@@ -493,7 +498,7 @@ namespace Forestime
             Button shortcut = C<Button>("OpenTaskNote");
             shortcut.Visibility = Notes.Enabled && (active != null || (finished != null && !Notes.HideFinish)) ? Visibility.Visible : Visibility.Collapsed;
             shortcut.Content = active != null ? "查看本次工作记录" : "补记本次工作";
-            C<Button>("FinishStopwatchNote").Visibility = active != null && engine.Mode == TimerMode.Stopwatch && engine.IsActive ? Visibility.Visible : Visibility.Collapsed;
+            C<Button>("FinishStopwatchNote").Visibility = active != null && !OpenFocus && engine.Mode == TimerMode.Stopwatch && engine.IsActive ? Visibility.Visible : Visibility.Collapsed;
             if (refreshPopupNote != null) refreshPopupNote();
             UpdateIdeaControls();
             if (!NotesVisible || showingIdeas) return;
@@ -585,7 +590,10 @@ namespace Forestime
                     C<Button>("NoteProjectApplyGroup").Visibility = hasRelated && !Projects.IsFutureSchemaReadOnly ? Visibility.Visible : Visibility.Collapsed;
                 }
             }
-            C<WrapPanel>("RoundActions").Visibility = canAdjust || hasRelated ? Visibility.Visible : Visibility.Collapsed;
+            var planAction = C<Button>("PlanFromNote");
+            planAction.Visibility = editedNote.Mode == TimerMode.Alarm ? Visibility.Collapsed : Visibility.Visible;
+            planAction.Content = settings.Planner.Find(editedNote.PlannerId) == null ? L("加入我的计划","Plan this task") : L("查看计划","View plan");
+            C<WrapPanel>("RoundActions").Visibility = canAdjust || hasRelated || editedNote.Mode != TimerMode.Alarm ? Visibility.Visible : Visibility.Collapsed;
             C<Button>("ContinueNote").Visibility = canAdjust ? Visibility.Visible : Visibility.Collapsed;
             C<Button>("RelatedRounds").Visibility = hasRelated ? Visibility.Visible : Visibility.Collapsed;
             C<Button>("RelatedRounds").Margin = new Thickness(canAdjust ? 6 : 0, 0, 0, 0);
@@ -738,20 +746,30 @@ namespace Forestime
                     body.Children.Add(projRow);
                 }
             }
-            body.Children.Insert(0, new ContentControl { Name = "FinishChecklist", Content = entry, Focusable = false,
+            body.Children.Insert(0, new ContentControl { Name = "FinishChecklist", Tag=options==null?null:"SingleReview", Content = entry, Focusable = false,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch, ContentTemplate = (DataTemplate)window.FindResource("PlanReviewTemplate") });
             body.Children.Add(new TextBlock { Text = "结束记录 · 实际完成与补充", FontWeight = FontWeights.SemiBold, FontSize = 12, Margin = new Thickness(0, 10, 0, 0) });
             body.Children.Add(editor);
             var carry = new TextBlock { Name = "FinishCarryCount", FontSize = 12, Foreground = Color("#537351"),
                 HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,5,0,0) };
             body.Children.Add(carry);
+            AttachReturnStep(body,entry);
             Expander fold = new Expander { Name = "FinishNoteFold", Header = resizeHost == null ? "核对计划与补记（选填）" : "核对刚才的计划与补记（选填）",
                 IsExpanded = expandedByDefault, Content = body, FontSize = 13,
                 Foreground = Color("#506A51"), Margin = new Thickness(0, 10, 0, 0) };
+            bool pinned=options!=null;
+            if(pinned){
+                fold.Content=null;
+                fold.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+                fold.VerticalContentAlignment=VerticalAlignment.Stretch;
+                fold.Content=new ScrollViewer{Name="FinishDetailScroll",Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+                    HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,CanContentScroll=false};
+                content.RowDefinitions[1].Height=GridLength.Auto;
+            }
             fold.PreviewMouseDown += delegate { PauseAutoBreakForEditing(); };
             body.GotKeyboardFocus += delegate { PauseAutoBreakForEditing(); };
             Grid.SetRow(fold, content.RowDefinitions.Count);
-            content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); content.Children.Add(fold);
+            content.RowDefinitions.Add(new RowDefinition { Height = pinned?new GridLength(1,GridUnitType.Star):GridLength.Auto }); content.Children.Add(fold);
             Button adjust = null;
             if (entry.Mode != TimerMode.Alarm)
             {
@@ -766,8 +784,18 @@ namespace Forestime
                     fold.IsExpanded = true;
                     OpenPlanManager(entry, true);
                 };
-                Grid.SetRow(adjust, Grid.GetRow(fold));
-                content.Children.Add(adjust);
+                var editLinks=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Top};
+                if(pinned&&entry.Items.Count>=7){
+                    var noteLink=new Button{Name="JumpToResult",Style=(Style)window.FindResource("HistoryAction"),Content=L("写补记","Note"),
+                        FontSize=12,Padding=new Thickness(6,4,6,4),Margin=adjust.Margin};
+                    noteLink.Click+=delegate{
+                        PauseAutoBreakForEditing();fold.IsExpanded=true;
+                        popup.Dispatcher.BeginInvoke(new Action(delegate{if(popupResult==editor){editor.BringIntoView();editor.Focus();}}));
+                    };
+                    editLinks.Children.Add(noteLink);
+                }
+                editLinks.Children.Add(adjust);Grid.SetRow(editLinks,Grid.GetRow(fold));content.Children.Add(editLinks);
+                editLinks.SetBinding(UIElement.VisibilityProperty,new System.Windows.Data.Binding("Visibility"){Source=adjust});
             }
             double baseHeight = popup.Height;
             Action layout = delegate
@@ -796,7 +824,7 @@ namespace Forestime
                     resizeHost(extra);
                     return;
                 }
-                FitFinishPopup(popup, content, baseHeight + extra + (options == null ? 0 : options.Extra));
+                FitFinishPopup(popup, content, baseHeight + Math.Min(extra,520) + (options == null ? 0 : options.Extra));
             };
             if (resizeHost != null) breakOverlayRelayout = layout;
             if (options != null) options.Resize = layout;
@@ -809,7 +837,26 @@ namespace Forestime
                 if (popupResult == editor) { popupNote = null; popupResult = null; popupCategory = null; popupProject = null; popupAchievement = null; popupContinue = null; popupFold = null; refreshPopupNote = null; }
             };
             layout();
-            return new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            var frame=new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            if(pinned){
+                // 普通尺寸只滚动补记区。极矮工作区以及同时到期的提醒需要保留整页可达性。
+                Action fit=delegate{
+                    var notices=content.Children.OfType<ScrollViewer>().FirstOrDefault();
+                    double wanted=0;
+                    foreach(var child in content.Children.OfType<FrameworkElement>().Where(c=>Grid.GetRow(c)<3)){
+                        child.Measure(new Size(Math.Max(100,popup.Width-63),Double.PositiveInfinity));
+                        wanted+=child.DesiredSize.Height;
+                    }
+                    bool whole=popup.Height-54<wanted+(fold.IsExpanded?95:30);
+                    if(!fold.IsExpanded&&notices!=null&&notices.MaxHeight<=135&&popup.Height>=290)whole=false;
+                    frame.VerticalScrollBarVisibility=whole?ScrollBarVisibility.Auto:ScrollBarVisibility.Disabled;
+                };
+                var before=layout;
+                layout=delegate{before();fit();};
+                options.Resize=layout;refreshPopupNote=layout;
+                popup.SizeChanged+=delegate{fit();};fit();
+            }
+            return frame;
         }
     }
 }

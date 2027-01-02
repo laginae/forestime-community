@@ -84,7 +84,7 @@ static partial class JournalOffscreenTests
 
     static void Workflows114(Application app, string output)
     {
-        var initial = new SavedState { SoundEnabled = false, HideDiaryPrompt = true, GentleAlerts = true, DraftTaskName = "修改论文图注" };
+        var initial = new SavedState { SoundEnabled = false, HideDiaryPrompt = true, GentleAlerts = true, DraftTaskName = "修订花园图注" };
         initial.Notebook.Enabled = true;
         initial.Notebook.DraftPlan = "核对单位\n调整图例";
         var old = new TaskEntry { Id = Guid.NewGuid().ToString("N"), Started = DateTimeOffset.Now.AddDays(-9),
@@ -98,7 +98,7 @@ static partial class JournalOffscreenTests
             Click(E<Button>(main, "StartButton"));
             var timer = Field<TimerEngine>(d, "engine");
             var live = Field<SavedState>(d, "settings");
-            Check(E<TextBlock>(main, "ActiveTaskLabel").Text == "修改论文图注" && E<TextBlock>(main, "FocusPlanLine").Text.Contains("核对单位") &&
+            Check(E<TextBlock>(main, "ActiveTaskLabel").Text == "修订花园图注" && E<TextBlock>(main, "FocusPlanLine").Text.Contains("核对单位") &&
                 E<TextBox>(main, "TaskBox").Text == SavedState.DefaultReminder, "task, first pending plan and editable health message are distinct");
             Render(main, Path.Combine(output, "专注计时.png"));
             Click(E<Button>(main, "FinishCountdown"));
@@ -121,7 +121,7 @@ static partial class JournalOffscreenTests
             E<TextBox>(main, "NoteSearch").Text = "坐标字体";
             Check(list.Items.Count == 1 && list.SelectedItem == source, "search indexes outcome text");
             E<TextBox>(main, "NoteSearch").Text = "调整图例"; Check(list.Items.Count == 1 && list.SelectedItem == source, "search indexes start plan");
-            E<TextBox>(main, "NoteSearch").Text = "论文"; Check(list.Items.Count == 1 && list.SelectedItem == source, "search indexes task titles");
+            E<TextBox>(main, "NoteSearch").Text = "花园"; Check(list.Items.Count == 1 && list.SelectedItem == source, "search indexes task titles");
             E<TextBox>(main, "NoteSearch").Clear();
             E<RadioButton>(main, "FilterToday").IsChecked = true; Check(list.Items.Count == 1, "today filters out the earlier task");
             E<RadioButton>(main, "FilterWeek").IsChecked = true; Check(list.Items.Count == 1, "week uses local Monday");
@@ -146,13 +146,13 @@ static partial class JournalOffscreenTests
             var round = next.Notebook.Active;
             Check(round != null && round.PlannedMs == 2700000 && round.Plan == "调整图例" && round.PreviousRoundId != round.Id &&
                 round.PreviousRoundId == round.RoundKey && round.DoneCount == 0, "restarted draft launches 45-minute linked round");
-            Click(E<Button>(main, "BreakButton")); E<TextBox>(main, "NextWorkName").Text = "阅读新论文";
+            Click(E<Button>(main, "BreakButton")); E<TextBox>(main, "NextWorkName").Text = "阅读植物志";
             E<TextBox>(main, "NextDuration").Text = "00:15:00";
-            Check(E<Button>(main, "BreakButton").Content.ToString().Contains("修改论文图注") &&
-                E<Button>(main, "StartPreparedWork").Content.ToString().Contains("阅读新论文"), "both rest actions name their respective tasks");
+            Check(E<Button>(main, "BreakButton").Content.ToString().Contains("修订花园图注") &&
+                E<Button>(main, "StartPreparedWork").Content.ToString().Contains("阅读植物志"), "both rest actions name their respective tasks");
             Render(main, Path.Combine(output, "休息后选择.png"));
             Click(E<Button>(main, "BreakButton"));
-            Check(store.Load().Notebook.Active.Id == round.Id && store.Load().NextWork.Name == "阅读新论文", "continuing original retains queued draft");
+            Check(store.Load().Notebook.Active.Id == round.Id && store.Load().NextWork.Name == "阅读植物志", "continuing original retains queued draft");
             Click(E<Button>(main, "FinishCountdown")); Click(ActionButton(shown.Last(), "休息 5 分钟"));
             Page(main, "NotesNav"); Click(E<Button>(main, "RelatedRounds"));
             Check(E<ListBox>(main,"RoundTimeline").Items.Count == 2, "the timeline links both saved records");
@@ -167,13 +167,13 @@ static partial class JournalOffscreenTests
             var early = groups.First(g => g.Header.ToString().Contains("提前做完"));
             early.IsExpanded = true; Layout(weekly);
             Render(weekly, Path.Combine(output, "本地周复盘.png"));
-            Click(In<Button>(weekly).First(b => b.ToolTip as string == "修改论文图注"));
+            Click(In<Button>(weekly).First(b => b.ToolTip as string == "修订花园图注"));
             Check(((TaskEntry)E<ListBox>(main, "NoteList").SelectedItem).Id == round.PreviousRoundId, "weekly metric opens its evidence");
 
             Call(d, "OpenIdeaInbox");
             E<TextBox>(main, "InboxDraft").Text = "检查横坐标单位"; Click(E<Button>(main, "InboxSave")); Layout(main);
             Click(In<Button>(main).First(b => b.Name == "PlanIdea")); Click(ActionButton(shown.Last(), "追加到计划"));
-            Check(store.Load().NextWork.Name == "阅读新论文" && store.Load().NextWork.Plan.EndsWith("检查横坐标单位") &&
+            Check(store.Load().NextWork.Name == "阅读植物志" && store.Load().NextWork.Plan.EndsWith("检查横坐标单位") &&
                 store.Load().Ideas.Entries.Single().Text == "检查横坐标单位", "idea adds to existing plan and keeps original");
             Call(d, "OpenIdeaInbox"); Layout(main);
             Click(In<Button>(main).First(b => b.Name == "RemindIdea")); Window rules = shown.Last(); Layout(rules);

@@ -44,6 +44,21 @@ export const dwellings = {
   library:{id:'library',x:15,z:-64,y:1.62,w:4.8,d:4,unlock:1000}
 };
 export const houses=Object.values(dwellings);
+
+// 北侧三块林径用于十二处秘境。仅平移沿径的地标及其从属坐标，工作树和地标身份不变。
+// 西坡观星台和入口路碑另留空地；风车北移六成地块，避开雪山温泉的高台。
+export const sanctuaryShift=120;
+export const sanctuaryZ=(z,id='')=>z-sanctuaryShift-(id==='observatory'?8:id==='ws_entry'?10:id==='meadow'||id==='up_meadow'?24:0);
+export const sanctuaryTrailEnd=248;
+export function northLandmark(def){
+  const move=p=>({...p,z:sanctuaryZ(p.z,def.id)});
+  const result=move(def);
+  if(def.visit)result.visit=move(def.visit);
+  if(def.seat)result.seat=move(def.seat);
+  if(def.altVisits)result.altVisits=def.altVisits.map(move);
+  if(def.tile>=0)result.tile=Math.floor(-result.z/tileLength);
+  return result;
+}
 export function roomAt(x,z,total){
   for(const h of houses)if(total>=h.unlock&&Math.abs(x-h.x)<h.w&&Math.abs(z-h.z)<h.d)return h;
   return null;

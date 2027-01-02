@@ -2,10 +2,10 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        Title="森时社区版 · 计时与提醒" Width="1060" Height="830" MinWidth="960" MinHeight="770"
+        Title="森时社区版 · 计时与提醒" Width="1060" Height="830" MinWidth="680" MinHeight="450"
         WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResize"
         Background="{DynamicResource FT.Canvas}" FontFamily="Microsoft YaHei UI" FontSize="13" Foreground="{DynamicResource FT.Ink}"
-        UseLayoutRounding="True" SnapsToDevicePixels="True">
+        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True" SnapsToDevicePixels="True">
   <shell:WindowChrome.WindowChrome>
     <shell:WindowChrome CaptionHeight="64" CornerRadius="16" GlassFrameThickness="0" ResizeBorderThickness="6"/>
   </shell:WindowChrome.WindowChrome>
@@ -278,6 +278,22 @@
         </Setter.Value>
       </Setter>
     </Style>
+    <Style TargetType="Button" x:Key="FeatureRow" BasedOn="{StaticResource SoftButton}">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="surface" Background="{TemplateBinding Background}" CornerRadius="10" Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="Transparent">
+              <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="surface" Property="Background" Value="{DynamicResource FT.HoverSoft}"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="surface" Property="BorderBrush" Value="{DynamicResource FT.Leaf}"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="surface" Property="Opacity" Value="0.78"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style TargetType="Button" x:Key="HistoryAction">
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Foreground" Value="{DynamicResource FT.Text}"/>
@@ -520,36 +536,60 @@
                   ToolTip="核对后勾选；本次完成 0 项也可以确认。"/>
       </StackPanel>
       <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type ContentControl}}}" Value="SingleReview">
+          <Setter TargetName="PlanChecks" Property="MaxHeight" Value="Infinity"/>
+          <Setter TargetName="EarlierPlanList" Property="MaxHeight" Value="Infinity"/>
+          <Setter TargetName="PlanChecks" Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled"/>
+          <Setter TargetName="EarlierPlanList" Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled"/>
+        </DataTrigger>
         <DataTrigger Binding="{Binding ReviewItems.Count}" Value="0"><Setter TargetName="PlanChecks" Property="Visibility" Value="Collapsed"/></DataTrigger>
         <DataTrigger Binding="{Binding EarlierCheckedItems.Count}" Value="0"><Setter TargetName="EarlierPlanChecks" Property="Visibility" Value="Collapsed"/></DataTrigger>
         <DataTrigger Binding="{Binding CanReview}" Value="False"><Setter TargetName="ReviewConfirmed" Property="Visibility" Value="Collapsed"/></DataTrigger>
       </DataTemplate.Triggers>
     </DataTemplate>
   </Window.Resources>
-  <Border BorderThickness="1" BorderBrush="{DynamicResource FT.Line}" CornerRadius="16" Background="{DynamicResource FT.Canvas}">
-    <Grid Margin="30,0,30,0">
+  <Border x:Name="ShellSurface" BorderThickness="1" BorderBrush="{DynamicResource FT.Line}" CornerRadius="16" Background="{DynamicResource FT.Canvas}">
+    <Grid x:Name="ShellBody" MaxWidth="1456" Margin="28,0,28,0">
       <Grid.RowDefinitions><RowDefinition Height="86"/><RowDefinition Height="*"/><RowDefinition Height="48"/></Grid.RowDefinitions>
-      <Grid>
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-          <Border Background="{DynamicResource FT.Primary}" CornerRadius="14" Width="44" Height="44" Margin="0,0,12,0">
+      <Grid x:Name="ShellHeader">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="0"/></Grid.RowDefinitions>
+
+        <StackPanel x:Name="AppBrand" Orientation="Horizontal" VerticalAlignment="Center">
+          <Border x:Name="AppLeaf" Background="{DynamicResource FT.Primary}" CornerRadius="14" Width="44" Height="44" Margin="0,0,12,0">
             <Viewbox Margin="9"><Canvas Width="32" Height="32">
               <Path Data="M 6,24 C 1,10 15,4 28,4 C 29,19 17,30 6,24 Z" Fill="{DynamicResource FT.OnPrimary}"/>
               <Path Data="M 5,28 C 10,19 17,13 24,9" Stroke="{DynamicResource FT.Primary}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
             </Canvas></Viewbox>
           </Border>
-          <StackPanel VerticalAlignment="Center"><TextBlock Text="森时" FontSize="24" FontWeight="SemiBold"/><TextBlock Text="COMMUNITY" FontSize="9" Foreground="{DynamicResource FT.Muted}" Margin="1,2,0,0"/></StackPanel>
-          <Border Width="1" Height="28" Background="{DynamicResource FT.Line}" Margin="22,0,20,0"/>
-          <Border Background="{DynamicResource FT.Soft}" CornerRadius="13" Padding="3" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
-            <StackPanel Orientation="Horizontal">
+          <StackPanel x:Name="AppWordmark" VerticalAlignment="Center"><TextBlock x:Name="AppTitle" Text="森时" FontSize="24" FontWeight="SemiBold"/><TextBlock x:Name="AppSubtitle" Text="COMMUNITY" FontSize="9" Foreground="{DynamicResource FT.Muted}" Margin="1,2,0,0"/></StackPanel>
+          <Border x:Name="AppBrandRule" Width="1" Height="28" Background="{DynamicResource FT.Line}" Margin="22,0,20,0"/>
+        </StackPanel>
+          <Border Grid.Column="1" HorizontalAlignment="Left" x:Name="MainTabs" Background="{DynamicResource FT.Soft}" CornerRadius="13" Padding="3" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+            <StackPanel x:Name="MainTabBar" Orientation="Horizontal">
               <RadioButton x:Name="TimerNav" Content="计时" GroupName="MainPage" IsChecked="True" Style="{StaticResource ModeTab}" Padding="15,8"/>
+              <RadioButton x:Name="PlannerNav" Content="我的计划" GroupName="MainPage" Style="{StaticResource ModeTab}" Padding="12,8"/>
               <RadioButton x:Name="ForestNav" Content="工作森林" GroupName="MainPage" Style="{StaticResource ModeTab}" Padding="15,8"/>
               <RadioButton x:Name="CalendarNav" Content="月历" GroupName="MainPage" Style="{StaticResource ModeTab}" Padding="15,8"/>
               <RadioButton x:Name="NotesNav" Content="工作记录" GroupName="MainPage" Style="{StaticResource ModeTab}" Padding="15,8"/>
               <RadioButton x:Name="DiaryNav" Content="三行日志" GroupName="MainPage" Style="{StaticResource ModeTab}" Padding="15,8"/>
             </StackPanel>
           </Border>
-        </StackPanel>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+
+
+        <StackPanel Grid.Column="2" x:Name="AppControls" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <Button x:Name="LightButton" Style="{StaticResource ChromeButton}" Width="58" Margin="0,0,3,0"
+                  AutomationProperties.Name="屏幕调光与色温" ToolTip="森时柔光 · 预览本机亮度与色温，试用后可选择保留">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" IsHitTestVisible="False">
+              <Canvas Width="16" Height="16" VerticalAlignment="Center" Margin="0,0,5,0">
+                <Ellipse Canvas.Left="4.65" Canvas.Top="4.65" Width="6.7" Height="6.7"
+                         Stroke="{DynamicResource FT.Text}" StrokeThickness="1.25"/>
+                <Path Data="M8 1 V2.4 M8 13.6 V15 M1 8 H2.4 M13.6 8 H15 M3.05 3.05 L4.04 4.04 M11.96 11.96 L12.95 12.95 M3.05 12.95 L4.04 11.96 M11.96 4.04 L12.95 3.05"
+                      Stroke="{DynamicResource FT.Text}" StrokeThickness="1.25" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+              </Canvas>
+              <TextBlock x:Name="LightCaption" Text="调光" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
           <Button x:Name="MiniButton" Content="迷你窗" ToolTip="显示 / 隐藏迷你悬浮窗" Style="{StaticResource ChromeButton}" Width="54" FontSize="12" Margin="0,0,3,0"/>
           <Button x:Name="Appearance" Content="外观" Style="{StaticResource ChromeButton}" Width="44" FontSize="12" Margin="0,0,2,0" ToolTip="界面配色、跟随系统夜间模式、动效与迷你窗布局"/>
           <Button x:Name="MiniAppearanceButton" ToolTip="迷你窗外观与显示文字" Style="{StaticResource ChromeButton}" Width="30" Margin="0,0,3,0" AutomationProperties.Name="迷你窗外观"><Canvas Width="16" Height="16" IsHitTestVisible="False"><Path Data="M2 3.5 H5.5 M9 3.5 H14 M2 8 H9.5 M13 8 H14 M2 12.5 H3.5 M7 12.5 H14 M5.5 3.5 A1.75 1.75 0 1 0 9 3.5 A1.75 1.75 0 1 0 5.5 3.5 M9.5 8 A1.75 1.75 0 1 0 13 8 A1.75 1.75 0 1 0 9.5 8 M3.5 12.5 A1.75 1.75 0 1 0 7 12.5 A1.75 1.75 0 1 0 3.5 12.5" Stroke="{DynamicResource FT.Text}" StrokeThickness="1.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Button>
@@ -557,9 +597,11 @@
           <Border Width="1" Height="16" Background="{DynamicResource FT.Line}" Margin="6,0,6,0" VerticalAlignment="Center"/>
           <Button x:Name="TrayButton" AutomationProperties.Name="收起到托盘" ToolTip="收起到托盘，继续计时" Style="{StaticResource ChromeButton}"><Canvas Width="16" Height="16" IsHitTestVisible="False"><Path Data="M8 2 V10 M4.5 6.5 L8 10 L11.5 6.5 M2 11 V13.5 H14 V11" Stroke="{DynamicResource FT.Text}" StrokeThickness="1.35" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Button>
           <Button x:Name="MinButton" AutomationProperties.Name="最小化" ToolTip="最小化" Style="{StaticResource ChromeButton}"><Canvas Width="16" Height="16" IsHitTestVisible="False"><Path Data="M3 8 H13" Stroke="{DynamicResource FT.Text}" StrokeThickness="1.35" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Button>
+          <Button x:Name="MaxButton" AutomationProperties.Name="最大化" ToolTip="最大化" Style="{StaticResource ChromeButton}"><Canvas Width="16" Height="16" IsHitTestVisible="False"><Path x:Name="MaxIcon" Data="M3 3 H13 V13 H3 Z" Stroke="{DynamicResource FT.Text}" StrokeThickness="1.3" StrokeLineJoin="Round"/></Canvas></Button>
           <Button x:Name="CloseButton" AutomationProperties.Name="关闭" ToolTip="关闭（正在计时则收起到托盘）" Style="{StaticResource CloseChromeButton}"><Canvas Width="16" Height="16" IsHitTestVisible="False"><Path Data="M4 4 L12 12 M12 4 L4 12" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.35" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Button>
         </StackPanel>
       </Grid>
+      <Border x:Name="PlannerPage" Grid.Row="1" Visibility="Collapsed"/>
       <Grid x:Name="TimerPage" Grid.Row="1">
         <Grid.ColumnDefinitions><ColumnDefinition Width="1.28*"/><ColumnDefinition Width="24"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
         <Grid>
@@ -567,37 +609,51 @@
             <Border.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="2" Direction="270" Opacity="{DynamicResource FT.ShadowOpacity}" Color="{DynamicResource FT.ShadowColorColor}"/></Border.Effect>
           </Border>
           <Border Background="Transparent" CornerRadius="24">
-          <Grid Margin="24,22,24,20">
+          <Grid x:Name="FocusBody" Margin="24,22,24,20">
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-            <Border Background="{DynamicResource FT.Field}" CornerRadius="14" Padding="4" HorizontalAlignment="Center">
+            <Border x:Name="ClockTabs" Background="{DynamicResource FT.Field}" CornerRadius="14" Padding="4" HorizontalAlignment="Center">
               <StackPanel Orientation="Horizontal">
                 <RadioButton x:Name="CountdownTab" GroupName="Mode" Content="倒计时" IsChecked="True" Style="{StaticResource ModeTab}"/>
                 <RadioButton x:Name="AlarmTab" GroupName="Mode" Content="定点提醒" Style="{StaticResource ModeTab}"/>
                 <RadioButton x:Name="StopwatchTab" GroupName="Mode" Content="秒表" Style="{StaticResource ModeTab}"/>
               </StackPanel>
             </Border>
-            <Viewbox Grid.Row="1" Stretch="Uniform" MaxWidth="360" MaxHeight="360" Margin="0,12,0,0">
+            <Grid Grid.Row="1" x:Name="ClockFace" Margin="0,12,0,0" ClipToBounds="True">
+            <Viewbox x:Name="DialPlate" Stretch="Uniform" MaxWidth="420" MaxHeight="420">
               <Grid Width="360" Height="360">
                 <Ellipse Width="280" Height="280"><Ellipse.Fill><LinearGradientBrush StartPoint=".15,0" EndPoint=".85,1">
                   <GradientStop Color="{DynamicResource FT.ClockTopColor}"/><GradientStop Color="{DynamicResource FT.ClockBottomColor}" Offset="1"/>
                 </LinearGradientBrush></Ellipse.Fill></Ellipse>
+              <!-- 刻度下的低对比远山只取主题色。计时数字独立排版，不随图形一起缩小。 -->
+              <Canvas x:Name="ClockHills" Width="276" Height="276" IsHitTestVisible="False">
+                <Canvas.Clip><EllipseGeometry Center="138,138" RadiusX="138" RadiusY="138"/></Canvas.Clip>
+                <Canvas Canvas.Top="14">
+                <Path Fill="{DynamicResource FT.Arc}" Opacity=".095" Data="M0,202 C31,184 35,187 72,212 C97,226 112,194 157,215 C182,227 187,201 219,206 C242,206 258,179 276,179 L276,276 H0Z"/>
+                <Path Fill="{DynamicResource FT.Arc}" Opacity=".15" Data="M0,214 Q37,198 67,221 T133,237 Q161,225 194,236 C234,249 247,195 276,211 V276 H0Z"/>
+                <Path Fill="{DynamicResource FT.Primary}" Opacity=".35" Data="M38,223 L46,206 L43,206 L49,191 L55,206 L52,206 L60,223Z M53,221 L62,202 L59,202 L65,188 L71,202 L68,202 L77,221Z M79,235 L86,219 L84,219 L88,209 L92,219 L90,219 L98,235Z M209,234 L215,220 L213,220 L218,207 L223,220 L221,220 L227,234Z M226,218 L232,205 L230,205 L235,194 L240,205 L238,205 L244,218Z"/>
+                <Path Fill="{DynamicResource FT.Primary}" Opacity=".21" Data="M0,198 Q24,215 48,213 C85,212 101,265 161,245 C197,232 221,243 242,209 L276,199 V276 H0Z"/>
+                </Canvas>
+              </Canvas>
                 <Canvas x:Name="TicksCanvas" Width="360" Height="360"/>
                 <Ellipse Width="294" Height="294" Stroke="{DynamicResource FT.Track}" StrokeThickness="9"/>
                 <Path x:Name="ProgressArc" Stroke="{DynamicResource FT.Arc}" StrokeThickness="9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Fill="Transparent"/>
                 <Canvas Width="360" Height="360" IsHitTestVisible="False">
                   <Ellipse x:Name="ProgressHead" Width="13" Height="13" Fill="{DynamicResource FT.Paper}" Stroke="{DynamicResource FT.Arc}" StrokeThickness="3" Visibility="Collapsed"/>
                 </Canvas>
-                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+            </Grid>
+            </Viewbox>
+            <ProgressBar x:Name="CompactProgress" Style="{StaticResource LeafProgress}" Maximum="1" Height="3" VerticalAlignment="Bottom" Margin="24,0,24,3" Visibility="Collapsed" AutomationProperties.Name="计时进度"/>
+            <StackPanel x:Name="DialReadout" VerticalAlignment="Center" HorizontalAlignment="Center">
                   <Border x:Name="StatusBadge" Background="{DynamicResource FT.Soft}" CornerRadius="10" Padding="12,5" HorizontalAlignment="Center" Margin="0,0,0,12">
-                    <TextBlock x:Name="StatusLabel" Text="准备好了" Foreground="{DynamicResource FT.Muted}" FontSize="12"/>
+                    <TextBlock x:Name="StatusLabel" TextTrimming="CharacterEllipsis" Text="准备好了" Foreground="{DynamicResource FT.Muted}" FontSize="12"/>
                   </Border>
                   <TextBlock x:Name="TimeDisplay" Text="25:00" FontFamily="Segoe UI Variable Display, Segoe UI" FontWeight="Light" FontSize="67" Foreground="{DynamicResource FT.Ink}" TextAlignment="Center" Typography.NumeralAlignment="Tabular" TextOptions.TextFormattingMode="Ideal" AutomationProperties.Name="剩余时间"/>
                   <TextBlock x:Name="TimeCaption" Text="一小段时间，一点点专注" Foreground="{DynamicResource FT.Muted}" FontSize="12" TextAlignment="Center" MaxWidth="220" TextTrimming="CharacterEllipsis" Margin="0,10,0,0"/>
                   <StackPanel x:Name="CycleDotsPanel" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,11,0,0" Visibility="Collapsed"/>
                 </StackPanel>
-              </Grid>
-            </Viewbox>
-            <StackPanel Grid.Row="2" Margin="4,3,4,22">
+            </Grid>
+            <ScrollViewer x:Name="FocusScroll" Grid.Row="2" Margin="0,0,0,7" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Focusable="False">
+            <StackPanel x:Name="FocusForm" Margin="4,3,4,22">
               <TextBlock x:Name="ReminderEyebrow" Text="到 时 提 醒" Foreground="{DynamicResource FT.Muted}" FontSize="12" TextAlignment="Center" Margin="0,0,0,7"/>
               <TextBlock x:Name="ActiveTaskLabel" Text="给下一刻，留一句提醒" FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource FT.Ink}" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="430"/>
               <Border x:Name="ActiveProjectBadge" Visibility="Collapsed" HorizontalAlignment="Center" Margin="0,5,0,0"
@@ -613,13 +669,13 @@
               <Grid x:Name="TaskNamePanel" MaxWidth="410" Margin="0,9,0,0" Visibility="Collapsed">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
                 <TextBlock Text="任务名（选填）" VerticalAlignment="Center" Foreground="{DynamicResource FT.Text}" FontSize="12" Margin="0,0,9,0"/>
-                <TextBox Grid.Column="1" x:Name="TaskNameBox" Style="{StaticResource Field}" Height="31" Padding="8,3" FontSize="13" AutomationProperties.Name="本次任务名"
+                <TextBox Grid.Column="1" x:Name="TaskNameBox" Style="{StaticResource Field}" Height="33" Padding="8,3" FontSize="13" AutomationProperties.Name="本次任务名"
                          ToolTip="可手动命名。工作记录会依次采用任务名、计划第一项、结束补充首行。"/>
               </Grid>
               <StackPanel x:Name="TimerPlanPanel" Visibility="Collapsed" MaxWidth="410" Margin="0,6,0,0">
-                <Grid Margin="1,0,0,3">
-                  <TextBlock Text="开始前计划 · 每行一项" Foreground="{DynamicResource FT.Text}" FontSize="12" VerticalAlignment="Center"/>
-                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Grid x:Name="PlanCaption" Margin="1,0,0,3"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock x:Name="PlanHeading" TextTrimming="CharacterEllipsis" Text="开始前计划 · 每行一项" Foreground="{DynamicResource FT.Text}" FontSize="12" VerticalAlignment="Center"/>
+                  <StackPanel x:Name="PlanQuickActions" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button x:Name="BudgetBeforeWork" Content="预计用时" Style="{StaticResource HistoryAction}" ToolTip="选填整项任务需要的分钟或番茄数"/>
                     <Button x:Name="ExpandPlan" Content="展开写" Style="{StaticResource HistoryAction}" AutomationProperties.Name="展开或收起计划输入区"/>
                   </StackPanel>
@@ -629,7 +685,8 @@
               </StackPanel>
               <Button x:Name="OpenTaskNote" Content="查看本次工作记录" Style="{StaticResource HistoryAction}" Visibility="Collapsed" HorizontalAlignment="Center" Margin="0,6,0,0"/>
             </StackPanel>
-            <StackPanel Grid.Row="3">
+            </ScrollViewer>
+            <StackPanel x:Name="ClockActions" Grid.Row="3">
               <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                 <Button x:Name="ResetButton"  Width="48" Height="50" FontSize="24" Padding="0" Margin="0,0,10,0" Style="{StaticResource SoftButton}" ToolTip="重置当前计时（Ctrl+R）" AutomationProperties.Name="重置"><Canvas Width="21" Height="21" IsHitTestVisible="False"><Path Data="M3 2 V7 H8 M3 7 C5 -1 16 1 16 9 A7 7 0 1 1 2 10" Stroke="{DynamicResource FT.Text}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Button>
                 <Button x:Name="StartButton" Content="开始计时" Width="184" Height="50" Padding="8,0" Style="{StaticResource PrimaryButton}" ToolTip="开始或暂停（空格）">
@@ -642,31 +699,32 @@
                       <TextBlock Text="{Binding}" VerticalAlignment="Center"/>
                     </StackPanel>
                     <DataTemplate.Triggers>
-                      <DataTrigger Binding="{Binding}" Value="暂停"><Setter TargetName="ActionIcon" Property="Data" Value="M5 3 V13 M11 3 V13"/></DataTrigger>
-                      <DataTrigger Binding="{Binding}" Value="取消提醒"><Setter TargetName="ActionIcon" Property="Data" Value="M3 3 L13 13 M3 13 L13 3"/></DataTrigger>
-                      <DataTrigger Binding="{Binding}" Value="再来一次"><Setter TargetName="ActionIcon" Property="Data" Value="M2 2 V7 H7 M2 7 A6 6 0 1 1 3 11"/></DataTrigger>
-                      <DataTrigger Binding="{Binding}" Value="Pause"><Setter TargetName="ActionIcon" Property="Data" Value="M5 3 V13 M11 3 V13"/></DataTrigger>
-                      <DataTrigger Binding="{Binding}" Value="Cancel"><Setter TargetName="ActionIcon" Property="Data" Value="M3 3 L13 13 M3 13 L13 3"/></DataTrigger>
-                      <DataTrigger Binding="{Binding}" Value="Repeat"><Setter TargetName="ActionIcon" Property="Data" Value="M2 2 V7 H7 M2 7 A6 6 0 1 1 3 11"/></DataTrigger>
+                      <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" Value="pause"><Setter TargetName="ActionIcon" Property="Data" Value="M5 3 V13 M11 3 V13"/></DataTrigger>
+                      <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" Value="cancel"><Setter TargetName="ActionIcon" Property="Data" Value="M3 3 L13 13 M3 13 L13 3"/></DataTrigger>
+                      <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" Value="repeat"><Setter TargetName="ActionIcon" Property="Data" Value="M2 2 V7 H7 M2 7 A6 6 0 1 1 3 11"/></DataTrigger>
+
+
+
                       <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" Value="plain"><Setter TargetName="Glyph" Property="Visibility" Value="Collapsed"/></DataTrigger>
                     </DataTemplate.Triggers>
                   </DataTemplate></Button.ContentTemplate>
                 </Button>
                 <Button x:Name="AddButton" Content="+5 分" Width="65" Height="50" Padding="0" Margin="10,0,0,0" Style="{StaticResource SoftButton}" ToolTip="增加 5 分钟"/>
               </StackPanel>
-              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                <Button x:Name="BreakButton" Content="立即休息" Style="{StaticResource SoftButton}" MinHeight="34" MaxWidth="200" Padding="12,6" Margin="0,9,0,0" Visibility="Collapsed" ToolTip="暂停工作，立即休息 5 分钟"/>
-                <Button x:Name="StartPreparedWork" Style="{StaticResource PrimaryButton}" MinWidth="158" MinHeight="42" MaxWidth="202" Margin="7,9,0,0" Padding="12,6" Visibility="Collapsed" AutomationProperties.Name="开始下一项工作"/>
+              <WrapPanel x:Name="AdvanceActions" Orientation="Horizontal" HorizontalAlignment="Center">
+                <Button x:Name="BreakButton" Content="立即休息" Style="{StaticResource SoftButton}" MinHeight="34" MaxWidth="200" Padding="12,6" Margin="0,9,0,0" Visibility="Collapsed" ToolTip="暂停工作，立即休息 5 分钟"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextAlignment="Center" TextTrimming="CharacterEllipsis"/></DataTemplate></Button.ContentTemplate></Button>
+                <Button x:Name="StartPreparedWork" Style="{StaticResource PrimaryButton}" MinWidth="158" MinHeight="42" MaxWidth="202" Margin="7,9,0,0" Padding="12,6" Visibility="Collapsed" AutomationProperties.Name="开始下一项工作"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextAlignment="Center" TextTrimming="CharacterEllipsis"/></DataTemplate></Button.ContentTemplate></Button>
                 <Button x:Name="FinishCountdown" Content="提前完成" Style="{StaticResource SoftButton}" Height="34" Padding="14,5" Margin="8,9,0,0" Visibility="Collapsed" ToolTip="按实际用时收工，可选择工作结果"/>
                 <Button x:Name="FinishStopwatchNote" Content="结束并记录" Style="{StaticResource SoftButton}" Height="33" Padding="14,5" Margin="8,10,0,0" Visibility="Collapsed" ToolTip="结束本次秒表任务，保存工作记录"/>
-              </StackPanel>
+              </WrapPanel>
               <WrapPanel HorizontalAlignment="Center">
+                <Button x:Name="NextMovement" Content="下次休息…" Style="{StaticResource HistoryAction}" Padding="12,3" Margin="2,4,2,0" Visibility="Collapsed"/>
                 <Button x:Name="ShowBreakOverlayButton" Content="显示中央休息框" Style="{StaticResource HistoryAction}" HorizontalAlignment="Center" Padding="12,3" Margin="2,5,2,0" Visibility="Collapsed" ToolTip="将休息倒计时弹出到桌面中央"/>
                 <Button x:Name="BreakWalk" Content="林间漫步" Style="{StaticResource HistoryAction}" Padding="12,3" Margin="2,5,2,0" Visibility="Collapsed" ToolTip="进入三维林地，休息倒计时继续"/>
                 <Button x:Name="BreakCoach" Content="林间小憩" Style="{StaticResource HistoryAction}" Padding="12,3" Margin="2,5,2,0" Visibility="Collapsed" ToolTip="查看休息提示或大字倒计时，跟练示范仍待复核"/>
               </WrapPanel>
               <Button x:Name="BreakIdeas" Content="待处理想法" Style="{StaticResource HistoryAction}" HorizontalAlignment="Center" Padding="12,3" Margin="0,5,0,0" Visibility="Collapsed"/>
-              <TextBlock x:Name="FeedbackLabel" Text="按照自己的节奏来。" Foreground="{DynamicResource FT.Muted}" FontSize="12" TextAlignment="Center" Margin="0,15,0,0" TextWrapping="Wrap" MinHeight="18"/>
+              <TextBlock x:Name="FeedbackLabel" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Text="按照自己的节奏来。" Foreground="{DynamicResource FT.Muted}" FontSize="12" TextAlignment="Center" Margin="0,15,0,0" TextWrapping="Wrap" MinHeight="18"/>
             </StackPanel>
           </Grid>
           </Border>
@@ -679,9 +737,9 @@
             </Border>
             <Border x:Name="TimerSettings" Background="Transparent" CornerRadius="24" Padding="22,18" MaxHeight="570">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
-              <Grid>
-                <TextBlock x:Name="ConfigTitle" Text="安排这一刻" VerticalAlignment="Center" FontSize="19" FontWeight="SemiBold"/>
-                <StackPanel x:Name="CategoryPickerPanel" HorizontalAlignment="Right" Orientation="Horizontal" VerticalAlignment="Center">
+              <Grid x:Name="ConfigHeading"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBlock TextTrimming="CharacterEllipsis" Margin="0,0,4,0" x:Name="ConfigTitle" Text="安排这一刻" VerticalAlignment="Center" FontSize="19" FontWeight="SemiBold"/>
+                <StackPanel Grid.Column="1" x:Name="CategoryPickerPanel" HorizontalAlignment="Right" Orientation="Horizontal" VerticalAlignment="Center">
                   <TextBlock Text="工作类型" Foreground="{DynamicResource FT.Muted}" VerticalAlignment="Center" FontSize="12" Margin="0,0,7,0"/>
                   <ComboBox x:Name="CategoryPicker" Width="93" Height="29" Style="{StaticResource WorkPicker}" VerticalContentAlignment="Center"
                             AutomationProperties.Name="工作类型" ToolTip="工作时长和种下的树按所选类型记录"/>
@@ -809,10 +867,11 @@
                   </StackPanel>
                 </Grid>
               </StackPanel>
-              <Grid x:Name="InheritWorkPanel" Visibility="Collapsed" Margin="0,0,0,10">
+              <Grid x:Name="InheritWorkPanel" Visibility="Collapsed" Margin="0,0,0,10"><Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <CheckBox x:Name="AutoInheritWork" Content="默认继承上项" Width="145" HorizontalAlignment="Left" Style="{StaticResource Toggle}" FontSize="12"
                           ToolTip="下一项还没有填写时，自动带入上一项任务的名称、类型、开始计划和计划时长。"/>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <StackPanel x:Name="InheritanceButtons" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                  <Button x:Name="PickPlanner" Content="选计划" Style="{StaticResource HistoryAction}" Padding="5,3"/>
                   <Button x:Name="InheritLastWork" Content="继承上项" Style="{StaticResource HistoryAction}" Padding="6,3" ToolTip="带入上一项任务；已填写的预设会先请你确认替换。"/>
                   <Button x:Name="ClearStartWork" Content="清除" Style="{StaticResource HistoryAction}" Padding="6,3" Visibility="Collapsed" ToolTip="清除当前下一项预设"/>
                 </StackPanel>
@@ -887,9 +946,10 @@
                 </Grid>
                 <Grid>
                   <TextBox x:Name="TaskBox" Style="{StaticResource Field}" Height="70" VerticalScrollBarVisibility="Auto" Padding="10,7" TextWrapping="Wrap" AcceptsReturn="False" MaxLength="120" VerticalContentAlignment="Top" AutomationProperties.Name="提醒内容"/>
-                  <TextBlock x:Name="TaskPlaceholder" Text="留空时提醒：站起来走一走，喝口水。" Foreground="{DynamicResource FT.Muted}" FontSize="12" Margin="13,13,8,0" IsHitTestVisible="False"/>
+                  <TextBlock x:Name="TaskPlaceholder" Text="留空时提醒：站起来走一走，喝口水。" Foreground="{DynamicResource FT.Muted}" TextTrimming="CharacterEllipsis" FontSize="12" Margin="13,13,8,0" IsHitTestVisible="False"/>
                 </Grid>
               </StackPanel>
+              <Button x:Name="FocusOptions" Visibility="Collapsed" Content="提示音与最近提醒  ﹀" Style="{StaticResource HistoryAction}" HorizontalAlignment="Right" Padding="10,5" Margin="0,6,0,0"/>
               <Grid x:Name="SoundPanel" Margin="0,11,0,0">
                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="105"/><ColumnDefinition Width="43"/></Grid.ColumnDefinitions>
                 <CheckBox x:Name="SoundToggle" Content="到时提示音" Style="{StaticResource Toggle}" IsChecked="True" VerticalAlignment="Center"/>
@@ -901,15 +961,24 @@
             </StackPanel></ScrollViewer>
           </Border>
           </Grid>
-          <Border x:Name="HistoryBox" Grid.Row="2" Background="{DynamicResource FT.Soft}" CornerRadius="22" Padding="22,17">
+          <Border x:Name="HistoryBox" Grid.Row="2" Background="{DynamicResource FT.Soft}" CornerRadius="19" Padding="22,17">
             <Grid>
+              <StackPanel x:Name="FocusShelf" Visibility="Collapsed" VerticalAlignment="Center">
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" x:Name="FocusAlerts" Style="{StaticResource HistoryAction}" Content="提醒清单" Padding="6,4"/>
+                  <TextBlock TextTrimming="CharacterEllipsis" x:Name="FocusShelfLabel" Foreground="{DynamicResource FT.Muted}" FontSize="12" VerticalAlignment="Center"/>
+                </DockPanel>
+                <TextBlock x:Name="FocusShelfNext" Foreground="{DynamicResource FT.Ink}" FontSize="16" FontWeight="SemiBold" LineHeight="23" MaxHeight="46" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" Margin="0,5,0,4"/>
+                <TextBlock x:Name="FocusShelfDetail" Foreground="{DynamicResource FT.Muted}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+              </StackPanel>
+            <Grid x:Name="RecentAlertsGrid">
               <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-              <Grid MinHeight="24">
+              <Grid x:Name="HistoryHeading" MinHeight="24">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock x:Name="HistoryTitle" Text="最近提醒" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource FT.Muted}" VerticalAlignment="Center"/>
+                <TextBlock TextTrimming="CharacterEllipsis" x:Name="HistoryTitle" Text="最近提醒" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource FT.Muted}" VerticalAlignment="Center"/>
                 <StackPanel x:Name="HistoryActions" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                   <Button x:Name="OpenReminderList" Content="提醒清单" Style="{StaticResource HistoryAction}" Margin="0,0,5,0"/>
-                  <TextBlock x:Name="HistoryCount" FontSize="10" Foreground="{DynamicResource FT.Muted}" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="HistoryCount" FontSize="11" Foreground="{DynamicResource FT.Muted}" VerticalAlignment="Center"/>
                   <Button x:Name="RequestClearReminders" Content="清空" Style="{StaticResource HistoryAction}" Margin="6,0,0,0" Visibility="Collapsed"
                           AutomationProperties.Name="清空最近提醒" ToolTip="清空所有已保留的提醒记录"/>
                 </StackPanel>
@@ -921,7 +990,7 @@
                 </StackPanel>
               </Grid>
               <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,5,0,0"><StackPanel x:Name="HistoryList"/></ScrollViewer>
-            </Grid>
+            </Grid></Grid>
           </Border>
           <Border x:Name="BreakInbox" Grid.Row="2" Background="{DynamicResource FT.Soft}" CornerRadius="20" Visibility="Collapsed" Padding="20,12">
             <Grid>
@@ -929,15 +998,18 @@
               <DockPanel Margin="0,0,0,4">
                 <Button x:Name="BrowsePending" Content="查看全部" DockPanel.Dock="Right" Style="{StaticResource HistoryAction}"/>
                 <Button x:Name="RestReminderList" Content="提醒清单" DockPanel.Dock="Right" Style="{StaticResource HistoryAction}" Margin="0,0,5,0"/>
-                <TextBlock x:Name="BreakInboxCount" FontSize="14" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                <TextBlock TextTrimming="CharacterEllipsis" x:Name="BreakInboxCount" FontSize="14" VerticalAlignment="Center" FontWeight="SemiBold"/>
               </DockPanel>
               <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="RestIdeas"/></ScrollViewer>
             </Grid>
           </Border>
         </Grid>
       </Grid>
+      <ScrollViewer x:Name="JournalViewport" Grid.Row="1" Visibility="{Binding Visibility, ElementName=JournalHost}" Focusable="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled">
       <ContentControl x:Name="JournalHost" Grid.Row="1" Visibility="Collapsed" Focusable="False"
                       HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+      </ScrollViewer>
+      <ScrollViewer x:Name="DiaryViewport" Grid.Row="1" Visibility="{Binding Visibility, ElementName=DiaryLibraryPage}" Focusable="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled">
       <Grid x:Name="DiaryLibraryPage" Grid.Row="1" Visibility="Collapsed">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="16"/><RowDefinition Height="*"/></Grid.RowDefinitions>
         <Border Background="{DynamicResource FT.Panel}" BorderBrush="{DynamicResource FT.Line}" BorderThickness="1" CornerRadius="20" Padding="22,16">
@@ -974,10 +1046,10 @@
           <Border Background="{DynamicResource FT.Soft}" CornerRadius="20" BorderBrush="{DynamicResource FT.Line}" BorderThickness="1" Padding="16">
             <Grid>
               <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-              <DockPanel Margin="4,2,4,11">
-                <TextBlock x:Name="DiarySavedCount" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource FT.Muted}" VerticalAlignment="Center"/>
-                <TextBlock Text="日志日期" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource FT.Text}"/>
-              </DockPanel>
+              <WrapPanel Margin="3,2,3,11">
+                <TextBlock Text="日志日期" Margin="0,0,10,0" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource FT.Text}"/>
+                <TextBlock x:Name="DiarySavedCount"  FontSize="12" Foreground="{DynamicResource FT.Muted}" VerticalAlignment="Center"/>
+              </WrapPanel>
               <ListBox x:Name="DiaryDays" Grid.Row="1" SelectedValuePath="Key" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                        VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling" AutomationProperties.Name="按日期浏览三行日志">
                 <ListBox.ItemTemplate><DataTemplate>
@@ -991,12 +1063,12 @@
                 </DataTemplate></ListBox.ItemTemplate>
               </ListBox>
               <StackPanel Grid.Row="2" Margin="4,13,4,1">
-                <TextBlock Text="选择日期查看或补写" FontSize="12" Foreground="{DynamicResource FT.Text}" Margin="0,0,0,5"/>
+                <TextBlock TextWrapping="Wrap" Text="选择日期查看或补写" FontSize="12" Foreground="{DynamicResource FT.Text}" Margin="0,0,0,5"/>
                 <DatePicker x:Name="DiaryPickDay" Style="{StaticResource DiaryDatePicker}" Width="157" HorizontalAlignment="Left" Language="zh-CN" SelectedDateFormat="Short" AutomationProperties.Name="查看或补写的日志日期"/>
               </StackPanel>
             </Grid>
           </Border>
-          <Border Grid.Column="2" Background="{DynamicResource FT.Paper}" BorderBrush="{DynamicResource FT.Line}" BorderThickness="1" CornerRadius="20" Padding="25,20">
+          <Border x:Name="DiaryDetailsCard" Grid.Column="2" Background="{DynamicResource FT.Paper}" BorderBrush="{DynamicResource FT.Line}" BorderThickness="1" CornerRadius="20" Padding="25,20">
             <Grid>
               <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
               <DockPanel>
@@ -1028,13 +1100,16 @@
           </Border>
         </Grid>
       </Grid>
+      </ScrollViewer>
+      <ScrollViewer x:Name="NotesViewport" Grid.Row="1" Visibility="{Binding Visibility, ElementName=NotesPage}" Focusable="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled">
       <Grid x:Name="NotesPage" Grid.Row="1" Visibility="Collapsed">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="16"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-        <Border Background="{DynamicResource FT.Panel}" BorderBrush="{DynamicResource FT.Line}" BorderThickness="1" CornerRadius="20" Padding="22,16">
+        <ScrollViewer x:Name="RecordsHeader" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+        <Border x:Name="RecordsHeaderCard" Background="{DynamicResource FT.Panel}" BorderBrush="{DynamicResource FT.Line}" BorderThickness="1" CornerRadius="20" Padding="22,16">
           <StackPanel>
-            <Grid>
-              <TextBlock x:Name="NotesHeading" Text="工作记录" FontSize="23" FontWeight="SemiBold" VerticalAlignment="Center"/>
-              <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" VerticalAlignment="Center">
+            <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <TextBlock TextTrimming="CharacterEllipsis" x:Name="NotesHeading" Text="工作记录" FontSize="23" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <StackPanel Grid.Column="1" HorizontalAlignment="Right" Orientation="Horizontal" VerticalAlignment="Center">
                 <Button x:Name="RecordSettings" Content="记录设置" Style="{StaticResource HistoryAction}" FontSize="13" Padding="12,6" Margin="0,0,6,0"/>
                 <Button x:Name="SwitchIdeaInbox" Content="随手记" Style="{StaticResource SoftButton}" Padding="13,7" Margin="0,0,7,0"/>
                 <Button x:Name="OpenInsights" Content="专注规律" Style="{StaticResource SoftButton}" Padding="13,7" Margin="0,0,7,0"/>
@@ -1053,12 +1128,12 @@
                             ToolTip="隐藏后不再显示项目选择与筛选栏；已有项目数据仍保留"/>
                 </WrapPanel>
               </DockPanel>
-            <StackPanel x:Name="NoteOptions" Orientation="Horizontal" Margin="0,12,0,0" Visibility="Collapsed">
-              <CheckBox x:Name="ShowPlanOption" Content="开始前显示计划栏" Style="{StaticResource Toggle}" Width="169" Margin="0,0,23,0"/>
-              <CheckBox x:Name="ShowFinishOption" Content="结束时显示补记入口" Style="{StaticResource Toggle}" Width="182"/>
-              <CheckBox x:Name="ExpandFinishOption" Content="默认展开补记" Style="{StaticResource Toggle}" Width="150" Margin="18,0,0,0"/>
-              <CheckBox x:Name="ShowFocusPlan" Content="计时中显示首项计划" Style="{StaticResource Toggle}" Width="177" Margin="18,0,0,0"/>
-            </StackPanel>
+            <StackPanel x:Name="NoteOptions" Orientation="Vertical" Margin="0,12,0,0" Visibility="Collapsed"><WrapPanel>
+              <CheckBox x:Name="ShowPlanOption" Content="开始前显示计划栏" Style="{StaticResource Toggle}" Width="169" Margin="0,0,16,4"/>
+              <CheckBox x:Name="ShowFinishOption" Content="结束时显示补记入口" Style="{StaticResource Toggle}" Width="182" Margin="0,0,16,4"/>
+              <CheckBox x:Name="ExpandFinishOption" Content="默认展开补记" Style="{StaticResource Toggle}" Width="150" Margin="0,0,16,4"/>
+              <CheckBox x:Name="ShowFocusPlan" Content="计时中显示首项计划" Style="{StaticResource Toggle}" Width="177" Margin="0,0,0,4"/>
+           </WrapPanel>            </StackPanel>
             </StackPanel>
             <DockPanel x:Name="WeekProgressRow" Margin="0,9,0,0">
               <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
@@ -1097,9 +1172,10 @@
             </Border>
           </StackPanel>
         </Border>
+        </ScrollViewer>
         <Grid x:Name="TaskRecordsBody" Grid.Row="2">
           <Grid.ColumnDefinitions><ColumnDefinition Width="0.78*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="1.4*"/></Grid.ColumnDefinitions>
-          <Border Background="{DynamicResource FT.Soft}" BorderBrush="{DynamicResource FT.Line}" BorderThickness="1" CornerRadius="20" Padding="16">
+          <Border x:Name="NotesListCard" Background="{DynamicResource FT.Soft}" BorderBrush="{DynamicResource FT.Line}" BorderThickness="1" CornerRadius="20" Padding="16">
             <Grid>
               <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
               <Grid Margin="4,1,4,12">
@@ -1127,8 +1203,8 @@
                 </WrapPanel>
                 <DockPanel Margin="0,8,0,1">
                   <ComboBox x:Name="RecordCategoryFilter" DockPanel.Dock="Right" Width="105" Height="30" Style="{StaticResource WorkPicker}" AutomationProperties.Name="按工作类型筛选"/>
-                  <CheckBox x:Name="CollapseNoteRounds" Content="合并关联轮次" Style="{StaticResource Toggle}" FontSize="12" Width="132"
-                            HorizontalAlignment="Left" Margin="3,0" ToolTip="同一任务显示筛选范围内的最近一轮，时间轴可查看任务全部轮次。"/>
+                  <CheckBox x:Name="CollapseNoteRounds" Content="合并关联轮次" Style="{StaticResource Toggle}" FontSize="12" Width="141"
+                            HorizontalAlignment="Left" Margin="0,0" ToolTip="同一任务显示筛选范围内的最近一轮，时间轴可查看任务全部轮次。"/>
                 </DockPanel>
                 <DockPanel x:Name="NotesProjectFilterRow" Margin="0,7,0,1" Visibility="Collapsed">
                   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
@@ -1213,7 +1289,7 @@
               </Grid>
             </Grid>
           </Border>
-          <Border Grid.Column="2" Background="{DynamicResource FT.Paper}" BorderBrush="{DynamicResource FT.Line}" BorderThickness="1" CornerRadius="20" Padding="24,20">
+          <Border x:Name="NotesDetailCard" Grid.Column="2" Background="{DynamicResource FT.Paper}" BorderBrush="{DynamicResource FT.Line}" BorderThickness="1" CornerRadius="20" Padding="24,20">
             <Grid>
               <StackPanel x:Name="NoNotes" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="340">
                 <TextBlock x:Name="NoNotesTitle" Text="还没有任务记录" TextAlignment="Center" FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource FT.Text}"/>
@@ -1226,6 +1302,7 @@
                   <WrapPanel x:Name="RoundActions" Margin="0,0,0,12">
                     <Button x:Name="ContinueNote" Content="接着做…" Style="{StaticResource SoftButton}" Padding="11,5"/>
                     <Button x:Name="RelatedRounds" Content="查看关联轮次" Style="{StaticResource HistoryAction}" Margin="6,0,0,0"/>
+                    <Button x:Name="PlanFromNote" Content="加入我的计划" Style="{StaticResource SoftButton}" Padding="11,5" Margin="6,0,0,0"/>
                   </WrapPanel>
                   <Border x:Name="RoundHistory" Background="{DynamicResource FT.Field}" Padding="11,9" CornerRadius="12" Visibility="Collapsed" Margin="0,0,0,12">
                     <StackPanel>
@@ -1269,12 +1346,12 @@
                     <TextBox x:Name="NoteName" Grid.Column="1" Style="{StaticResource Field}" Height="36" Padding="9,5"
                              AutomationProperties.Name="编辑任务名称" ToolTip="留空时按计划或结束记录自动命名"/>
                   </Grid>
-                  <StackPanel x:Name="NoteCategoryPanel" Orientation="Horizontal" Margin="0,0,0,10">
+                  <StackPanel x:Name="NoteCategoryPanel" Orientation="Vertical" Margin="0,0,0,10"><WrapPanel><StackPanel Orientation="Horizontal" Margin="0,2,16,2">
                     <TextBlock Text="工作类型" VerticalAlignment="Center" Foreground="{DynamicResource FT.Text}" Margin="0,0,10,0"/>
                     <ComboBox x:Name="NoteCategory" Width="126" Height="31" Style="{StaticResource WorkPicker}" AutomationProperties.Name="调整本次工作类型"/>
-                    <TextBlock Text="工作结果" VerticalAlignment="Center" Foreground="{DynamicResource FT.Text}" Margin="18,0,8,0"/>
+            </StackPanel><StackPanel Orientation="Horizontal" Margin="0,2,0,2">                    <TextBlock Text="工作结果" VerticalAlignment="Center" Foreground="{DynamicResource FT.Text}" Margin="0,0,8,0"/>
                     <ComboBox x:Name="NoteAchievement" Width="104" Height="31" Style="{StaticResource WorkPicker}" AutomationProperties.Name="本次工作结果"/>
-                  </StackPanel>
+              </StackPanel></WrapPanel>                  </StackPanel>
                   <WrapPanel x:Name="NoteProjectPanel" Visibility="Collapsed" Margin="0,0,0,12">
                     <TextBlock Text="所属项目" VerticalAlignment="Center" Foreground="{DynamicResource FT.Text}" Margin="0,0,10,0"/>
                     <ComboBox x:Name="NoteProject" Width="180" Height="31" Style="{StaticResource WorkPicker}" AutomationProperties.Name="调整本次所属项目"
@@ -1358,6 +1435,7 @@
                   <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="6,0,0,0" VerticalAlignment="Top">
                     <Button x:Name="PlanIdea" Content="设为下一项" Style="{StaticResource HistoryAction}" Padding="6,4"/>
                     <Button x:Name="RemindIdea" Content="设提醒" Style="{StaticResource HistoryAction}" Padding="6,4"/>
+                    <Button x:Name="ScheduleIdea" Content="排期" Style="{StaticResource HistoryAction}" Padding="6,4"/>
                     <Button x:Name="EditIdea" Content="编辑" Style="{StaticResource HistoryAction}" Padding="6,4" AutomationProperties.Name="编辑这条随手记"/>
                   </StackPanel>
                   </Grid>
@@ -1368,13 +1446,19 @@
           </Grid>
         </Border>
       </Grid>
-      <Grid Grid.Row="2">
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
-          <TextBlock x:Name="StorageLabel" Text="●  记录保存在本机" FontSize="12" Foreground="{DynamicResource FT.Muted}" VerticalAlignment="Center"/>
+      </ScrollViewer>
+      <Grid x:Name="ShellFooter" Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <StackPanel x:Name="FootLinks" Orientation="Horizontal" HorizontalAlignment="Left">
+          <TextBlock x:Name="StorageLabel" TextTrimming="CharacterEllipsis" MaxWidth="240" Text="●  记录保存在本机" FontSize="12" Foreground="{DynamicResource FT.Muted}" VerticalAlignment="Center"/>
           <Button x:Name="OpenCloud" Content="坚果云同步 · 实验" Style="{StaticResource HistoryAction}" Margin="9,0,0,0" Padding="5,1"/>
           <Button x:Name="OpenGuide" Content="使用指南" Style="{StaticResource HistoryAction}" Margin="8,0,0,0" Padding="5,1" ToolTip="打开离线新手教程（F1）"/>
+          <Button x:Name="DeskAudio" Content="声景" AutomationProperties.Name="专注声景与免打扰" Style="{StaticResource HistoryAction}" Margin="6,0,0,0" Padding="5,1"/>
+          <Button x:Name="DeskQuiet" Content="安静" AutomationProperties.Name="会议免打扰" Style="{StaticResource HistoryAction}" Margin="6,0,0,0" Padding="5,1"/>
+          <Button x:Name="FindFeatures" Content="设置 · 找功能" Style="{StaticResource HistoryAction}" Margin="8,0,0,0" Padding="5,1" ToolTip="搜索设置或三步开始（Ctrl + K）"/>
+          <Button x:Name="TrainingEntry" Content="独立训练" Style="{StaticResource HistoryAction}" Padding="7,2" Margin="9,0,0,0" Visibility="Collapsed" ToolTip="空闲时独立训练，工作中预选下次休息"/>
+          <Button x:Name="PaperPlaneNotice" Content="纸飞机来信" Style="{StaticResource HistoryAction}" Padding="7,2" Margin="8,0,0,0" Visibility="Collapsed" ToolTip="有送达的纸飞机短笺，点击阅读或写给未来的自己"/>
         </StackPanel>
-        <TextBlock x:Name="ShortcutHint" Text="空格  开始 / 暂停     ·     Ctrl + R  重置" FontSize="12" Foreground="{DynamicResource FT.Muted}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="1" TextTrimming="CharacterEllipsis" x:Name="ShortcutHint" Text="空格  开始 / 暂停     ·     Ctrl + R  重置" FontSize="12" Foreground="{DynamicResource FT.Muted}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
       </Grid>
     </Grid>
   </Border>

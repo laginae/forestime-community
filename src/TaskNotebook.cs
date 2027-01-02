@@ -80,6 +80,7 @@ namespace Forestime
         [DataMember(EmitDefaultValue=false)] public WorkResult Achievement;
         [DataMember(EmitDefaultValue=false)] public bool EarlyFinish;
         [DataMember(EmitDefaultValue=false)] public string PreviousRoundId, RoundGroupId;
+        [DataMember(EmitDefaultValue=false)] public string PlannerId;
         [DataMember(EmitDefaultValue=false)] internal bool SeparateRound;
         [DataMember] public string Plan { get; internal set; }
         // 补充项只追加，原计划、调整记录和勾选仍按原有索引对应。

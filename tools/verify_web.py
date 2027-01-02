@@ -47,14 +47,22 @@ def check(folder, program, old=None):
             else:
                 raise RuntimeError("No local server")
 
+            revision = ""
             def request(url, payload=None, status=200, **headers):
+                nonlocal revision
                 conn = HTTPConnection("127.0.0.1", port, timeout=5)
                 try:
                     if isinstance(payload, dict):
                         payload = json.dumps(payload).encode()
                         headers["Content-Type"] = "application/json"
+                    if revision:headers["X-Forestime-Revision"]=revision
+                    if payload is not None:
+                        headers["Origin"]="http://127.0.0.1:"+str(port)
+                        headers["X-Forestime-Revision"]=revision
+                        if url.endswith("import-preview"):headers["Content-Type"]="application/octet-stream"
                     conn.request("GET" if payload is None else "POST", url, payload, headers)
                     response = conn.getresponse()
+                    revision=response.getheader("X-Forestime-Revision",revision)
                     body = response.read()
                     assert response.status == status, (url, response.status, body[:120])
                     return body
@@ -66,13 +74,13 @@ def check(folder, program, old=None):
             assert (data / MARKER).read_text("ascii") in page
             assert (foreign / "state.json").read_text("utf8") == "untouched"
             request(API+"data", status=403)
-            request("/api/data", status=403)
+            assert request("/api/data", status=404) is not None
             request("/", status=403, Host="localhost")
             auth = {"X-Forestime-Community": sid}
             request(API+"data", status=403, Origin="null", **auth)
-            request("/server.py", status=403)
-            request("/server.mjs", status=403)
-            request("/state.json", status=403)
+            request("/server.py", status=404)
+            request("/server.mjs", status=404)
+            request("/state.json", status=404)
 
             def api(name, payload=None, status=200):
                 return request(API+name, payload, status, **auth)
@@ -100,8 +108,9 @@ def check(folder, program, old=None):
                 assert "ProjectBook" in json.loads(archive.read("state.json"))
             api("import-preview", {"Version": 1}, 400)
             preview = json.loads(api("import-preview", old or backup))
-            assert preview["trees"] == 1 and preview["state"]["Timer"] is None
-            api("import-apply", {"state": preview["state"], "diary": preview["diary"]})
+            assert preview["trees"] == 1 and preview["receipt"] and "state" not in preview
+            api("import-apply", {"receipt":preview["receipt"]})
+            assert json.loads(api("data"))["state"]["Timer"] is None
             assert list((data / "import-backups").glob("*/state.json"))
             (data / "state.json").write_text("{", encoding="utf8")
             api("save", {"state": clean}, 400)

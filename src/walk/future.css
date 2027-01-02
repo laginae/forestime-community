@@ -1,0 +1,97 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+body:not(.hud-calm) #moreToolsTray #goFuture{display:none}
+.fgMeter{position:fixed;z-index:130;top:76px;left:20px;display:block;background:#102d29e8;color:#f7f8e7;padding:12px 16px;border:1px solid #deeeb944;border-radius:14px;font:12px/1.7 Consolas,'Microsoft YaHei UI',monospace;pointer-events:none;white-space:pre-line;box-shadow:0 3px 18px #12291b22}
+body.coach-active .fgMeter,body:not(.atPortal):has(#hud[hidden]) .fgMeter{display:none}
+#mapFuture{flex:none;border:1px solid #dcebc155;background:#415f49;padding:4px 10px;min-height:30px;font-size:12px;color:#ffefca;border-radius:10px}
+.futureLayer{position:fixed;inset:0;z-index:108;--side:clamp(282px,27vw,346px);--dark:#234737;--glass:#193d36df;background:linear-gradient(180deg,#17271733,transparent 23%,transparent 82%,#081d1c4d);color:#f6f4df;font:14px/1.56 "Microsoft YaHei UI",sans-serif;isolation:isolate;color-scheme:light}
+.futureLayer:focus{outline:0;box-shadow:none}
+.futureLayer .fgCard h3{line-height:1.45}
+.fgWeek{margin:12px 0 2px;padding:10px;background:#e7efde;border-radius:13px;color:#2b533c}
+.fgWeek b,.fgWeek small{display:block}
+.fgWeek small{font-size:12px;line-height:1.45;margin:3px 0 7px;color:#425e4b}
+.fgWeekDays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.fgWeekDays button{font-size:13px;position:relative;padding:3px 0 10px;background:#fffef3;color:#36563d;min-width:0;border-radius:9px}
+.fgWeekDays button.marked{background:#315d4d;color:#fff}
+.fgWeekDays button.marked::after{content:"";position:absolute;bottom:5px;left:calc(50% - 4px);width:9px;height:5px;background:#dced92;transform:rotate(-16deg);border-radius:100% 0}
+.fgWeekDays button[aria-current=date]{box-shadow:inset 0 0 0 2px #c68431}
+.fgWeekDays button:disabled{opacity:.6}
+@media(pointer:coarse){.fgWeekDays{grid-template-columns:repeat(auto-fit,minmax(43px,1fr))}.fgWeekDays button{min-height:44px}}
+.fgCard button{min-width:0}
+.futureLayer[hidden],.futureLayer [hidden]{display:none!important}
+.fgStage{position:absolute;inset:0;touch-action:none;cursor:grab}
+.fgStage:active{cursor:grabbing}
+.futureLayer button{color:inherit;letter-spacing:0;font:inherit;font-size:13px;white-space:normal;line-height:1.4;min-height:34px;border:0;padding:8px 13px;background:none;border-radius:12px;cursor:pointer;text-shadow:none}
+.futureLayer button:focus-visible{outline:3px solid #f9bb5c;outline-offset:2px}
+.futureLayer button:disabled{opacity:.36;cursor:default}
+.fgTop,.fgTools,.fgNav,.fgCap,.fgPages{display:flex;align-items:center;gap:6px}
+.fgTop{position:absolute;top:18px;left:22px;right:22px;pointer-events:none}
+.fgTop>*{pointer-events:auto}
+.fgTools,.fgNav,.fgTop>button,.fgTime{border:1px solid #fcfff437!important;background:var(--glass)!important;backdrop-filter:blur(12px);box-shadow:0 8px 26px #19312825;border-radius:17px!important}
+.fgTools,.fgNav{padding:4px;gap:2px}
+.fgTools .fgGo{background:#ffe7b822;color:#fff2cc}
+@media(max-width:930px){.futureLayer .fgTools button{padding:5px 8px;font-size:12px}}
+@media(max-width:510px){.futureLayer .fgTools{width:92%;flex-wrap:wrap;justify-content:center}}
+.fgNav{margin-left:auto;margin-right:auto}
+.fgNav button[aria-pressed=true],.fgNav button:hover,.fgTools button:hover{background:#f8f1da;color:var(--dark)}
+.fgTime{padding:6px 12px;color:#ffd880}
+.fgTools{position:absolute;bottom:25px;left:calc((100% - var(--side))/2);transform:translateX(-50%);white-space:nowrap}
+.fgCard{position:absolute;right:22px;top:calc(50% + 24px);transform:translateY(-50%);width:var(--side);max-height:calc(100% - 110px);overflow-y:auto;overscroll-behavior:contain;padding:19px 21px;box-sizing:border-box;background:#fffcf0f2;color:var(--dark);border:1px solid #fffef4b5;box-shadow:0 18px 60px #152a2b39;backdrop-filter:blur(14px);border-radius:25px;scrollbar-width:thin}
+.fgCap{justify-content:space-between;color:#627665;font-size:11px;letter-spacing:.14em}
+.fgCard button.fgRefresh{padding:0 4px;min-height:22px;font-size:18px}
+.fgCard h2{color:#204d39;font-size:25px;font-weight:650;letter-spacing:.05em;margin:4px 0 6px;line-height:1.4}
+.fgCard h3{font-size:17px;margin:16px 0 5px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.fgCard p{margin:6px 0;font-size:12px;color:#657566}
+.fgCard p.fgLead{font-size:13px;line-height:1.7;color:#476454}
+.fgCard p.fgInfo{font-size:14px;font-weight:600;color:#315943}
+.fgPlots,.fgDays{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:14px 0}
+.fgDays{grid-template-columns:repeat(7,1fr);gap:3px}
+.fgPlots button,.fgDays button{position:relative;padding:7px 1px;background:#e5eadad6;line-height:1.3;min-width:0;font-weight:600}
+.fgPlots button{display:block}
+.fgPlots button small{display:block;color:inherit;font-size:11px;font-weight:400;opacity:.84;margin-top:3px}
+.fgPlots button:hover,.fgDays button:hover,.fgCard .fgSecondary:hover{background:#d6e4ce}
+.fgCard button.picked,.fgCard button.fgPrimary{background:#325d4a;color:#fffbee}
+.fgCard button.fgReturn{display:block;color:#396648;font-size:12px;line-height:1.35;padding:4px 8px;min-height:26px;background:#eaf0de;text-align:left;margin:8px 0}
+.fgCard button.fgReturn:hover{background:#d5e2c7}
+.fgCard .fgPlots button.picked{box-shadow:0 0 0 2px #fefaf0,0 0 0 4px #759866b8;position:relative;z-index:1}
+.fgCard .fgPlots button.picked:focus-visible{outline:3px solid #946212;outline-offset:1px}
+.fgPlots{gap:8px}
+.fgDays .dot:after{content:"";position:absolute;bottom:3px;left:calc(50% - 2px);width:4px;height:4px;border-radius:50%;background:#d6994d}
+.fgPages{justify-content:center;font-size:12px}.fgPages button{padding:1px 14px;min-height:24px;background:#e2e6d8}
+.fgCard button.fgPrimary,.fgCard button.fgSecondary{display:block;width:100%}
+.fgCard button.fgPrimary{padding:11px;margin:16px 0 4px;font-weight:600}
+.fgCard button.fgPrimary:hover{background:#224739}
+.fgCard button.fgSecondary{font-size:12px}
+.fgCard p.fgFoot{border-top:1px solid #556a4a22;padding-top:11px;margin:7px 0 0;text-align:center;font-size:11px}
+.fgCard .fgTrailHead,.fgTrailOptions{display:flex;gap:6px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.fgCard .fgTrailHead span{font-size:11px;font-weight:600;color:#7c4e1d;padding:4px 9px;background:#fce6c4;border-radius:14px}
+.fgCard p.fgTrailNotice{padding:7px 10px;margin:4px 0;background:#f6e6bc;border-radius:9px;color:#704318}
+.fgTrailGrid,.fgTrailShelf{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:8px 0}
+.fgTrailOptions button,.fgTrailShelf button,.fgTrailGrid button{background:#e5eadb;min-width:0;min-height:32px;padding:6px 3px;font-weight:600}
+.fgTrailOptions button{font-weight:400;font-size:12px;flex:1}
+.fgTrailShelf button{font-size:11px;font-weight:400}
+.fgTrailShelf button:disabled{opacity:.72;color:#5f6e63;background:none;border:1px dashed #bdc9b4}
+.fgTrailProgress{display:block;width:100%;height:6px;accent-color:#53815f;border:none;border-radius:5px;overflow:hidden;margin:14px 0}
+.fgTrailProgress::-webkit-progress-bar{background:#dfe6d9}.fgTrailProgress::-webkit-progress-value{background:#68946f}
+.atTrail .fgTools .fgGo{background:#f6edcc;color:#234737;padding-left:16px;padding-right:16px;font-weight:600}
+.fgTrailHint{color:#e6ecd9;font-size:11px;margin:0 9px 0 7px}
+.atTrail .fgCard button.fgPrimary{margin:9px 0;padding:9px 13px}
+@media(max-width:1040px){.fgTrailHint{display:none}}
+@media(max-width:840px){.fgNav{gap:0}.futureLayer .fgNav button{padding:5px 7px}}
+@media(max-width:534px){.fgNav{gap:0;flex-wrap:wrap}.futureLayer .fgNav button{font-size:11px;flex:1;padding:5px 3px}.atTrail .fgTools{flex-wrap:nowrap;width:auto;max-width:96%}.atTrail .fgTools button{padding-left:8px;padding-right:8px;font-size:11px}}
+@media(max-height:690px){.fgCard .fgTrailGrid,.fgCard .fgTrailShelf,.fgCard .fgTrailProgress{margin:6px 0}}
+.atTrail .fgTools button{white-space:nowrap}
+@media(max-width:769px){.atTrail .fgTools{width:max-content;max-width:96vw}.atTrail .fgTools button{padding:5px 8px}.atTrail .fgCard button.fgPrimary{margin:6px 0;padding:6px 9px}.atTrail .fgCard h3{margin:5px 0}.atTrail .fgTrailGrid{grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}.atTrail .fgTrailGrid button{padding:4px 1px;font-size:11px}}
+@media(max-width:950px){.fgNav button,.fgTop>button{padding:6px 8px;font-size:12px}.fgTop{left:12px;right:12px}.fgCard{right:12px}}
+@media(max-width:769px){
+ .fgTop{top:8px;flex-wrap:wrap;justify-content:space-between}.fgNav{order:4;flex-basis:100%;justify-content:space-evenly}
+ .fgCard{top:auto;bottom:8px;left:10px;right:10px;width:auto;max-height:39vh;padding:12px 16px;transform:none;border-radius:18px}
+ .fgTools{left:50%;bottom:calc(39vh + 16px)}.fgTools button{padding:5px 9px}
+ .fgCap{display:none}.fgCard h2{font-size:19px;margin:0}.fgCard p{margin:3px 0}
+ .fgPlots{margin:7px 0;grid-template-columns:repeat(4,1fr)}.fgPlots button{padding:4px 1px}
+}
+@media(max-height:660px) and (min-width:770px){
+ .fgTop{top:7px}.fgCard{padding:12px 16px;max-height:calc(100% - 72px)}.fgTools{bottom:9px}
+ .fgCard h2{font-size:21px;margin:0}.fgCard p{margin:4px 0}.fgCard p.fgLead{font-size:12px;line-height:1.5}
+ .fgPlots,.fgDays{margin:9px 0}.fgCard h3{margin:8px 0 4px}.fgCard button.fgPrimary{margin-top:9px}
+ .fgCard::-webkit-scrollbar{width:5px}.fgCard::-webkit-scrollbar-thumb{background:#879d826e;border-radius:4px}
+}

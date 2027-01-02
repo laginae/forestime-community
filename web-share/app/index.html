@@ -3,19 +3,30 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
+  <meta name="forestime-profile" content="COMMUNITY_PROFILE_ID">
+  <meta name="forestime-session" content="FORESTIME_WEB_SESSION">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>森时 · 社区版</title>
+  <title>森时社区版 Forestime Community · 离线分享版</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M5 26C0 9 17 4 29 5c0 13-8 26-24 21C11 20 17 14 23 10 14 14 9 19 5 26' fill='%235b865c'/></svg>">
   <link rel="stylesheet" href="style.css">
 </head>
 <body data-theme="0">
+  <div id="storageWarning" role="alert" hidden></div>
+  <section id="reloadBlock" role="alert" hidden>
+    <div class="card">
+      <h2>暂未载入本机档案</h2>
+      <p>已暂停写入。请确认启动窗口仍在运行，保留原档案和备份，再从本机启动地址重新打开。</p>
+      <p lang="en">Files could not be loaded. Writes are paused. Keep the originals and backups, check the local service and reopen from the launcher.</p>
+      <button class="primary" id="retryLocal">重试 · Retry</button>
+    </div>
+  </section>
   <div class="shell">
     <header class="topbar">
       <div class="brand">
         <svg class="brandLeaf" viewBox="0 0 30 30" aria-hidden="true"><path d="M4 24C-1 8 16 3 27 4c0 12-7 25-21 22C10 19 16 13 22 9 13 13 8 18 4 24" fill="currentColor"/></svg>
         <div>
-          <strong>森时 <span class="communityBadge">社区版</span></strong>
-          <small id="brandSub">独立档案 · 离线运行</small>
+          <strong>森时社区版 Forestime Community</strong>
+          <small id="brandSub">离线跨平台分享版 · 数据本地保存</small>
         </div>
       </div>
       <nav class="nav" role="tablist">
@@ -119,8 +130,8 @@
 
             <div class="card walkPromo">
               <div>
-                <h3>沿着工作树去问道</h3>
-                <p>在绘卷中打开「林间问道」，读西院禅壁或竹林石刻。每专注 25 分钟种一棵树，满 12 棵可自选第一间书房。</p>
+                <h3>林间漫步 · 树木成长、时光回溯与十大区域开放世界</h3>
+                <p>支持按日树木成长阶段与时光回溯；导入含精确片段的 Windows v1.29 备份时可按项目高亮林地，其余情况明确降级为按日回看，绝不前端虚构项目归属。</p>
               </div>
               <button id="btnEnterWalk" class="primary">走进三维林地</button>
             </div>
@@ -151,7 +162,7 @@
           <div class="card">
             <h3 id="dayDetailTitle">当日记录</h3>
             <div id="dayDetailBody" class="detailBody"></div>
-            <h3 style="margin-top:18px">3D 山谷探索档案</h3>
+            <h3 class="flow18">3D 山谷探索档案</h3>
             <div id="exploreSummary" class="detailBody"></div>
           </div>
         </div>
@@ -179,7 +190,7 @@
               <span id="diaryStatus" class="muted"></span>
               <button id="btnSaveDiary" class="primary">保存今日三行日志</button>
             </div>
-            <h3 style="margin-top:20px">历史日志</h3>
+            <h3 class="flow20">历史日志</h3>
             <div id="diaryHistory" class="historyList"></div>
           </div>
 
@@ -199,8 +210,8 @@
         <div class="transferGrid">
           <div class="card">
             <h3>跨平台数据导入与导出（Windows ⇄ macOS 互通）</h3>
-            <p class="muted">社区版只使用独立的本机档案。导出含工作记录和日志，请保管好文件。旧版数据请手动导入，云设置、设备凭据和提醒归属不会跟随迁移。</p>
-            <div class="muted" id="dataDirLabel" style="margin-bottom:12px"></div>
+            <p class="muted">可导入 Windows 导出的迁移包，也可将这里的记录导回 Windows。导入需先预览并确认。设备连接与 AI 授权留在原设备。</p>
+            <div class="muted" id="dataDirLabel" ></div>
             <div class="transferBtns">
               <button id="btnExportZip" class="primary">导出完整迁移包 (.zip)</button>
               <label class="soft fileBtn">
@@ -208,13 +219,13 @@
                 <input id="importFileInput" type="file" accept=".zip,.json" hidden>
               </label>
             </div>
-            <label class="checkRow" style="margin-top:10px"><input id="chkExportProjects" type="checkbox" autocomplete="off"> 仅本次迁移包含项目资料和引用项目的报告（本机保存的数据不受影响）</label>
-            <label class="checkRow" style="margin-top:6px"><input id="chkExportHome" type="checkbox" autocomplete="off"> 仅本次迁移包含木屋书房布置、进度节点、伙伴/自然笔记、书院阅读与轻度活动偏好（home-state.json，默认不含）</label>
-            <div class="muted" id="projectCapNote" style="margin-top:8px"></div>
+            <label class="checkRow flow10"><input id="chkExportProjects" type="checkbox" autocomplete="off"> 仅本次迁移包含项目资料和引用项目的报告（本机保存的数据不受影响）</label>
+            <label class="checkRow flow6"><input id="chkExportHome" type="checkbox" autocomplete="off"> 仅本次迁移包含木屋书房布置、进度节点、伙伴/自然笔记、书院阅读与轻度活动偏好（home-state.json，默认不含）</label>
+            <div class="muted" id="projectCapNote"></div>
             <div id="importPreviewBox" class="previewBox" hidden>
               <strong>已解析备份内容</strong>
               <p id="importPreviewText"></p>
-              <p class="muted">确认后将替换对应记录，并把原文件备份到独立档案内的 import-backups 目录。</p>
+              <p class="muted">导入前自动备份当前数据。默认目录为 <code>community-web-data/import-backups/</code>。</p>
               <div class="rowEnd">
                 <button id="btnCancelImport" class="soft">取消</button>
                 <button id="btnConfirmImport" class="primary">确认导入并应用</button>
@@ -259,7 +270,7 @@
                 <label class="miniField"><span>每几轮长休</span><input id="setLongInterval" type="number" min="2" max="8" class="field"></label>
                 <label class="miniField"><span>长休(分)</span><input id="setLongBreak" type="number" min="5" max="120" class="field"></label>
               </div>
-              <div class="twoCol" style="margin-top:8px">
+              <div class="twoCol flow8">
                 <label class="miniField"><span>计入周期门槛(分)</span><input id="setMinFocus" type="number" min="1" max="180" class="field"></label>
                 <label class="miniField"><span>最多延时次数(0不限)</span><input id="setMaxDelay" type="number" min="0" max="10" class="field"></label>
               </div>

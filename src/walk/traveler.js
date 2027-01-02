@@ -1522,7 +1522,7 @@ export class Traveler {
     // Displacement-driven gait phase (zero foot-sliding / zero marching in place)
     // 步距由实际位移决定，人物身高变化后仍保持自然的迈步频率。
     const pace = gait.strideLength * this.root.scale.z;
-    const stance = mix(.50,.30,run);
+    const stance = Math.min(mix(.50,.30,run),(.277+.052*run)/gait.strideLength);
     if (stepDist > 1e-4 && lift < 0.95 && !soft) {
       this.phase = (this.phase + (stepDist / Math.max(0.42, pace)) * Math.PI * (1 - lift)) % tau;
     } else if (effSpeed <= 0.035 && !soft) {
@@ -1601,14 +1601,17 @@ export class Traveler {
     // Airborne flight posture blend (distinguishes hover / glide / fast / sword / landing flare)
     const hoverRatio = lift * (1 - smooth((v - 0.8) / 3.2));
     // 频率变化时积分相位，避免在悬停、推进之间切换时瞬间反折。
-    if(!soft && air>.001)this._wingPhase=(this._wingPhase+safeDt*mix(2.2,4.4,hoverRatio))%tau;
+    const thrust=this._thrust=soft?0:lift*clamp(opts?.boost||0,0,1)*smooth((v-8)/16);
+    // 加速阶段的有力下拍，切入稳定飞行后翼面逐步后掠，减小振幅。
+    const launchBeat=this._launchBeat=soft?0:lift*clamp((opts?.boost||0)-smooth((v-10)/16),0,1);
+    if(!soft && air>.001)this._wingPhase=(this._wingPhase+safeDt*(mix(2.2,4.4,hoverRatio)+launchBeat*3.15-thrust*.55))%tau;
     const fastRatio = lift * smooth((v - 9.5) / 9.5);
     const glideRatio = lift * (1 - hoverRatio) * (1 - fastRatio * 0.65);
     const flareK = clamp(flare, 0, 1) * lift;
     const swordBlend = swordFlight ? smooth((air - 0.12) / 0.45) : 0;
 
-    const phase = this.phase, breath = Math.sin(t * 2.29), bob = Math.cos(phase) ** 2;
-    const hipHeight = Math.min(maxHip,0.947 + slopeDrop - crouchDrop - emP.hipDrop * emB - move * (0.012 + 0.016 * run + (0.050 + 0.022 * run) * bob));
+    const phase = this.phase, breath = Math.sin(t * 2.29), bob = Math.sin(phase-.08) ** 2;
+    const hipHeight = Math.min(maxHip,0.947 + slopeDrop - crouchDrop - emP.hipDrop * emB - move * (0.012 + 0.016 * run + (0.041 + 0.034 * run) * bob));
     const airBob = (0.038 * hoverRatio + 0.024 * glideRatio + 0.012 * fastRatio) * Math.sin(t * (hoverRatio > 0.5 ? 2.45 : 1.92));
     const swordHipY = 0.94 + (soft ? 0 : Math.sin(t * 2.9) * 0.03);
     this.hips.position.set(
@@ -1623,15 +1626,15 @@ export class Traveler {
     );
 
     // Torso pitch & yaw (with shoulder avoidance brush turn & emote posture & upright sword stance!)
-    const wingAirPitch = mix(-0.72, -0.98, fastRatio) + 0.38 * hoverRatio + 0.44 * flareK + 0.16 * climb + 0.016 * breath;
-    const swordAirPitch = -0.10 - 0.18 * fastRatio + 0.06 * climb + 0.015 * breath;
+    const wingAirPitch = mix(-0.72, -0.98, fastRatio) + 0.38 * hoverRatio + 0.44 * flareK + 0.16 * climb + 0.016 * breath - thrust*.17;
+    const swordAirPitch = -0.10 - 0.18 * fastRatio + 0.06 * climb + 0.015 * breath - thrust*.15;
     const airPitch = mix(wingAirPitch, swordAirPitch, swordBlend);
     const groundPitch = mix(-0.022 - 0.007 * breath + gait.leanPitch - 0.18 * crouch - 0.12 * landBend, emP.torsoPitch, emB);
     const pitch = mix(groundPitch, airPitch, lift);
     const avoidTwist = clamp(shoulderSide, -1, 1) * 0.18 * (1 - lift) * (1 - emB);
     this.body.rotation.set(
       pitch,
-      0.072 * Math.cos(phase) * move + lag.shoulderLag + avoidTwist + emP.torsoYaw * emB - swordBlend * 0.28,
+      (.065+.053*run) * Math.cos(phase-.12) * move + lag.shoulderLag + avoidTwist + emP.torsoYaw * emB - swordBlend * 0.28,
       -0.028 * move * Math.sin(phase) + 0.025 * settleWave + emP.torsoRoll * emB
     );
     this.body.position.y = 0.0037 * breath;
@@ -1740,14 +1743,14 @@ export class Traveler {
 
   _updateWings(sideObj, s, t, air, bank, hoverRatio, fastRatio, glideRatio, flareK, glideFlight, soft, rootOpen, midOpen, tipOpen) {
     const wing = sideObj.wing, wingMid = sideObj.wingMid, wingTip = sideObj.wingTip;
-    const flapAmp = soft ? 0 : (glideFlight ? 0.032 : (mix(0.055, 0.19, hoverRatio) + 0.045 * glideRatio + 0.025 * fastRatio));
+    const flapAmp = soft ? 0 : (glideFlight ? 0.032 : (mix(0.055, 0.19, hoverRatio) + 0.045 * glideRatio + 0.025 * fastRatio + .12*this._launchBeat - .04*this._thrust));
     const phi = this._wingPhase;
     const rootFlap = Math.cos(phi) * flapAmp;
     const midFlap = Math.cos(phi - 0.55) * flapAmp * 1.35;
     const tipFlap = Math.cos(phi - 1.15) * flapAmp * 1.75;
     const outerSide = s * this.wingLag > 0 ? 1 : 0;
     const bankLagSweep = outerSide * Math.abs(this.wingLag) * 0.16;
-    const fastSweep = fastRatio * 0.24 + (glideFlight ? 0.22 : 0) - flareK * 0.34;
+    const fastSweep = fastRatio * 0.24 + (glideFlight ? 0.22 : 0) - flareK * 0.34 + this._thrust*.21;
 
     wing.position.x = s * (0.098 + 0.105 * (1 - smooth(air / 0.62)));
     wing.scale.set(rootOpen, rootOpen, Math.max(0.02, rootOpen * rootOpen));
@@ -1784,7 +1787,8 @@ export class Traveler {
         const anklePitch = s < 0 ? ik.leftAnklePitch : ik.rightAnklePitch;
         const z = sideObj.stepZ;
         const stairClearance = ik.stairBlend * 0.08 * swing;
-        const targetReach = hipHeight - footLift - 0.116 + .06*Math.sin(anklePitch) - move * swing * (0.105 + run * 0.072 + stairClearance) * (1 - 0.42 * smooth((flyingStep - 0.417) * 2.06));
+        const heelKick=run*run*.118*(1-smooth((flyingStep-.19)/.42));
+        const targetReach = hipHeight - footLift - 0.116 + .06*Math.sin(anklePitch) - move * swing * (0.105 + run * 0.084 + heelKick + stairClearance) * (1 - 0.42 * smooth((flyingStep - 0.417) * 2.06));
         const y = clamp(targetReach, 0.34, Math.sqrt(Math.max(0.002, 0.834 * 0.834 - z * z)));
         const a = 0.424, b2 = 0.411;
         const bend = Math.acos(clamp((y * y + z * z - a * a - b2 * b2) / (2 * a * b2), -1, 1));
@@ -1798,10 +1802,10 @@ export class Traveler {
 
         const armSwing = move * Math.cos(phase-.13) * s;
         const shoulderOpen = crouch * 0.34 * (1 - lift);
-        gArmX = -0.113 + armSwing * (0.50 + 0.28 * run) - shoulderOpen * 0.4;
+        gArmX = -0.113 + armSwing * (0.49 + 0.34 * run) - shoulderOpen * 0.4 - .12*move*run;
         gArmY = s * shoulderOpen * 0.3 + this.pelvisLag * .36;
         gArmZ = s * (0.132 + 0.021 * breath + shoulderOpen + .09 * run) + .10 * this.settle * this.settleSide;
-        gElbow = 0.263 + 0.158 * move + 0.56 * move * run + 0.12 * armSwing + 0.22 * crouch;
+        gElbow = 0.263 + 0.158 * move + 0.80 * move * run + (.12+.19*run) * armSwing + 0.22 * crouch;
         if (emB > 0) {
           const emArm = s < 0 ? emP.leftArm : emP.rightArm;
           const emElbow = s < 0 ? emP.leftElbow : emP.rightElbow;
@@ -1813,7 +1817,7 @@ export class Traveler {
       }
 
       if (hasAir) {
-        const wingThigh = mix(-0.82, -1.04, fastRatio) + 0.52 * hoverRatio + 0.66 * flareK + s * 0.07 + 0.055 * Math.sin(t * 2.58 + s);
+        const wingThigh = mix(-0.82, -1.04, fastRatio) + 0.52 * hoverRatio + 0.66 * flareK + s * 0.07 + 0.055 * Math.sin(t * 2.58 + s) - this._thrust*.17;
         const wingKnee = mix(-0.34, -0.18, fastRatio) - 0.18 * hoverRatio - 0.26 * flareK + s * 0.09 - 0.045 * Math.sin(t * 2.58 + s);
         const swordThigh = s > 0 ? 0.24 : -0.22;
         const swordKnee = s > 0 ? -0.32 : -0.20;
@@ -1825,7 +1829,7 @@ export class Traveler {
         ankle.rotation.x = mix(gAnkle, mix(0.04 - 0.18 * flareK, 0.06, swordBlend), lift);
 
         const wingArmX = mix(0.56, 0.78, fastRatio) - 0.24 * hoverRatio - 0.36 * flareK + s*.15*this.wingLag;
-        const wingArmZ = s * (mix(1.16, 1.02, fastRatio) + 0.16 * hoverRatio + 0.18 * flareK + 0.045 * Math.sin(2.51 * t + s * 0.59));
+        const wingArmZ = s * (mix(1.16, 1.02, fastRatio) + 0.16 * hoverRatio + 0.18 * flareK + 0.045 * Math.sin(2.51 * t + s * 0.59)-this._thrust*.23);
         const swordArmX = s > 0 ? 0.62 : -0.26;
         const swordArmY = s > 0 ? -0.22 : 0.18;
         const swordArmZ = s * (s > 0 ? 0.32 : 0.48);

@@ -1,0 +1,92 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* 森时 · 传统功法分式学习。对话框只借当前画布，不遮住剩余时间或退出。 */
+#coachLayer .coachLibrary .formStudyLink{background:#e4eee1;color:#235340;border:1px solid #c6d7bf;font-weight:650;padding:6px 12px}
+#coachLayer .coachLibrary .libTile .formStudyLink{margin-right:3px}
+#coachLayer .coachLibrary .poleLength{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:8px 10px;background:#edf2e6;border-radius:12px}
+#coachLayer .coachLibrary .poleLength strong{font-size:13px}
+#coachLayer .coachLibrary .poleLength small{flex-basis:100%;font-size:12px;color:#556c55}
+#coachLayer .coachLibrary .poleLength button{border:1px solid #c3d1b8;background:#fff;color:#284d3d;padding:4px 10px}
+#coachLayer .coachLibrary .poleLength button[aria-pressed=true]{background:#295944;color:white}
+dialog.ftForms{position:fixed;inset:0;margin:auto;color:#213f33;background:#f6f7ef;border:1px solid #cbd9cb;border-radius:22px;width:min(1160px,96vw);height:min(785px,95vh);max-width:none;max-height:none;padding:0;overflow:hidden;font:14px/1.5 "Microsoft YaHei UI","PingFang SC",sans-serif;box-shadow:0 15px 72px #081b1960}
+dialog.ftForms[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+dialog.ftForms::backdrop{background:#132c27b8}
+.ftForms *{box-sizing:border-box;touch-action:manipulation}
+.ftForms [hidden]{display:none!important}
+.ftForms .ffTop,.ftForms footer,.ffName,.ffControls,.ffLabels,.ffSlider,.ffNav,.ffCycles{display:flex;align-items:center;gap:9px}
+.ftForms .ffTop{margin:0;justify-content:flex-start;padding:12px 19px;border-bottom:1px solid #d4dfd0}
+.ftForms .ffName{min-width:0;gap:14px}
+.ftForms .ffName strong{font-size:18px;font-weight:650;line-height:1.4}
+.ftForms .ffBadge{display:inline-flex;white-space:nowrap;font-size:13px;color:#304f40;background:#e3eddd;border-radius:25px;font-weight:650;padding:6px 13px}
+.ftForms .ffTime{margin-left:auto;font-size:18px;font-weight:600;color:#285743;font-variant-numeric:tabular-nums}
+.ftForms .ffGrid{min-height:0;padding:14px 18px 11px;display:grid;grid-template-columns:minmax(0,1fr) clamp(246px,26vw,304px);gap:15px}
+.ftForms .ffMain{display:grid;grid-template-rows:minmax(0,1fr) auto auto;min-height:0;min-width:0;gap:8px}
+.ftForms .ffScene{background:#e4ebdf;position:relative;overflow:hidden;border-radius:16px;min-height:0;isolation:isolate}
+.ftForms .ffScene #coachCanvas,.ftForms .ffScene .ffStill{display:block;position:absolute;inset:0;width:100%;height:100%;max-height:none;max-width:none;pointer-events:none}
+.ftForms .ffMissing{position:absolute;inset:45% 6px auto;text-align:center;color:#395b48}
+.ftForms .ffLabels{position:absolute;left:12px;bottom:12px;background:#173c32e6;padding:7px 12px;border-radius:13px;color:#f7fff3;font-size:13px;z-index:2}
+.ftForms .ffLabels strong{color:#ffdf9b}
+.ftForms .ffSlider{font-size:12px;font-variant-numeric:tabular-nums;color:#405d4f;gap:6px}
+.ftForms .ffRange{width:100%;min-width:24px;height:22px;accent-color:#35684f;cursor:pointer}
+.ftForms .ffControls,.ftForms .ffCycles{flex-wrap:wrap;gap:6px}
+.ftForms button,.ftForms select{font:inherit;line-height:1.35;white-space:normal;background:#e8eee2;color:#244b39;border:1px solid transparent;border-radius:10px;cursor:pointer;min-height:34px;min-width:0;padding:6px 10px;transition:background-color .1s}
+.ftForms select{background:#fcfefa;border-color:#bdcdb8}
+.ftForms button:hover,.ftForms select:hover{background-color:#d4e4cc}
+.ftForms :focus-visible{outline:3px solid #bd7834;outline-offset:1px}
+.ftForms button:disabled{opacity:.52;cursor:default}
+.ftForms button[aria-pressed=true],.ftForms .ffExit{background:#d7e8cf;color:#25472f;border-color:#b8d0af}
+.ftForms .ffControls .ffPrimary,.ftForms .ffIndex [aria-pressed=true]{background:#305b48;color:white;border-color:#305b48}
+.ftForms .ffControls .ffPrimary{min-width:78px}
+.ftForms .ffAside{padding:14px;background:#fffef9;border:1px solid #d5dfd0;border-radius:16px;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:auto;gap:8px}
+.ftForms .ffNo{color:#647865;font-size:12px;font-weight:600;letter-spacing:.6px}
+.ftForms .ffAside h2{font-weight:650;font-size:21px;line-height:1.35;margin:0;color:#214537}
+.ftForms .ffTip{font-size:14px;margin:0;color:#466457;line-height:1.55;min-height:3.15em}
+.ftForms .ffNav button{flex:1}
+.ftForms .ffCycles button{font-size:12px;min-width:26px;min-height:30px;padding:5px 8px;border-radius:9px}
+.ftForms .ffCycles .ffCurrent{box-shadow:inset 0 -3px #c09750}
+.ftForms .ffIndex{position:relative;min-height:105px;overflow:auto;flex:1;border-top:1px solid #dae5d7;padding-top:6px;overscroll-behavior:contain}
+.ftForms .ffIndex button{width:100%;display:flex;align-items:center;background:transparent;text-align:left;gap:10px;padding:7px 8px;line-height:1.35}
+.ftForms .ffIndex span{font-weight:500;font-size:12px;font-variant-numeric:tabular-nums;opacity:.8}
+.ftForms .ffIndex strong{font-weight:500}
+.ftForms .ffIndex [aria-pressed=true] span{color:#ffdfa0}
+.ftForms footer{position:static;flex-direction:row;padding:9px 20px 12px;border-top:1px solid #d4dfd0;justify-content:space-between;font-size:12px;color:#566f5f}
+.ftForms footer button{flex-shrink:0}
+@media(max-width:790px){
+ .ftForms .ffGrid{grid-template-columns:minmax(0,1fr) 210px;gap:9px;padding:10px}
+ .ftForms .ffAside{padding:10px}
+ .ftForms .ffName strong,.ftForms .ffAside h2{font-size:17px}
+ .ftForms .ffControls{gap:4px}
+ .ftForms button,.ftForms select{padding:5px 8px;font-size:13px;min-height:32px}
+ .ftForms .ffControls .ffPrimary{min-width:58px}
+ .ftForms .ffLabels{bottom:7px;left:7px;padding:5px 8px;font-size:12px}
+}
+@media(max-width:635px),(max-aspect-ratio:4/5){
+ dialog.ftForms{width:100vw;height:100dvh;border:0;border-radius:0}
+ .ftForms .ffTop,.ftForms footer{padding:7px 9px}
+ .ftForms .ffBadge{font-size:12px;padding:4px 6px}
+ .ftForms .ffName strong{font-size:15px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+ .ftForms .ffName{gap:7px}
+ .ftForms .ffTime{font-size:14px}
+ .ftForms .ffGrid{display:grid;grid-template-columns:100%;grid-template-rows:minmax(255px,1fr) auto;gap:8px;overflow:auto;padding:8px}
+ .ftForms .ffMain{gap:3px}
+ .ftForms .ffAside{display:grid;grid-template-columns:1fr auto;grid-template-areas:"title nav" "tip tip" "cycles cycles" "index index";gap:6px;padding:10px}
+ .ftForms .ffNo{display:none}
+ .ftForms .ffAside h2{grid-area:title;font-size:16px;align-self:center}
+ .ftForms .ffNav{grid-area:nav;gap:4px}
+ .ftForms .ffNav button{flex:auto}
+ .ftForms .ffTip{grid-area:tip;min-height:0;font-size:13px}
+ .ftForms .ffCycles{grid-area:cycles}
+ .ftForms .ffIndex{grid-area:index;display:flex;gap:3px;overflow-x:auto;min-height:0;padding-top:5px}
+ .ftForms .ffIndex button{flex:0 0 auto;width:auto;white-space:nowrap;gap:5px}
+ .ftForms .ffIndex strong{font-size:13px}
+ .ftForms .ffLabels{top:7px;bottom:auto}
+ .ftForms .ffControls{gap:4px;justify-content:center}
+ .ftForms .ffControls>*{font-size:12px;padding:5px 6px}
+ .ftForms footer{font-size:11px}
+}
+@media(max-height:470px){
+ .ftForms .ffTop,.ftForms footer{padding:4px 8px}
+ .ftForms .ffGrid{padding:5px;overflow:auto}
+ .ftForms .ffAside{gap:4px;padding:6px}
+ .ftForms .ffTip{font-size:13px;min-height:0}
+}
+@media(prefers-reduced-motion:reduce){.ftForms button,.ftForms select{transition:none}}

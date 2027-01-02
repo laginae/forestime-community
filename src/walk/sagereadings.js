@@ -34,5 +34,10 @@ export const DESK_QUOTES = [
     {"zh":"世上可有一种知识，确凿到任何理性的人都无法怀疑？","en":"Is there any knowledge in the world which is so certain that no reasonable man could doubt it?","source":"《哲学问题》第一章 · 表象与实在","sourceEn":"The Problems of Philosophy · I","folio":"I / 1912"},
     {"zh":"哲学的价值，其实大半就在它的不确定性之中。","en":"The value of philosophy is, in fact, to be sought largely in its very uncertainty.","source":"《哲学问题》第十五章 · 哲学的价值","sourceEn":"The Problems of Philosophy · XV","folio":"XV / 1912"},
     {"zh":"若能恰当地看待数学，便会发现它既有真理，也有至高的美……","en":"Mathematics, rightly viewed, possesses not only truth, but supreme beauty…","source":"《神秘主义与逻辑》· 〈数学研究〉节选","sourceEn":"Mysticism and Logic · The Study of Mathematics (excerpt)","folio":"MATH / IV"}
+  ],
+  [
+    {zh:'……我头顶的星空与我心中的道德法则。',en:'…the starry sky above me and the moral law within me.',de:'… der bestirnte Himmel über mir und das moralische Gesetz in mir.',source:'《实践理性批判》结语 · AA 5:161',sourceEn:'Critique of Practical Reason · AA 5:161',folio:'V · 161'},
+    {zh:'要有勇气运用你自己的理智！',en:'Have the courage to use your own understanding!',de:'Habe Muth dich deines eigenen Verstandes zu bedienen!',source:'《答复这个问题：什么是启蒙？》· AA 8:35',sourceEn:'What Is Enlightenment? · AA 8:35',folio:'VIII · 35'},
+    {zh:'……始终也把人性当作目的，绝不只当作手段。',en:'…always treat humanity as an end at the same time, never merely as a means.',de:'… jederzeit zugleich als Zweck, niemals bloß als Mittel …',source:'《道德形而上学奠基》第二章 · AA 4:429',sourceEn:'Groundwork of the Metaphysics of Morals · AA 4:429',folio:'IV · 429'}
   ]
 ];

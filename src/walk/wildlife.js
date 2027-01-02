@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import * as T from './three.module.min.js';
-import { Batch, TAU, rgb, tint, tone, clearGroup } from './geometry.js';
-import { terrain, track, random, clamp, lakeY, streamY, deckY, dwellings, clearOfWalls } from './atlas.js';
+import { Batch, TAU, rgb, tint, tone, clearGroup, disposeMaterial } from './geometry.js';
+import {sanctuaryZ, tileLength, terrain, track, random, clamp, smooth, lakeY, streamY, deckY, dwellings, clearOfWalls } from './atlas.js';
 import { sanctuaryGroundY } from './sanctuaries.js';
 import {
   DEFAULT_ECOLOGY_SEED,
@@ -238,7 +238,7 @@ function releaseChunkPools(state, chunk) {
     if (!entry) continue;
     entry.refCount -= 1;
     if (entry.refCount <= 0) {
-      entry.mat?.dispose?.();
+      if(entry.mat?.dispose)disposeMaterial(entry.mat);
       state.matPool.delete(key);
     }
   }
@@ -443,7 +443,7 @@ export function disposeWildlife(park) {
     // Defensive sweep of any residual pooled resources
     for (const entry of state.geoPool.values()) entry.geo?.dispose?.();
     state.geoPool.clear();
-    for (const entry of state.matPool.values()) entry.mat?.dispose?.();
+    for (const entry of state.matPool.values())if(entry.mat?.dispose)disposeMaterial(entry.mat);
     state.matPool.clear();
     for (const hb of state.hitboxes) {
       removeFromArrayInPlace(hb.ownerList, hb.hitObj);
@@ -671,7 +671,7 @@ function computeCompanionSlot(park, birdX, birdY, birdZ, state, dt) {
   return o;
 }
 
-export function triggerValleyBirdLift(park, originX = 37.2, originZ = -94.2, duration = 7.5) {
+export function triggerValleyBirdLift(park, originX = 37.2, originZ = sanctuaryZ(-94.2), duration = 7.5) {
   if (!park) return;
   const now = Number.isFinite(park.elapsed) ? park.elapsed : (park.time?.value || 0);
   park._bellLiftStart = now;
@@ -683,6 +683,8 @@ export function triggerValleyBirdLift(park, originX = 37.2, originZ = -94.2, dur
 export function triggerCoastGullLift(park, originX = 136.6, originZ = 45.2, duration = 7.5) {
   if (!park) return;
   const now = Number.isFinite(park.elapsed) ? park.elapsed : (park.time?.value || 0);
+  // 连续敲铃时延续正在进行的展翅，避免重新触发导致整群瞬间跌回原高度。
+  if(now < park._coastGullLiftUntil) return;
   park._coastGullLiftStart = now;
   park._coastGullLiftUntil = Math.max(park._coastGullLiftUntil || 0, now + duration);
   park._coastGullLiftOrigin = { x: originX, z: originZ };
@@ -697,7 +699,7 @@ function buildFootShadeGeo() {
   return new T.CircleGeometry(1, 16);
 }
 
-function buildFootShadeMat() {
+export function buildFootShadeMat() {
   return new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -783,6 +785,33 @@ function fillBehaviorInput(park, activityBias, state) {
 }
 
 // =========================================================================
+// 天气可在不重建地块的情况下切换。仅在季节或气象变化时更新行为倾向。
+function localActivity(actor,park,species){
+  const stamp=(park.season||1)*100+(park.light||2)*10+(park.weatherChoice||0);
+  if(actor.weatherStamp!==stamp){
+    actor.weatherStamp=stamp;
+    actor.activityBias=evaluateSpeciesEcology(species,{
+      season:park.season,light:park.light,weatherChoice:park.weatherChoice,
+      wildlifeMode:park._wildlifeState?.wildlifeMode,quality:park.quality
+    }).activityBias;
+  }
+  return actor.activityBias;
+}
+
+// 稳定相位的鸟翼。阵风和呼唤只额外推进相位，不把程序运行时间乘上瞬时频率。
+function beatPhase(actor,t,dt,pulse,rate,speed=1){
+  if(dt>0)actor.flapPhase=((actor.flapPhase||0)+Math.min(dt,.12)*pulse*speed)%TAU;
+  return t*rate+(actor.flapPhase||0);
+}
+function steerYaw(actor,heading,dt,still){
+  const old=actor.heading;
+  if(still||old===undefined)actor.heading=heading;
+  else {
+    const gap=heading-old;
+    actor.heading=old+Math.atan2(Math.sin(gap),Math.cos(gap))*(1-Math.exp(-dt*8));
+  }
+  return actor.heading;
+}
 // Steppers (Zero-Allocation Per Frame)
 // =========================================================================
 
@@ -793,7 +822,7 @@ function stepDeer(d, park, t, dt) {
     d.ground.shadow.visible = false;
     return;
   }
-  const inp = fillBehaviorInput(park, d.activityBias, d.state);
+  const inp = fillBehaviorInput(park, localActivity(d,park,'deer'), d.state);
   stepDeerBehavior(bs, dt, inp);
 
   const x = bs.x;
@@ -854,7 +883,7 @@ function stepChickadee(ch, park, chunk, t, dt) {
     ch.bird.visible = false;
     return;
   }
-  const inp = fillBehaviorInput(park, ch.activityBias, null);
+  const inp = fillBehaviorInput(park, localActivity(ch,park,'chickadee'), null);
   stepChickadeeBehavior(cs, dt, inp);
 
   const vis = shouldShowActor(park, cs.x, cs.z, 576, ch.allowIndoor);
@@ -866,7 +895,11 @@ function stepChickadee(ch, park, chunk, t, dt) {
   ch.bird.rotation.y = cs.yaw;
   ch.bird.rotation.z = cs.mode === 'flit' ? -0.14 : cs.tailPitch * 0.35;
   ch.head.rotation.y = cs.headYaw;
-  ch.head.rotation.z = cs.headPitch;
+  // 旅人在栖枝边停住时，山雀偶尔侧头观察。
+  const curious=park.soft||park._ecologyQuiet||park.flight?.active||cs.mode!=='perch'?0:
+    (1-smooth(3,24,actorDistSq(park,cs.x,cs.z)))*(1-smooth(.06,.8,park.groundSpeed||0));
+  ch.head.rotation.z = cs.headPitch + .13*curious*Math.sin(t*2.3);
+  ch.head.rotation.x = .34*curious*Math.sin(t*2.15+cs.x)*smooth(.1,.72,Math.sin(t*1.4+cs.z));
   const wingsOut = cs.mode !== 'perch' || chunk.warmFrames < 2;
   ch.wings[0].visible = wingsOut;
   ch.wings[1].visible = wingsOut;
@@ -952,7 +985,7 @@ function stepFox(f, park, t, dt) {
   f.pos.set(fx.x, f.cachedY + 0.58, fx.z);
 }
 
-function stepRabbit(r, park, t) {
+function stepRabbit(r, park, t, dt) {
   const vis = shouldShowActor(park, r.x0, -r.s0, 784, false);
   r.bunny.visible = vis;
   if (!vis) {
@@ -965,7 +998,8 @@ function stepRabbit(r, park, t) {
   const state = r.state;
   const joyful = t < state.joyUntil;
   const motion = park.soft ? 0 : (joyful ? Math.abs(Math.sin(t * 9.5)) : (f < 3 ? Math.sin(hop * Math.PI) : 0));
-  const phase = (Math.floor((tt + 2) / 8) * 3 + (f < 3 ? f : 3)) * 0.59 + r.angleOff;
+  const strideIndex=Math.floor(f);
+  const phase = (Math.floor((tt + 2) / 8) * 3 + (f < 3 ? strideIndex+smooth(0,1,hop) : 3)) * 0.59 + r.angleOff;
   const x = r.x0 + Math.cos(phase) * 1.22;
   const s = r.s0 + Math.sin(phase) * 0.84;
   const gFn = r.floorFn || sanctuaryGroundY;
@@ -978,8 +1012,17 @@ function stepRabbit(r, park, t) {
   stepFootShade(r.ground, park, x, -s, baseY, 1.0);
   r.bunny.position.set(x, baseY + (joyful ? 0.46 : 0.285) * motion, -s);
   state.pos.set(x, baseY + 0.45, -s);
-  r.bunny.rotation.y = joyful ? phase + Math.PI / 2 + (state.joyUntil - t) * 4.8 : phase + Math.PI / 2;
+  const idle=park.soft||joyful?0:smooth(3,3.5,f)*(1-smooth(7.35,8,f));
+  const watch=park._ecologyQuiet||park.flight?.active?0:idle*(1-smooth(3,22,actorDistSq(park,x,-s)));
+  const restYaw=phase+Math.PI/2;
+  const toward=Math.atan2(-(park.z+s),park.x-x)-restYaw;
+  const yaw=joyful&&!park.soft?restYaw+(state.joyUntil-t)*4.8:watch>.42?toward+restYaw:restYaw;
+  r.bunny.rotation.y = steerYaw(r,yaw,dt,park.soft);
   r.bunny.rotation.z = 0.18 * Math.sin((joyful ? t * 6 : hop) * TAU) * motion;
+  // 呼吸和低头觅食都沿脚下的局部原点运动，保持着地阴影。
+  const graze=(idle-watch)*smooth(.0,.65,Math.cos(t*1.6+r.phaseOff));
+  r.bunny.scale.y=1+idle*.022*Math.sin(t*4.5+r.phaseOff)-.13*graze+.075*watch;
+  r.bunny.rotation.x=watch*.10*Math.sin(t*1.24);
 }
 
 function stepButterfly(bf, park, t, dt) {
@@ -989,14 +1032,22 @@ function stepButterfly(bf, park, t, dt) {
     bf.followBlend = 0;
     return;
   }
-  const phase = t * 0.9 + bf.seed;
+  const shelter=park.weatherChoice===3||park.weatherChoice===4;
+  const step=park.soft?0:dt;
+  if(bf.bloom==null||park.soft)bf.bloom=shelter?0:1;
+  else bf.bloom=clamp(bf.bloom+step*(shelter?-1.3:.64),0,1);
+  if(bf.bloom<.001){bf.insect.visible=false;bf.followBlend=0;return;}
+  const phase = t * (park.season===3?.72:.90) + bf.seed;
   const dxB = park.x - bf.x;
   const dzB = park.z - bf.z;
-  const near = !park.indoor && !park.flight.active && (dxB * dxB + dzB * dzB < 12.96);
-  bf.followBlend = clamp(bf.followBlend + (near ? dt * 1.6 : -dt * 0.7), 0, 1);
+  const near = !park.soft && !park._ecologyQuiet && !shelter && !park.indoor && !park.flight.active &&
+    (park.groundSpeed||0)<1.4 && (dxB * dxB + dzB * dzB < 12.96);
+  bf.followBlend = park.soft?0:clamp(bf.followBlend + (near ? dt * .98 : -dt * .85), 0, 1);
   const fb = bf.followBlend;
-  const homeX = bf.x + Math.sin(phase) * 0.96;
-  const homeZ = bf.z + Math.cos(phase);
+  // 采蜜时停在同一朵花上，飞向下一朵时恢复拍翅。
+  const nectar=park.soft||bf.overWater?0:(1-fb)*smooth(.51,.94,Math.sin(t*.71+bf.seed));
+  const homeX = bf.x + Math.sin(phase) * .96 * (1-nectar);
+  const homeZ = bf.z + Math.cos(phase)*(1-nectar);
   const floorFn = bf.floorFn || terrain;
   if (bf.cachedMinHomeY === undefined) {
     const bx = bf.x, bz = bf.z, tot = park.total;
@@ -1009,7 +1060,8 @@ function stepButterfly(bf, park, t, dt) {
     );
     bf.cachedMinHomeY = maxH + 0.55;
   }
-  const homeY = Math.max(bf.cachedMinHomeY, bf.homeBaseY + 0.39 * Math.cos(phase * 2));
+  const homeY = Math.max(bf.cachedMinHomeY, bf.homeBaseY + 0.39 * Math.cos(phase * 2))*(1-nectar)+
+    nectar*(bf.homeBaseY-.51);
   if (fb > 0.001) {
     const orbX = park.x + Math.cos(t * 2.1 + bf.seed) * 1.08;
     const orbZ = park.z + Math.sin(t * 2.1 + bf.seed) * 1.08;
@@ -1023,8 +1075,11 @@ function stepButterfly(bf, park, t, dt) {
   } else {
     bf.insect.position.set(homeX, homeY, homeZ);
   }
-  bf.insect.rotation.y = fb > 0.2 ? t * 2.1 + bf.seed + Math.PI * 0.5 : phase;
-  const wx = park.soft ? 0.27 : (0.27 + 0.94 * Math.sin(t * (18 + fb * 6) + bf.seed));
+  bf.insect.scale.setScalar(smooth(0,1,bf.bloom));
+  bf.insect.position.y-=(1-bf.bloom)*.21;
+  const heading=fb>.42?t*2.1+bf.seed+Math.PI*.5:phase;
+  bf.insect.rotation.y = steerYaw(bf,heading,dt,park.soft);
+  const wx = park.soft ? 0.27 : (.27-.65*nectar+(.94-.78*nectar)*Math.sin(beatPhase(bf,t,dt,fb,18,6)+bf.seed));
   bf.wings[0].rotation.x = wx;
   bf.wings[1].rotation.x = -wx;
 }
@@ -1056,15 +1111,17 @@ function stepBird(b, park, t, dt) {
   if (!vis) return;
   b.bird.position.set(bx, by, bz);
   b.bird.rotation.y = byaw;
-  const flapFreq = 5.5 + liftU * 5.0 + (comp ? comp.blend * 1.4 : 0);
-  const wx = park.soft ? 0.12 : (0.34 + 0.26 * liftU) * Math.sin(t * flapFreq + b.i);
+  const wind=park.atmosphere?.windGain||1;
+  const glide=.5+.5*Math.sin(t*.72+b.seedPhase);
+  const flapPulse=liftU*5+(comp?comp.blend*1.4:0)+wind*.31;
+  const wx = park.soft ? 0.12 : (.13+.28*glide+.26*liftU)*Math.sin(beatPhase(b,t,dt,flapPulse,5.5)+b.i);
   b.wings[0].rotation.x = wx;
   b.wings[1].rotation.x = -wx;
 }
 
 function stepCliffBird(b, park, t, dt) {
   const flying = !!park.flight?.active;
-  if (park.indoor || actorDistSq(park, 51.5, -92.0) > (flying ? 16900 : 5625)) {
+  if (park.indoor || actorDistSq(park, 51.5, sanctuaryZ(-92)) > (flying ? 16900 : 5625)) {
     b.bird.visible = false;
     return;
   }
@@ -1076,7 +1133,7 @@ function stepCliffBird(b, park, t, dt) {
   const ang = (park.soft ? 0 : t * 0.24) + b.phaseOff + liftEnv * 0.95;
   const rad = 6.5 + b.i * 1.15 + liftEnv * 4.2;
   let x = 51.5 + Math.cos(ang) * rad;
-  let z = -92.0 + Math.sin(ang) * (rad * 1.15) + b.zOff;
+  let z = sanctuaryZ(-92) + Math.sin(ang) * (rad * 1.15) + b.zOff;
   let y = b.yBase + liftEnv * (6.8 + b.i * 0.45) + (park.soft ? 0 : Math.sin(t * 1.4 + b.i) * 0.45);
   let yaw = Math.atan2(-Math.cos(ang), Math.sin(ang));
   const comp = computeCompanionSlot(park, x, y, z, b.compState, dt);
@@ -1093,7 +1150,7 @@ function stepCliffBird(b, park, t, dt) {
   b.bird.position.set(x, y, z);
   b.bird.rotation.y = yaw;
   b.bird.rotation.z = liftEnv * 0.18;
-  const flap = park.soft ? (liftActive ? 0.32 : 0.08) : (0.26 + 0.34 * liftEnv) * Math.sin(t * (4.6 + liftEnv * 5.8) + b.i * 1.3);
+  const flap = park.soft ? 0.08 : (0.26 + 0.34 * liftEnv) * Math.sin(beatPhase(b,t,dt,liftEnv,4.6,5.8) + b.i * 1.3);
   b.wings[0].rotation.x = flap;
   b.wings[1].rotation.x = -flap;
 }
@@ -1103,8 +1160,11 @@ function stepCoastGull(g, park, t, dt) {
   const liftActive = park._coastGullLiftUntil && now < park._coastGullLiftUntil;
   const dur = Math.max(1, (park._coastGullLiftUntil || 0) - (park._coastGullLiftStart || 0));
   const prog = liftActive ? clamp((now - (park._coastGullLiftStart || 0)) / dur, 0, 1) : 0;
-  const liftEnv = liftActive ? Math.sin(prog * Math.PI) : 0;
-  const ang = (park.soft ? 0 : t * g.speed) + g.phase + liftEnv * 1.15;
+  const delay=g.i*.035;
+  const signal=clamp((prog-delay)/(1-delay),0,1);
+  const liftEnv = !park.soft && !park._ecologyQuiet && liftActive ? Math.sin(signal * Math.PI)**2 : 0;
+  const wind=park.atmosphere?.windGain||0;
+  const ang = (park.soft ? 0 : t * g.speed) + g.phase + liftEnv * .42;
   const radX = g.radX + liftEnv * 4.5;
   const radZ = g.radZ + liftEnv * 3.8;
   let x = g.cx + Math.cos(ang) * radX;
@@ -1114,14 +1174,8 @@ function stepCoastGull(g, park, t, dt) {
   let dz = Math.cos(ang) * radZ;
   const ldx = x - 132.0, ldz = z - 17.5;
   const ldSq = ldx * ldx + ldz * ldz;
-  if (ldSq < 20.25) {
-    const ld = Math.sqrt(ldSq);
-    const ux = ld > 1e-4 ? ldx / ld : 0;
-    const uz = ld > 1e-4 ? ldz / ld : 1;
-    x = 132.0 + ux * 4.5;
-    z = 17.5 + uz * 4.5;
-    y = Math.max(y, 18.0);
-  }
+  // 接近灯塔前顺弧线上升，留足翼尖空间，避免进入半径时突然跳到楼顶。
+  if(ldSq<225)y+=(1-smooth(25,225,ldSq))*Math.max(0,19.5-y);
   let yaw = Math.atan2(-dz, dx);
   const comp = computeCompanionSlot(park, x, y, z, g.compState, dt);
   if (comp) {
@@ -1133,9 +1187,11 @@ function stepCoastGull(g, park, t, dt) {
   g.bird.visible = true;
   g.bird.position.set(x, y, z);
   g.bird.rotation.y = yaw;
-  g.bird.rotation.z = park.soft ? 0 : (0.14 + liftEnv * 0.16) * Math.sin(ang + g.i);
+  g.bird.rotation.z = park.soft ? 0 : .08*Math.sin(ang+g.i)+.25*Math.sin(signal*TAU)*liftEnv;
+  g.bird.rotation.x = park.soft ? 0 : -.18+.09*wind*Math.cos(2*ang+g.i);
   g.pos.set(x, y, z);
-  const flap = park.soft ? 0.08 : (0.14 + 0.38 * Math.pow(Math.max(0, Math.sin(t * 0.55 + g.i * 1.2)), 2) + liftEnv * 0.28) * Math.sin(t * (5.2 + liftEnv * 4.5) + g.i * 1.7);
+  const flap = park.soft ? 0.08 : (0.08 + 0.42 * Math.pow(Math.max(0, Math.sin(t * 0.55 + g.i * 1.2)), 2) + liftEnv * 0.34) *
+    Math.sin(beatPhase(g,t,dt,liftEnv*4.5+.42*wind,5.2) + g.i * 1.7);
   g.wings[0].rotation.x = flap;
   g.wings[1].rotation.x = -flap;
 }
@@ -1700,10 +1756,11 @@ function rabbit(park, state, chunk, parent, x0, s0, opts = {}) {
     angleOff: rng.range(0, TAU),
     lastRx: -999999.0, lastRs: -999999.0, cachedRabY: initY
   };
-  chunk.updaters.push(t => stepRabbit(rabCtx, park, t));
+  chunk.updaters.push((t,dt) => stepRabbit(rabCtx, park, t,dt));
   chunk.resetters.push(newSeed => {
     const rr = createSeededRng(hashSeed(newSeed, 'rabbit', actorId));
     rabCtx.phaseOff = rr.range(0, 8);
+    rabCtx.heading=undefined;
     rabCtx.angleOff = rr.range(0, TAU);
     rabState.joyUntil = -1;
     rabCtx.lastRx = -999999.0;
@@ -1727,7 +1784,7 @@ function butterfly(park, state, chunk, parent, x, z, seed, opts = {}) {
   const homeBaseY = opts.homeBaseY ?? (0.91 + floorFn(x, z, park.total));
   insect.position.set(x, homeBaseY, z);
   const bfCtx = {
-    x, z, seed: rng.range(0, TAU * 4), insect, wings, followBlend: 0.0,
+    x, z, seed: rng.range(0, TAU * 4), insect, wings, followBlend: 0.0,overWater:!!opts.sakura,
     homeBaseY,
     floorFn
   };
@@ -1742,6 +1799,7 @@ function butterfly(park, state, chunk, parent, x, z, seed, opts = {}) {
     const rr = createSeededRng(hashSeed(newSeed, 'butterfly', actorId));
     bfCtx.seed = rr.range(0, TAU * 4);
     bfCtx.followBlend = 0;
+    bfCtx.flapPhase=0;bfCtx.heading=undefined;bfCtx.bloom=null;
   });
 }
 
@@ -1775,6 +1833,7 @@ function birds(park, state, chunk, parent, k, maxCount) {
     chunk.resetters.push(newSeed => {
       const rr = createSeededRng(hashSeed(newSeed, 'bird', actorId));
       bCtx.seedPhase = rr.range(0, TAU);
+      bCtx.flapPhase=0;
       compState.slot = -1;
       compState.blend = 0;
     });
@@ -1782,7 +1841,7 @@ function birds(park, state, chunk, parent, k, maxCount) {
 }
 
 function cliffValleyFlock(park, state, chunk, parent, maxCount) {
-  const baseY = terrain(37.0, -92.0, park.total) + 7.2;
+  const baseY = terrain(37.0, sanctuaryZ(-92), park.total) + 7.2;
   const count = clamp(maxCount, 0, 6);
   for (let i = 0; i < count; i++) {
     const bird = node(parent);
@@ -1797,7 +1856,7 @@ function cliffValleyFlock(park, state, chunk, parent, maxCount) {
       wings.push(wing);
     }
     const compState = { slot: -1, blend: 0 };
-    const pos = new T.Vector3(51.5, baseY, -92.0);
+    const pos = new T.Vector3(51.5, baseY, sanctuaryZ(-92));
     bird.position.copy(pos);
     registerActor(park, state, chunk, 'birds', {
       id: actorId,
@@ -1822,6 +1881,7 @@ function cliffValleyFlock(park, state, chunk, parent, maxCount) {
     chunk.resetters.push(newSeed => {
       const rr = createSeededRng(hashSeed(newSeed, 'cliffBird', i));
       cbCtx.phaseOff = i * 0.65 + rr.range(0, 0.8);
+      cbCtx.flapPhase=0;
       compState.slot = -1;
       compState.blend = 0;
     });
@@ -1876,7 +1936,7 @@ export function createSkyCranes(park, parent) {
       const isBridge = sky === 'skybridge';
       const anchorX = isBridge ? 29.5 : 4.5;
       const anchorY = isBridge ? 41.8 : 30.4;
-      const anchorZ = isBridge ? -73.0 : -48.5;
+      const anchorZ = sanctuaryZ(isBridge ? -73 : -48.5);
       const spanX = isBridge ? 11.5 : 11.0;
       const spanZ = isBridge ? 7.5 : 7.2;
       const inPass = now >= state.passStart && now < state.passStart + state.passDur;
@@ -1953,12 +2013,13 @@ function buildAirMotes(park, parent, k, fire) {
       season: { value: park.season },
       uTraveler: park.travelerPos,
       fall: { value: snow ? 0.92 : autumn ? 0.64 : spring ? 0.46 : 0.48 },
-      size: { value: fire ? 62 : snow ? 56 : autumn ? 78 : spring ? 70 : 48 },
+      size: { value: fire ? 75 : snow ? 56 : autumn ? 85 : spring ? 88 : 48 },
+      breeze: park.atmo?.windGain || {value:1},
       color: { value: rgb(fire ? '#ffef8a' : snow ? '#edf7ff' : autumn ? '#efa032' : spring ? '#ffc4d8' : '#f9edab') }
     },
     vertexShader: `
       attribute vec3 aSeed;
-      uniform float clock,tile,fire,season,fall,size;
+      uniform float clock,tile,fire,season,fall,size,breeze;
       uniform vec3 uTraveler;
       varying float alpha,vRot,vFlip,vTint;
       void main(){
@@ -1966,14 +2027,14 @@ function buildAirMotes(park, parent, k, fire) {
         p.x-=16.;
         p.z=-tile-p.z;
         float swayAmp=fire>.5?.82:(season<1.5||season>2.5&&season<3.5)?1.45:1.15;
-        p.x+=swayAmp*sin(p.z*.6+clock*.46+aSeed.x)+.28*cos(p.y+clock*1.1+aSeed.x);
+        p.x+=(.62+.38*breeze)*swayAmp*sin(p.z*.6+clock*.46+aSeed.x)+.28*cos(p.y+clock*1.1+aSeed.x);
         p.z+=.22*sin(clock*.72+aSeed.x*2.1);
         p.y=mix(mod(p.y-clock*fall,10.)-.44,1.8+p.y*.24+sin(clock*1.2+p.z+aSeed.x)*.65,fire);
         if(fire>.5){
           vec2 toMe=uTraveler.xz-p.xz;
           float d=length(toMe);
-          float pull=smoothstep(6.2,1.6,d)*smoothstep(.6,1.8,d);
-          p.xz+=toMe*.34*pull;
+          float pull=(1.-smoothstep(1.6,6.2,d))*smoothstep(.6,1.8,d);
+          p.xz+=toMe*.37*pull+vec2(-toMe.y,toMe.x)*(.16*pull*sin(clock*.95+aSeed.x));
           p.y+=sin(clock*1.8+aSeed.x)*pull*.24;
         }
         if((abs(p.x+12.)<5.4 && abs(p.z+33.)<5.71) || (abs(p.x-15.)<5.4&&abs(p.z+63.)<5.71))p.y+=10.;
@@ -2220,7 +2281,7 @@ function populateTileWildlife(park, state, chunk) {
   const chickEval = evaluateSpeciesEcology('chickadee', env);
   const sqEval = evaluateSpeciesEcology('squirrel', env);
   const birdEval = evaluateSpeciesEcology('bird', env);
-  const bfEval = evaluateSpeciesEcology('butterfly', env);
+  const bfEval = evaluateSpeciesEcology('butterfly', {...env,weather:'clear'});
   const rabEval = evaluateSpeciesEcology('rabbit', env);
   const foxEval = evaluateSpeciesEcology('fox', env);
   const swanEval = evaluateSpeciesEcology('swan', env);
@@ -2231,7 +2292,7 @@ function populateTileWildlife(park, state, chunk) {
     const bCap = state.wildlifeMode === 'reduced' ? 2 : 3;
     birds(park, state, chunk, parent, k, Math.min(bCap, birdEval.maxCount));
   }
-  if (k === 2 && birdEval.enabled) {
+  if (k === Math.floor(-sanctuaryZ(-92) / tileLength) && birdEval.enabled) {
     const cfCap = park.quality === 1 ? 3 : state.wildlifeMode === 'reduced' ? 4 : 6;
     cliffValleyFlock(park, state, chunk, parent, cfCap);
   }
@@ -2535,6 +2596,7 @@ function coastSeagulls(park, state, chunk, parent, maxCount) {
     });
     chunk.resetters.push(newSeed => {
       ctx.phase = i * 1.08 + createSeededRng(hashSeed(newSeed, 'coastGull', i)).range(0, 0.8);
+      ctx.flapPhase=0;
       compState.slot = -1;
       compState.blend = 0;
     });
@@ -2814,7 +2876,7 @@ function populateRegionalWildlife(park, state, chunk) {
   }
 
   const koiEval = evaluateSpeciesEcology('koi', { ...baseEnv, regionKey: 'sakura' });
-  const bfEval = evaluateSpeciesEcology('butterfly', { ...baseEnv, regionKey: 'sakura' });
+  const bfEval = evaluateSpeciesEcology('butterfly', { ...baseEnv, regionKey: 'sakura',weather:'clear' });
   if (koiEval.enabled || bfEval.enabled) {
     sakuraCoveLife(
       park, state, chunk, parent, floorFn,

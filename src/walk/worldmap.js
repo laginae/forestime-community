@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-import {track,riverS,dwellings,clamp,dateText} from './atlas.js';
+import { cloudChain } from './outeranchors.js';
+import {sanctuaryTrailEnd,sanctuaryZ,track,riverS,dwellings,clamp,dateText} from './atlas.js';
 import {uiText} from './walklang.js';
 import {sanctuaryDefs,updraftDefs} from './sanctuaries.js';
 import {
@@ -37,7 +38,7 @@ const REGION_LABEL_POS={
   hotspring:[84,-178],
   coast:[158,20],
   wetland:[-44,92],
-  clouds:[-16,-74],
+  clouds:[cloudChain.x-7,cloudChain.z-19],
   underground:[-106,-106],
   ruins:[-118,-180]
 };
@@ -49,7 +50,7 @@ const FEATURED_LANDMARKS=new Set([
 ]);
 
 const REGION_HIT_ORDER=['valley','sakura','bamboo','autumn','underground','hotspring','coast','wetland','ruins'];
-const CLOUD_SPOTS=[[-4.5,-42,16],[24,-66,18],[-66,-72,17]];
+const CLOUD_SPOTS=[[-4.5,sanctuaryZ(-42),16],[24,sanctuaryZ(-66),18],[cloudChain.x,cloudChain.z,17]];
 
 const REGION_MAP=new Map((REGION_DEFS||[]).map(r=>[r.id,r]));
 
@@ -145,7 +146,7 @@ export class WorldMap{
   }
   get park(){return this.app.park;}
   isCompactMode(){return this.app?.hudStyle!=='full';}
-  worldLen(){return Math.max(132,this.park?.map?.length||132);}
+  worldLen(){return Math.max(sanctuaryTrailEnd,this.park?.map?.length||132);}
   panBounds(){
     const len=this.worldLen();
     return {minX:-200,maxX:200,minZ:-(Math.max(245,len+18)),maxZ:132};
@@ -706,11 +707,13 @@ export class WorldMap{
       {id:'home',kind:'hub',region:'valley',name:'林地入口',mood:'地标',x:0,z:0,y:0,elevY:0,sky:0,discovered:true,
         desc:isEmpty
           ?'你的第一片林地从这里开始。专注满 25 分钟种下第一棵树后，树林会沿主路向北生长；也可以自由探索十大开放世界区域与十二秘境。'
-          :'森时山谷的起点，最新种下的树与入口风铃石碑就在身旁。',
+          :'从这里沿林径向北，经过木屋和自己的树林，再往前可到十二秘境。',
         visit:{x:0,z:0,yaw:.12,pitch:.03}},
       {id:'hut',kind:'hub',region:'valley',name:'林间木屋',mood:'治愈',x:dwellings.hut.x,z:dwellings.hut.z,y:1.5,elevY:1.5,sky:0,discovered:true,
         desc:'温暖壁炉、热茶与打盹的橘猫都在这里，随时可推门歇脚。',visit:{x:-8.9,z:-21.5,yaw:-.35,pitch:.16}}
     ];
+    if(p?.garden?.enabled)list.push({id:'future',kind:'hub',region:'coast',name:'未来林地',mood:'地标',x:162,z:48,y:.65,elevY:.65,sky:0,discovered:true,
+      desc:uiText('从海滨码头沿桥步行，或飞抵苗圃按 F 降落。靠近盆栽、书桌和时光桥按 E。'),visit:{x:162,z:52.44,yaw:0,pitch:-.16}});
     if(p&&p.total>=50)list.push({id:'bridge',kind:'hub',region:'valley',name:'溪流木桥',mood:'地标',x:track(21),z:-21,y:0,elevY:0,sky:0,discovered:true,
       desc:'拱形木桥横跨潺潺溪水，桥边可打水漂，入夜可放莲花河灯。',visit:{x:track(12),z:-12,yaw:-.07,pitch:-.01}});
     if(p&&p.total>=365)list.push({id:'lake',kind:'hub',region:'sakura',name:'湖畔观景台',mood:'美丽',x:-20,z:-55,y:.13,elevY:.13,sky:0,discovered:true,
@@ -1112,6 +1115,13 @@ export class WorldMap{
     return {ok:true,slot,pending:this.pendingOps.has(slot)};
   }
   toggle(){if(this.open)this.close();else this.show();}
+  focusGarden(){
+    if(!this.park?.garden?.enabled||this.app.inReplay||this.app.preview)return;
+    if(!this.open)this.show();
+    this.filter='all';this.regionFilter='coast';this._syncFilterButtons();this._syncRegionButtons();
+    this.selected=this._userSelectedId='future';
+    this.centerOn(143,40,2.7);this.render();this.renderCard();if(this.listOpen)this.renderList();
+  }
   show(){
     if(!this.park||!this.modal)return;
     this.park.stopCinematic?.('map');
@@ -1275,6 +1285,8 @@ export class WorldMap{
     for(const [cx,cz,rad] of CLOUD_SPOTS){
       if(Math.hypot(wx-cx,wz-cz)<=rad)return 'clouds';
     }
+    // 地图北延处仍属于个人林径；按世界树实际边界接收石台、树心及首镜落点。
+    if(wz< -235&&wz>=-this.worldLen()&&Math.abs(wx-track(-wz))<=50)return 'valley';
     if(wx<-185||wx>185||wz<-235||wz>120)return null;
     for(const rid of REGION_HIT_ORDER){
       const reg=REGION_MAP.get(rid);
@@ -1478,7 +1490,7 @@ export class WorldMap{
     }
 
     // 云上群岛柔雾云环
-    const cloudSpots=[[-4.5,-42,16],[24,-66,18],[-66,-72,17]];
+    const cloudSpots=CLOUD_SPOTS;
     const cloudActive=this.regionFilter==='clouds';
     for(const [wx,wz,rad] of cloudSpots){
       const [sx,sy]=toS(wx,wz);
@@ -1536,6 +1548,15 @@ export class WorldMap{
 
     // 4. 东南蔚蓝大海与金色海岸线
     this._drawCoastAndOcean(ctx,toS,W,H,sc,night,dusk);
+    if(p.garden?.enabled){
+      ctx.save();ctx.strokeStyle='#e5c795';ctx.lineWidth=Math.max(1.8,sc*1.2);ctx.beginPath();
+      ctx.moveTo(...toS(148,48));ctx.bezierCurveTo(...toS(154,48),...toS(156,53),...toS(162,52.6));
+      ctx.lineTo(...toS(162,47));ctx.lineTo(...toS(166,43));ctx.lineTo(...toS(164,29));ctx.lineTo(...toS(165.7,22));ctx.stroke();
+      for(const [x,z,r] of [[162,48,6],[165.7,22,5]]){
+        ctx.fillStyle='#659873';ctx.strokeStyle='#bed3a0';ctx.lineWidth=1;ctx.beginPath();ctx.arc(...toS(x,z),r*sc,0,Math.PI*2);ctx.fill();ctx.stroke();
+      }
+      ctx.restore();
+    }
 
     // 5. 湖泊、樱花湖湾、绯樱水镜、萤火湿地荷塘、雪山温泉池与地下晶湖
     // 樱花西湖湾（始终可见，连接核心湖）
@@ -1554,8 +1575,8 @@ export class WorldMap{
       ctx.beginPath();ctx.ellipse(lx,ly,16*sc,16.5*sc,0,0,Math.PI*2);ctx.fill();
       ctx.strokeStyle='rgba(150,235,235,0.46)';ctx.lineWidth=1.2;ctx.stroke();
     }
-    if(visSMax>=16&&visSMin<=44){
-      const [mx,my]=toS(-38.5,-29.8);
+    if(visSMax>=-sanctuaryZ(-16)&&visSMin<=-sanctuaryZ(-44)){
+      const [mx,my]=toS(-38.5,sanctuaryZ(-29.8));
       ctx.fillStyle='rgba(255,172,208,0.26)';
       ctx.beginPath();ctx.arc(mx,my,7.4*sc,0,Math.PI*2);ctx.fill();
     }
@@ -1755,13 +1776,13 @@ export class WorldMap{
       }
       ctx.setLineDash([]);
       // 浮岛 <-> 星穹云殿 虹桥
-      const [a0,b0]=toS(-4.5,-42),[a1,b1]=toS(24,-66);
+      const [a0,b0]=toS(-4.5,sanctuaryZ(-42)),[a1,b1]=toS(24,sanctuaryZ(-66));
       const lg=ctx.createLinearGradient(a0,b0,a1,b1);
       lg.addColorStop(0,'rgba(255,196,220,0.72)');lg.addColorStop(.5,'rgba(146,232,255,0.78)');lg.addColorStop(1,'rgba(255,232,148,0.80)');
       ctx.strokeStyle=lg;ctx.lineWidth=2.2;ctx.setLineDash([5,3]);
       ctx.beginPath();ctx.moveTo(a0,b0);ctx.quadraticCurveTo((a0+a1)*.5,(b0+b1)*.5-14,a1,b1);ctx.stroke();
       // 浮岛 <-> 外围浮岛链
-      const [c1,c2]=toS(-66,-72);
+      const [c1,c2]=toS(cloudChain.x,cloudChain.z);
       ctx.strokeStyle='rgba(176,224,255,0.62)';ctx.lineWidth=1.8;
       ctx.beginPath();ctx.moveTo(a0,b0);ctx.quadraticCurveTo((a0+c1)*.5,(b0+c2)*.5-14,c1,c2);ctx.stroke();
       ctx.setLineDash([]);
@@ -2126,6 +2147,7 @@ export class WorldMap{
     flyBtn.onclick=()=>{
       if(isMissingWp||isPendingWp)return;
       this.close();
+      if(item.id==='future'){p.garden.travel('fly');return;}
       const skyY=item.sky?(item.y+4):Math.max(24,(item.elevY||0)+16);
       p.teleportToSkyAbove(item.x,item.z,skyY,item.name);
     };
@@ -2149,6 +2171,18 @@ export class WorldMap{
       this.render();this.renderCard();
     };
     actions.append(warpBtn,flyBtn,guideBtn);
+    if(item.id==='future'){
+      warpBtn.textContent=uiText('穿越入岛');
+      const pier=document.createElement('button');pier.className='minor';pier.textContent=uiText('从码头步行');
+      pier.onclick=()=>{this.close();p.garden.travel('pier');};
+      const inspect=document.createElement('button');inspect.className='minor';inspect.textContent=uiText('近景浏览');
+      inspect.onclick=()=>{this.close();this.app.showGarden();};
+      actions.prepend(pier);actions.append(inspect);
+      if(!p.soft){
+        const walk=document.createElement('button');walk.className='minor';walk.textContent=uiText('沿桥漫游');
+        walk.onclick=()=>{this.close();p.garden.travel('walk');};actions.append(walk);
+      }
+    }
     if(item.kind==='waypoint'){
       const del=document.createElement('button');del.className='minor';
       del.disabled=isPendingWp;
@@ -2355,6 +2389,11 @@ export class WorldMap{
     }
     ctx.stroke();
 
+    if(p.garden?.enabled){
+      ctx.save();ctx.beginPath();ctx.strokeStyle='#ffdaa4';ctx.lineWidth=2.5;
+      for(const [x,z] of [[148,48],[154,50],[162,52.6],[162,48],[166,43],[164,29],[166,22]])ctx.lineTo(r+(x-px)*scale,r+(z-pz)*scale);
+      ctx.stroke();ctx.fillStyle='#baff9b';ctx.beginPath();ctx.arc(r+(162-px)*scale,r+(48-pz)*scale,4,0,Math.PI*2);ctx.fill();ctx.restore();
+    }
     // 全部 21 处地标点（12 原秘境 + 9 新区地标），避让顶部 'N' 徽标区
     for(let i=0;i<ALL_LANDMARK_DEFS.length;i++){
       const d=ALL_LANDMARK_DEFS[i];

@@ -44,6 +44,9 @@ namespace Forestime
     internal sealed class DayWorkView
     {
         internal long[] Hours = new long[24];
+        internal long[] RestHours = new long[24];
+        internal List<DayWorkPeriod> BreakPeriods = new List<DayWorkPeriod>();
+        internal long UnlocatedRest;
         internal List<DayWorkPeriod> Periods = new List<DayWorkPeriod>();
         internal long UnlocatedTicks;
     }
@@ -447,7 +450,7 @@ namespace Forestime
                 }
             }
             var result = new DayWorkView();
-            foreach (var interval in intervals.Where(i => i.Span.Category >= 0).OrderBy(i => i.Start))
+            foreach (var interval in intervals.OrderBy(i => i.Start))
             {
                 long cursor = Math.Max(interval.Start, earliest), end = Math.Min(interval.End, latest);
                 string identity = interval.Span.TaskId ?? interval.Span.Id;
@@ -457,6 +460,11 @@ namespace Forestime
                     long stop = ClockBucketEnd(cursor, end, local);
                     if (local.Date == day)
                     {
+                        if(interval.Span.Category<0){
+                            result.RestHours[local.Hour]+=stop-cursor;
+                            result.BreakPeriods.Add(new DayWorkPeriod{Start=cursor,End=stop,Category=-1,Offset=local.Offset});
+                            cursor=stop;continue;
+                        }
                         result.Hours[local.Hour] += stop - cursor;
                         var last = result.Periods.Count == 0 ? null : result.Periods[result.Periods.Count - 1];
                         if (last != null && last.End == cursor && last.Category == interval.Span.Category &&
@@ -468,6 +476,7 @@ namespace Forestime
                 }
             }
             result.UnlocatedTicks = Math.Max(0, OnDay(day) - result.Hours.Sum());
+            result.UnlocatedRest = Math.Max(0, RestOnDay(day)-result.RestHours.Sum());
             return result;
         }
 
@@ -573,7 +582,7 @@ namespace Forestime
             return total;
         }
 
-        static long UnionTicks(IEnumerable<WorkSpan> ordered)
+        internal static long UnionTicks(IEnumerable<WorkSpan> ordered)
         {
             long through = 0, total = 0;
             foreach (var span in ordered)

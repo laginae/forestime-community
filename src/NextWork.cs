@@ -43,6 +43,7 @@ namespace Forestime
                 var book = settings.EnsureProjectBook();
                 string entryPid = book.ProjectIdForNote(entry.Id);
                 var draft = new NextWorkDraft { Category = entry.Outcome == NoteOutcome.Active ? work.Category : entry.EffectiveCategory,
+                    PlannerId = entry.PlannerId,
                     Name = name, Plan = plan, Duration = entry.Mode == TimerMode.Countdown ? InheritedDuration(entry.PlannedMs) : null,
                     PreviousRoundId = entry.Id, RoundGroupId = entry.RoundKey, InheritedTitle = entry.Title,
                     ProjectChoice = ProjectChoice.ForProject(entryPid, false) };
@@ -72,6 +73,8 @@ namespace Forestime
                 (Notes.Enabled && !Notes.HidePlan && !String.IsNullOrWhiteSpace(Notes.DraftPlan))) return false;
             WorkInheritance previous = PreviousWork();
             if (previous == null || previous.Key == settings.LastInheritedWork) return false;
+            var planned = settings.Planner.Find(previous.Draft.PlannerId);
+            if (!String.IsNullOrEmpty(previous.Draft.PlannerId) && (planned==null || planned.Done || planned.Milestone))return false;
             // 跨项目时不自动复制旧计划与关联键，新任务优先遵循当前有效默认项目（01 §一 / 02 §1）。
             var book = settings.EnsureProjectBook();
             string defaultPid = book.ActiveDefaultProjectId(LocalFiles.Day(DateTime.Today)) ?? "";
@@ -84,6 +87,7 @@ namespace Forestime
             }
             previous.Draft.ProjectChoice = ProjectChoice.Auto();
             settings.NextWork = previous.Draft;
+            SyncPendingPlan();
             settings.LastInheritedWork = previous.Key;
             dirty = true;
             return true;
@@ -208,8 +212,30 @@ namespace Forestime
         }
         void RefreshInheritedPlan(NextWorkDraft next)
         {
+            if(next!=null && !String.IsNullOrEmpty(next.PlannerId))
+            {
+                var p=settings.Planner.Find(next.PlannerId);
+                if(p==null||p.Done||p.Milestone){
+                    if(settings.NextWork==next)ClearAutoPlan(next.PlannerId);
+                    else UnlinkPlanDraft(next);
+                    return;
+                }
+                if(!next.PlanEdited && next.InheritedTitle!=null && next.Name==next.InheritedTitle && next.Name!=p.Title)
+                {next.Name=next.InheritedTitle=p.Title;dirty=true;}
+            }
             if (next == null || next.PlanEdited || !Notes.Enabled || Notes.HidePlan) return;
             if (next.InheritedTitle == null ? !next.RemainingPlanOnly : next.Name != next.InheritedTitle) return;
+            var plan = settings.Planner.Find(next.PlannerId);
+            if (plan != null)
+            {
+                var snapshot = SummaryOf(plan).Draft();
+                if (snapshot.Plan.Length <= TaskNotebook.PlanLimit)
+                {
+                    if (next.Plan != snapshot.Plan) dirty = true;
+                    next.Plan = snapshot.Plan; next.Links = snapshot.Links;
+                }
+                return;
+            }
             var source = Notes.Entries.FirstOrDefault(e => e.Id == next.PreviousRoundId);
             if (source != null && source.CopyPlanTo(next, true, PlanProgress.ForGroup(GroupFor(source)))) dirty = true;
         }
@@ -217,6 +243,7 @@ namespace Forestime
         {
             var next = UpcomingWork;
             RefreshInheritedPlan(next);
+            next=UpcomingWork;
             string name = next == null ? settings.DraftTaskName : next.Name;
             string plan = next == null ? Notes.DraftPlan : next.Plan;
             bindingWorkDraft = true;
@@ -272,6 +299,7 @@ namespace Forestime
         {
             string entryPid = settings.EnsureProjectBook().ProjectIdForNote(entry.Id);
             var draft = new NextWorkDraft { Category = entry.EffectiveCategory, Name = entry.Title, PreviousRoundId = entry.Id,
+                PlannerId = entry.PlannerId,
                 RoundGroupId = entry.RoundKey, Duration = InheritedDuration(entry.PlannedMs), RemainingPlanOnly = remainingOnly,
                 ProjectChoice = ProjectChoice.ForProject(entryPid, true) };
             if (Notes.Enabled && !Notes.HidePlan) entry.CopyPlanTo(draft, remainingOnly, PlanProgress.ForGroup(GroupFor(entry)));
@@ -280,6 +308,7 @@ namespace Forestime
 
         void StartWorkSession(TimerMode mode, double duration, string reminderText, DateTime now, NextWorkDraft continuation = null)
         {
+            if(continuation==null)SyncPendingPlan();
             CancelInheritConfirmation();
             if (engine.IsBreak && engine.IsLongBreak) settings.ResetFocusCycle();
             else settings.PendingLongBreak = false;
@@ -321,17 +350,26 @@ namespace Forestime
                 var source = Notes.Entries.FirstOrDefault(e => e.Id == next.PreviousRoundId);
                 bool sameProjectBoundary = source == null ||
                     String.Equals(book.ProjectIdForNote(source.Id), resolvedProjectId, StringComparison.Ordinal);
-                if (source != null && sameProjectBoundary && (next.InheritedTitle == null || Notes.Active.Title == next.InheritedTitle))
+                if (source != null && sameProjectBoundary && (next.InheritedTitle == null || Notes.Active.Title == next.InheritedTitle) &&
+                    (next.PlannerId == null || source.PlannerId == next.PlannerId))
                 {
                     Notes.Active.PreviousRoundId = source.Id;
                     Notes.Active.RoundGroupId = source.RoundKey;
+                    if (settings.Planner.Find(source.PlannerId)!=null) Notes.Active.PlannerId = source.PlannerId;
                     Notes.Active.UseLinks(next.Links);
+                }
+                if (settings.Planner.Find(next.PlannerId) != null && (next.InheritedTitle == null || Notes.Active.Title == next.InheritedTitle))
+                {
+                    Notes.Active.PlannerId = next.PlannerId;
+                    if (Notes.Active.PreviousRoundId == null) Notes.Active.UseLinks(next.Links);
                 }
                 if (next.TaskEstimateMinutes.HasValue)
                 {
                     var group = GroupFor(Notes.Active);
                     foreach (var round in group) round.TaskEstimateMinutes = null;
                     group[0].TaskEstimateMinutes = next.TaskEstimateMinutes;
+                    var linked = settings.Planner.Find(Notes.Active.PlannerId);
+                    if (linked != null) linked.Estimate = next.TaskEstimateMinutes;
                 }
             }
             if (continuation == null)
@@ -350,6 +388,16 @@ namespace Forestime
 
         void StartFocusCountdown(NextWorkDraft continuation)
         {
+            if(continuation==null && settings.NextWork!=null)
+            {
+                SyncPendingPlan();
+                if(settings.NextWork==null)
+                {
+                    UpdateView();Save();
+                    Feedback(L("原计划已结束，请重新选择下一项。","That plan has ended. Choose a new task."),false);
+                    return;
+                }
+            }
             string task = ReminderText(settings.DraftTask);
             DateTime now = DateTime.UtcNow;
             double fallback = continuation == null ? settings.DraftDurationMs : engine.DurationMs;

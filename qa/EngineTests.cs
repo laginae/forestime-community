@@ -10,6 +10,121 @@ static class EngineTests
     static void Equal(double expected, double actual, string message) { Assert(Math.Abs(expected - actual) < 0.01, message + ": expected " + expected + ", actual " + actual); }
     static void Reject(Action action, string message) { bool rejected = false; try { action(); } catch (ArgumentException) { rejected = true; } Assert(rejected, message); }
 
+    static void RecoveryChecks(string parent)
+    {
+        MaintenanceTests.Run(parent);
+        int before=assertions;
+        string lab=Path.Combine(parent,"g");
+        Directory.CreateDirectory(lab);
+        var sample=new SavedState { DraftTask="keep this history" };
+        sample.EnsureProjectBook().Flags.IncludeProjectsInAiReport=true;
+        sample.Ideas.Draft="unsaved text";
+        sample.Work.Days["2026-11-01"]=new long[]{TimeSpan.TicksPerMinute,0,0,0};
+        var first=new ScheduledPlan{Title="first"};
+        var second=new ScheduledPlan{Title="second",Requires=first.Id};
+        sample.Planner.Put(first);sample.Planner.Put(second);
+        string normal=LocalFiles.Json(sample);
+        foreach(string scenario in new[]{"corrupt","locked","single","missing","newer","timer","no-backup","changed-backup"})
+        {
+            var path=Path.Combine(lab,Guid.NewGuid().ToString("N").Substring(0,6));Directory.CreateDirectory(path);
+            var file=Path.Combine(path,"state.json");var bak=file+".bak";
+            string primary=normal;
+            if(scenario=="single")primary=normal.Replace("\"Title\":\"first\"","\"Title\":\"\"");
+            if(scenario=="corrupt"||scenario=="no-backup"||scenario=="changed-backup")primary=normal.Substring(0,30);
+            if(scenario=="timer"){var t=StateSnapshot.Copy(sample);t.Timer=new TimerSnapshot{Mode=999};primary=LocalFiles.Json(t);}
+            if(scenario=="newer")primary=normal.Replace("\"Version\":1","\"Version\":21");
+            if(scenario!="missing")File.WriteAllText(file,primary,LocalFiles.Utf8);
+            if(scenario!="no-backup")File.WriteAllText(bak,normal,LocalFiles.Utf8);
+            var reader=new StateStore(path);
+            SavedState preview;
+            using(var held=scenario=="locked"?File.Open(file,FileMode.Open,FileAccess.Read,FileShare.None):null)
+                preview=reader.Load();
+            Assert(reader.WriteBlocked && !reader.Save(preview) && !reader.Save(preview) &&
+                !reader.ClearRecentReminders(preview),scenario+" blocked repeat overwrite");
+            Assert(scenario=="missing"?!File.Exists(file):File.ReadAllText(file)==primary,scenario+" original intact");
+            Assert(scenario=="no-backup"?!File.Exists(bak):File.ReadAllText(bak)==normal,scenario+" backup intact");
+            if(scenario=="single")Assert(preview.Planner.Items.Count==1 && preview.Planner.Find(second.Id).Requires==first.Id &&
+                reader.InvalidPlans.Length==1 && reader.InvalidPlans[0]==first.Id && preview.Ideas.Draft=="unsaved text","quarantine keeps references and unrelated data");
+            if(scenario=="timer")Assert(reader.Partial!=null && preview.Planner.Items.Count==2 && preview.Timer==null,"invalid timer leaves readable history");
+            if(scenario=="newer"){Assert(!reader.CanChooseCopy && reader.Candidate==null,"newer state not downgraded");continue;}
+            if(scenario=="locked"){Assert(!reader.CanChooseCopy && reader.Load().Planner.Items.Count==2 && !reader.WriteBlocked,"retry reads unlocked file");continue;}
+            if(scenario=="no-backup")
+            {
+                Assert(reader.Candidate==null&&reader.CanChooseCopy,"no fake backup");
+                string external=Path.Combine(path,"external.json");
+                File.WriteAllText(external,normal,LocalFiles.Utf8);
+                reader.SelectCopy(external,true);
+            }
+            if(scenario=="changed-backup")
+            {
+                File.WriteAllText(bak,"{}",LocalFiles.Utf8);
+                bool stopped=false;
+                try{reader.RestoreSelected();}catch(IOException){stopped=true;}
+                Assert(stopped&&File.ReadAllText(file)==primary,"changed recovery source cannot replace records");
+                continue;
+            }
+            Assert(reader.Candidate!=null,"load validated backup "+scenario);
+            reader.RestoreSelected();
+            var check=new StateStore(path);var restored=check.Load();
+            Assert(!check.WriteBlocked && restored.Planner.Items.Count==2 && restored.Ideas.Draft=="unsaved text" &&
+                !restored.ProjectBook.Flags.IncludeProjectsInAiReport && !restored.Cloud.Enabled,"recovered without auto permissions");
+            Assert(scenario=="no-backup"||File.ReadAllText(bak)==normal,"good backup untouched");
+            if(scenario!="missing")
+            {
+                var saved=Directory.GetDirectories(Path.Combine(path,"recovery-copies"));
+                Assert(saved.Length==1 && File.ReadAllText(Path.Combine(saved[0],"state.original.json"))==primary,"retained original");
+            }
+        }
+        var archive=Path.Combine(lab,"source.zip");
+        var input=Path.Combine(lab,"input"); Directory.CreateDirectory(input);
+        var diary=new DiaryBook();
+        diary.Entries["2026-11-01"]=new DiaryEntry{Best="new diary"};
+        var home=new HomeStateStore(input);
+        Assert(home.Save(home.Load()),"seed home");
+        var secondOpen=new HomeStateStore(input);
+        Assert(secondOpen.Save(secondOpen.Load()) && !Directory.Exists(Path.Combine(input,"upgrade-backups")),
+            "fresh home avoids legacy snapshots across relaunches");
+        DataTransfer.ExportPackage(archive,sample,diary,false,null,true,input,true);
+        var source=DataTransfer.InspectPackage(archive);
+        Assert(source.HashesChecked && source.HasDiary && source.IncludesLocalExtensions,"archive includes all three sources");
+        var target=Path.Combine(lab,"recover");Directory.CreateDirectory(target);
+        var main=Path.Combine(target,"state.json");
+        var notes=Path.Combine(target,"three-lines.json");
+        var house=Path.Combine(target,HomeStateStore.FileName);
+        var old=LocalFiles.Json(new SavedState{ DraftTask="old" });
+        var journal=LocalFiles.Json(new DiaryBook());
+        var previousHome=HomeStateStore.SerializeEnvelope(new LocalExtensionEnvelope())+"\r\n";
+        File.WriteAllText(main,old,LocalFiles.Utf8);File.WriteAllText(notes,journal,LocalFiles.Utf8);
+        File.WriteAllText(house,previousHome,LocalFiles.Utf8);
+        foreach(var phase in new[]{"validated","copied-0","copied-1","copied-2","pending","written-2","written-1","written-0","verified"})
+        {
+            bool fired=false;
+            try {RestoreJournal.Apply(source,target,x=>{if(x==phase){fired=true;throw new IOException("synthetic interruption");}});}
+            catch(IOException){if(!fired)throw;}
+            var guard=new StateStore(target);
+            Assert(fired && guard.Load().DraftTask=="old" && !guard.WriteBlocked && File.ReadAllText(main)==old &&
+                File.ReadAllText(notes)==journal && File.ReadAllText(house)==previousHome && !RestoreJournal.Pending(target),
+                "all three originals survive "+phase);
+        }
+        var storage=new StateStore(target);var live=storage.Load();
+        var stats=new WorkStatistics(live.Work,TimeZoneInfo.Local);
+        var log=new ReviewLog(target,Path.Combine(target,"out"),stats.ReviewId);
+        live.Ideas.Draft="a";live.Planner.Put(first);live.Planner.Put(second);
+        Assert(storage.QueueAutosave(live,log,DateTime.UtcNow),"queue work");
+        live.Ideas.Draft="b";first.Title="edited";
+        Assert(storage.WaitForSave() && storage.Load().Ideas.Draft=="a" &&
+            storage.Load().Planner.Find(first.Id).Title=="first"&&File.Exists(log.AutomaticPath),"isolated state and log");
+        Assert(storage.QueueAutosave(live,log,DateTime.UtcNow),"queue before explicit");
+        live.Ideas.Draft="c";Assert(storage.Save(live) && storage.Load().Ideas.Draft=="c","new save wins");
+        Assert(storage.QueueAutosave(live,log,DateTime.UtcNow),"queue before reset");string msg;
+        Assert(log.ResetHistory(storage,live,stats,DateTime.UtcNow,out msg) &&
+            !File.Exists(main+".bak") && String.IsNullOrEmpty(storage.Load().Ideas.Draft),"no resurrection after reset");
+        bool refused=false;
+        try{DataTransfer.CheckCapacity(new string('x',32*1024*1024+1),null,null);}catch(InvalidDataException){refused=true;}
+        Assert(refused&&File.Exists(main),"migration size preflight");
+        Console.WriteLine("PASS: "+(assertions-before)+" read guards, queued storage, recovery and migration checks.");
+    }
+
     static int Main(string[] args)
     {
         try
@@ -159,7 +274,7 @@ static class EngineTests
             early.StartCountdown(1000, "即将到时", start);
             Assert(!early.BeginImmediateBreak(300000, "休息", start.AddSeconds(1)), "A due work timer must complete rather than being silently replaced by a break");
 
-            string directory = args[0];
+            string directory = Path.Combine(args[0],"s"+Guid.NewGuid().ToString("N").Substring(0,7));
             Directory.CreateDirectory(directory);
             using (InstanceLease firstLease = InstanceLease.TryAcquire(directory))
             {
@@ -237,12 +352,26 @@ static class EngineTests
             qualifiedTimer.Pause(start.AddMinutes(10));
             qualifiedTimer.Resume(start.AddMinutes(25));
             Assert(qualifiedTimer.BeginImmediateBreak(300000, "中途小休", start.AddMinutes(27)), "Mid-round break starts cleanly");
+            Equal(12 * 60000.0, qualifiedTimer.Snapshot().LastFocusMs, "Rest snapshot excludes paused time");
             Assert(qualifiedTimer.ResumeInterruptedWork(start.AddMinutes(35)), "Interrupted focus resumes cleanly");
             Assert(qualifiedTimer.FinishCountdown(start.AddMinutes(39)), "Early finish after 16 active minutes completes countdown");
             Equal(16 * 60000.0, qualifiedTimer.LastFocusMs, "LastFocusMs must capture active focus excluding pause and immediate break");
             TimerEngine qualifiedRestored = new TimerEngine();
             qualifiedRestored.Restore(qualifiedTimer.Snapshot());
             Equal(16 * 60000.0, qualifiedRestored.LastFocusMs, "LastFocusMs must survive snapshot/restore");
+            var restContext = new TimerEngine();
+            restContext.StartCountdown(3000000, "focus", start);
+            Assert(restContext.Tick(start.AddMinutes(50)), "50 min complete");
+            restContext.DelayBreak(60000, "later", start.AddMinutes(50));
+            restContext.Restore(restContext.Snapshot());
+            Assert(restContext.Tick(start.AddMinutes(51)), "delay complete");
+            restContext.StartCountdown(300000, "break", start.AddMinutes(51), true);
+            restContext.Restore(restContext.Snapshot());
+            Equal(3000000.0, restContext.LastFocusMs, "50 min retained after delay, break and restart");
+            restContext.StartStopwatch(start.AddMinutes(60));
+            Equal(0, restContext.LastFocusMs, "No stale focus after new stopwatch");
+            Assert(restContext.BeginImmediateBreak(60000,"break", start.AddMinutes(83)), "Stopwatch break");
+            Equal(1380000.0, restContext.Snapshot().LastFocusMs, "23 min retained for stopwatch break");
 
             TimerEngine shortEarlyTimer = new TimerEngine();
             shortEarlyTimer.StartCountdown(1500000, "短早退", start);
@@ -359,24 +488,25 @@ static class EngineTests
             saved.Timer = restored.Snapshot(); saved.PendingReminder = true;
             Assert(store.Save(saved), "Pending reminder write");
             Assert(store.Load().PendingReminder, "Unacknowledged reminder must survive restart");
-            File.WriteAllText(System.IO.Path.Combine(directory, "state.json"), "invalid data", System.Text.Encoding.UTF8);
-            SavedState recovered = store.Load();
-            Assert(recovered != null && recovered.DraftDurationMs == 1500000, "Malformed state must recover with defaults");
-            Assert(Directory.GetFiles(directory, "state.unreadable-*.json").Length > 0, "Unreadable state must be preserved for diagnosis");
+            RecoveryChecks(directory);
             Console.WriteLine("PASS: " + assertions + " assertions. Countdown / pause / add-time / sleep-gap / stopwatch / local alarms / DST / auto-break / break-choice / break-delay / immediate-break / resume-work / restart / persistence.");
+            Console.WriteLine("PASS: "+CommunityRoutes.Run(directory)+" isolated router and lab checks");
+            Console.WriteLine("PASS: "+CommunityProfileTests.Run(directory)+" community profile checks");
             Console.WriteLine("PASS: " + WorkStatisticsTests.Run(directory) + " work statistics, calendar and forest assertions.");
             Console.WriteLine("PASS: " + ReviewLogTests.Run(directory) + " rest, CSV, cleanup and history reset assertions.");
             Console.WriteLine("PASS: " + TaskNotebookTests.Run(directory) + " task-note lifecycle, persistence and export assertions.");
             Console.WriteLine("PASS: " + MottoTests.Run(directory) + " grouped motto playback and settings assertions.");
             Console.WriteLine("PASS: " + DailyDigestTests.Run(directory) + " daily digest, scheduler, credential and HTTP assertions.");
+            Console.WriteLine("PASS: " + ReviewReplayTests.Run(directory) + " report evidence, 48 offline inputs, attribution, scope and response checks.");
             Console.WriteLine("PASS: " + UpgradeTests.Run(directory) + " diary, alerts, time union and simulated WebDAV assertions.");
             Console.WriteLine("PASS: " + WorkflowTests.Run(directory) + " focus, review, report source and migration assertions.");
+            Console.WriteLine("PASS: " + PlannerTests.Run(directory) + " planning, linked rounds, cloud and calendar assertions.");
+            Console.WriteLine("PASS: " + PlanInsightsTests.Run() + " assistant load, scope, privacy, dates and input checks.");
             Console.WriteLine("PASS: " + WalkTests.Run(directory) + " walk, timeline, private library and preference assertions.");
             Console.WriteLine("PASS: " + HomeTests.Run(directory) + " home state, sandtable, privacy and study-desk assertions.");
             Console.WriteLine("PASS: " + CompanionTests.Run(directory) + " companion prefs, nature notes, privacy and bridge assertions.");
             Console.WriteLine("PASS: " + ReadingTests.Run(directory) + " reading corpus, spaced review, cross-window and privacy assertions.");
             Console.WriteLine("PASS: " + LeisureTests.Run(directory) + " leisure prefs, safe-spot, field-guide, rollback and privacy assertions.");
-            Console.WriteLine("PASS: " + CommunityProfileTests.Run(directory) + " community identity, isolation and transfer assertions.");
             return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine("FAIL: " + ex); return 1; }

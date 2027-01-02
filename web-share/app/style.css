@@ -45,9 +45,6 @@ body {
 .brandLeaf { width: 28px; height: 28px; color: var(--primary); }
 .brand strong { display: block; font-size: 16px; letter-spacing: .04em; }
 .brand small { display: block; font-size: 11.5px; color: var(--muted); }
-.brand .communityBadge {display:inline-block;background:var(--surface-2);color:var(--primary);font-size:11px;letter-spacing:.04em;padding:2px 7px;border:1px solid var(--line);border-radius:12px;vertical-align:middle;white-space:nowrap}
-.brand strong{white-space:nowrap}
-@media(max-width:440px){.brand .communityBadge{font-size:10px;padding:2px 6px}.brand small#brandSub{font-size:10px}}
 .nav { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .nav button {
   border: 0; background: transparent; color: var(--muted); padding: 8px 14px;
@@ -250,3 +247,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   }
 }
 @media(max-width:860px){.transferGrid>.card:last-child{grid-row:1} .transferGrid .settingGroup:first-of-type .field{max-width:230px}}
+
+#reloadBlock:not([hidden]){position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#e7ede4;padding:18px}
+#reloadBlock .card{max-width:460px;line-height:1.7}
+#storageWarning:not([hidden]){position:fixed;inset:auto 16px 18px;z-index:9900;max-width:620px;margin:auto;padding:12px 18px;line-height:1.55;background:#fff1d8;color:#613509;border:1px solid #d8b775;border-radius:12px;box-shadow:0 3px 14px #3027081c}
+#dataDirLabel{margin-bottom:12px;font-weight:600}
+.card .flow18{margin-top:18px}.card .flow20{margin-top:20px}
+.card .flow10{margin-top:10px}.card .flow6{margin-top:6px}
+#projectCapNote,.card .flow8{margin-top:8px}

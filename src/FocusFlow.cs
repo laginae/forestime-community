@@ -123,7 +123,7 @@ namespace Forestime
                 (name != TaskEntry.ModeLabel(engine.Mode) + "任务" || (entry != null && entry.ExplicitName));
             string caption = named ? name : engine.Mode == TimerMode.Stopwatch ? "记录本次投入" : ReminderText(reminderText);
             var label = C<TextBlock>("ActiveTaskLabel");
-            if(!named && (caption==SavedState.DefaultReminder||engine.Mode==TimerMode.Stopwatch))caption=DisplayLanguage.Get(caption);
+            if(!named && (caption==SavedState.DefaultReminder||engine.IsBreak||engine.IsBreakDelay||engine.Mode==TimerMode.Stopwatch))caption=DisplayLanguage.Get(caption);
             label.Text = caption.Replace('\n', ' ').Replace('\r', ' '); label.ToolTip = caption;
             C<TextBlock>("ReminderEyebrow").Text = named ? "当前工作" : engine.Mode == TimerMode.Stopwatch ? "秒表" : "到时提醒";
             var projBadge = C<Border>("ActiveProjectBadge");
@@ -153,6 +153,10 @@ namespace Forestime
             plan.Visibility = first == null || first.Text == caption ? Visibility.Collapsed : Visibility.Visible;
             plan.Text = first == null ? "" : (LanguageEnglish?"Next · ":"待办 · ") + first.Text;
             plan.ToolTip = first == null ? null : first.Text;
+            string step=ReturnStep();
+            if(step!=null&&!settings.HideFocusPlan&&(engine.IsBreak||focusing)){
+                plan.Text=L("回来第一步 · ","Next step · ")+step;plan.ToolTip=step;plan.Visibility=Visibility.Visible;
+            }
         }
 
         static string ShortTask(string name)
@@ -175,13 +179,17 @@ namespace Forestime
             }
             catch (ArgumentException) { valid = false; }
             var start = C<Button>("StartButton");
-            start.Tag = countdown && !engine.IsActive && !engine.IsBreak ? "plain" : null;
+            start.Tag = countdown && !engine.IsActive && !engine.IsBreak ? "plain" :
+                engine.State==RunState.Running ? (engine.Mode==TimerMode.Alarm?"cancel":"pause") :
+                engine.State==RunState.Completed&&!engine.IsBreak?"repeat":"play";
             if (countdown && !engine.IsActive && !engine.IsBreak)
             {
                 string verb = (next == null ? work.Category : next.Category) == WorkStatistics.Untracked ? "开始计时" : "开始专注";
                 start.Content = valid ? verb + " · " + DurationText(duration) : "设置计时时长";
             }
-            C<Button>("FinishCountdown").Visibility = countdown && engine.CanTakeBreak ? Visibility.Visible : Visibility.Collapsed;
+            var finish=C<Button>("FinishCountdown");
+            finish.Visibility = (countdown||OpenFocus) && engine.CanTakeBreak ? Visibility.Visible : Visibility.Collapsed;
+            finish.Content=OpenFocus?L("结束专注","Finish focus"):L("提前完成","Finish early");
             var prepared = C<Button>("StartPreparedWork");
             prepared.Visibility = engine.IsBreak ? Visibility.Visible : Visibility.Collapsed;
             prepared.IsEnabled = valid;
@@ -207,7 +215,7 @@ namespace Forestime
 
         bool CanContinueWorkRound
         {
-            get { return engine.State == RunState.Completed && engine.Mode == TimerMode.Countdown &&
+            get { return engine.State == RunState.Completed && (engine.Mode == TimerMode.Countdown || OpenFocus) &&
                 !engine.IsBreak && !engine.IsBreakDelay && !engine.IsReminderDelay; }
         }
 
@@ -241,7 +249,12 @@ namespace Forestime
             var next = RestAction("StartPreparedWork", engine.HasInterruptedWork ? "SoftButton" : "PrimaryButton", StartNewFocus);
             next.Name = "ReminderNextWork";
             System.Windows.Automation.AutomationProperties.SetName(next, "开始下一项工作");
-            row.Children.Add(next);
+            if(engine.HasInterruptedWork){
+                // 先突出暂停中的原工作。想换任务时仍可主动开始下一项。
+                next.Padding=new Thickness(4,3,4,3);next.FontSize=12;
+                next.HorizontalAlignment=HorizontalAlignment.Center;
+                section.Children.Add(next);
+            }else row.Children.Add(next);
             var other = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
             section.Children.Add(other);
             var edit = new Button { Name = "EditRestDraft", Content = "编辑下一项", Style = (Style)window.FindResource("SoftButton"), Margin = new Thickness(3, 8, 3, 0) };
@@ -343,8 +356,10 @@ namespace Forestime
                 main.SetBinding(UIElement.IsEnabledProperty, new System.Windows.Data.Binding("IsEnabled") { Source = C<Button>("StartPreparedWork") });
             main.Click += delegate { if (offerBreak) BeginBreakSession(breakMinutes, longBreak); else if (engine.IsBreak) StartNextFocus(); else Acknowledge(); };
             actions.Children.Add(main);
+            if (offerBreak) AddEyeAction(actions, popup, false);
             if (CanContinueWorkRound)
             {
+                actions.Children.Add(ExtendFocusButton(popup));
                 var next = ContinueRoundButton(popup, "继续下一轮");
                 next.Margin = new Thickness(7, 0, 0, 0);
                 actions.Children.Add(next);

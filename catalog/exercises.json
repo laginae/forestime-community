@@ -1,0 +1,1259 @@
+[
+  {
+    "id": "stand-shoulder-rolls",
+    "title": "站姿小幅肩部舒展",
+    "en": "Shoulder rolls",
+    "kind": "mobility",
+    "gear": "无需器械或支撑",
+    "gearEn": "No gear or support",
+    "seconds": 40,
+    "tip": "站稳，手臂慢慢侧展。",
+    "tipEn": "Gently open your arms.",
+    "host": {
+      "order": 3,
+      "category": "standing",
+      "margin": 8,
+      "equipment": false,
+      "floor": false,
+      "source": "PAH Strength and Balance Booklet"
+    },
+    "filter": {
+      "order": 0,
+      "parts": "back chest",
+      "kit": "",
+      "manual": false
+    }
+  },
+  {
+    "id": "stand-side-reach",
+    "title": "站姿侧向展臂",
+    "en": "Alternating side reach",
+    "kind": "mobility",
+    "gear": "无需器械或支撑",
+    "gearEn": "No gear or support",
+    "seconds": 32,
+    "tip": "站稳，交替侧展。",
+    "tipEn": "Alternate side raises.",
+    "host": {
+      "order": 24,
+      "category": "standing",
+      "margin": 8,
+      "equipment": false,
+      "floor": false,
+      "source": "University Hospitals Sussex NHS upper limb exercises"
+    },
+    "filter": {
+      "order": 1,
+      "parts": "back arms",
+      "kit": "",
+      "manual": false,
+      "avoid": "back"
+    }
+  },
+  {
+    "id": "stand-side-bend",
+    "title": "站姿左右侧屈",
+    "en": "Gentle side bends",
+    "kind": "mobility",
+    "gear": "无需器械或支撑",
+    "gearEn": "No gear or support",
+    "seconds": 32,
+    "tip": "轻轻侧弯，再回正。",
+    "tipEn": "Gentle side bends.",
+    "host": {
+      "order": 25,
+      "category": "standing",
+      "margin": 8,
+      "equipment": false,
+      "floor": false,
+      "source": "NHS Flexibility exercises"
+    },
+    "filter": {
+      "order": 2,
+      "parts": "torso",
+      "kit": "",
+      "manual": false,
+      "avoid": "back"
+    }
+  },
+  {
+    "id": "stand-gentle-march",
+    "title": "原地慢踏步",
+    "en": "Easy march",
+    "kind": "cardio",
+    "gear": "无需器械或支撑",
+    "gearEn": "No gear or support",
+    "seconds": 40,
+    "tip": "站稳，交替抬脚，轻轻落地。",
+    "tipEn": "March gently in place. Land softly.",
+    "host": {
+      "order": 2,
+      "category": "standing",
+      "margin": 8,
+      "equipment": false,
+      "floor": false,
+      "source": "PAH Strength and Balance Booklet"
+    },
+    "filter": {
+      "order": 3,
+      "parts": "full legs",
+      "kit": "",
+      "manual": false,
+      "avoid": "knee quiet"
+    }
+  },
+  {
+    "id": "seated-chest-open",
+    "title": "坐姿轻柔开肩展胸",
+    "en": "Seated chest opener",
+    "kind": "mobility",
+    "gear": "稳固无轮座椅",
+    "gearEn": "Stable seat",
+    "seconds": 40,
+    "tip": "坐稳，沉肩放松。",
+    "tipEn": "Sit tall, shoulders relaxed.",
+    "host": {
+      "order": 0,
+      "category": "seated",
+      "margin": 8,
+      "equipment": false,
+      "floor": false,
+      "source": "NHS Sitting Exercises / Sussex Chair Exercises"
+    },
+    "filter": {
+      "order": 4,
+      "parts": "back chest",
+      "kit": "chair",
+      "manual": false
+    }
+  },
+  {
+    "id": "seated-heel-toe",
+    "title": "坐姿脚跟脚尖交替",
+    "en": "Seated heel and toe lifts",
+    "kind": "mobility",
+    "gear": "稳固无轮座椅",
+    "gearEn": "Stable seat",
+    "seconds": 40,
+    "tip": "坐稳，轮流抬起脚跟。",
+    "tipEn": "Alternate heel raises.",
+    "host": {
+      "order": 1,
+      "category": "seated",
+      "margin": 8,
+      "equipment": false,
+      "floor": false,
+      "source": "NHS Sitting Exercises"
+    },
+    "filter": {
+      "order": 5,
+      "parts": "ankles",
+      "kit": "chair",
+      "manual": false
+    }
+  },
+  {
+    "id": "seated-knee-extend",
+    "title": "坐姿交替伸膝",
+    "en": "Seated leg extensions",
+    "kind": "mobility",
+    "gear": "稳固无轮座椅",
+    "gearEn": "Stable seat",
+    "seconds": 32,
+    "tip": "伸膝，收回再换边。",
+    "tipEn": "Extend and switch legs.",
+    "host": {
+      "order": 18,
+      "category": "seated",
+      "margin": 8,
+      "equipment": false,
+      "floor": false,
+      "source": "NHS Sitting exercises"
+    },
+    "filter": {
+      "order": 6,
+      "parts": "legs",
+      "kit": "chair",
+      "manual": false,
+      "avoid": "knee"
+    }
+  },
+  {
+    "id": "seated-knee-lift",
+    "title": "坐姿交替抬膝",
+    "en": "Seated knee lifts",
+    "kind": "mobility",
+    "gear": "稳固无轮座椅",
+    "gearEn": "Stable seat",
+    "seconds": 32,
+    "tip": "坐直，交替抬膝。",
+    "tipEn": "Gently lift each knee.",
+    "host": {
+      "order": 19,
+      "category": "seated",
+      "margin": 8,
+      "equipment": false,
+      "floor": false,
+      "source": "NHS Sitting exercises"
+    },
+    "filter": {
+      "order": 7,
+      "parts": "legs",
+      "kit": "chair",
+      "manual": false,
+      "avoid": "knee"
+    }
+  },
+  {
+    "id": "seated-turn",
+    "title": "坐姿左右转体",
+    "en": "Seated trunk turns",
+    "kind": "mobility",
+    "gear": "稳固无轮座椅",
+    "gearEn": "Stable seat",
+    "seconds": 32,
+    "tip": "坐稳，轻转再回正。",
+    "tipEn": "Gently turn and return.",
+    "host": {
+      "order": 20,
+      "category": "seated",
+      "margin": 8,
+      "equipment": false,
+      "floor": false,
+      "source": "NHS Sitting exercises"
+    },
+    "filter": {
+      "order": 8,
+      "parts": "torso",
+      "kit": "chair",
+      "manual": false,
+      "avoid": "back"
+    }
+  },
+  {
+    "id": "seated-hand-wave",
+    "title": "坐姿握拳展指",
+    "en": "Open and close hands",
+    "kind": "mobility",
+    "gear": "稳固无轮座椅",
+    "gearEn": "Stable seat",
+    "seconds": 32,
+    "tip": "轻轻握拳，慢慢展指。",
+    "tipEn": "Make soft fists, then open.",
+    "host": {
+      "order": 21,
+      "category": "seated",
+      "margin": 8,
+      "equipment": false,
+      "floor": false,
+      "source": "CUH NHS Hand therapy active finger exercises"
+    },
+    "filter": {
+      "order": 9,
+      "parts": "hands",
+      "kit": "chair",
+      "manual": false,
+      "avoid": "wrist"
+    }
+  },
+  {
+    "id": "stand-elbow-curl",
+    "title": "站姿交替弯举",
+    "en": "Alternating curls",
+    "kind": "mobility",
+    "gear": "无需器械或支撑",
+    "gearEn": "No gear or support",
+    "seconds": 32,
+    "tip": "上臂贴身，交替弯肘。",
+    "tipEn": "Elbows in, alternate curls.",
+    "host": {
+      "order": 22,
+      "category": "standing",
+      "margin": 8,
+      "equipment": false,
+      "floor": false,
+      "source": "University Hospitals Sussex NHS upper limb exercises"
+    },
+    "filter": {
+      "order": 10,
+      "parts": "arms",
+      "kit": "",
+      "manual": false
+    }
+  },
+  {
+    "id": "stand-arm-lift",
+    "title": "站姿双臂前举",
+    "en": "Front arm lifts",
+    "kind": "mobility",
+    "gear": "无需器械或支撑",
+    "gearEn": "No gear or support",
+    "seconds": 32,
+    "tip": "双臂前举不过肩。",
+    "tipEn": "Lift below the shoulders.",
+    "host": {
+      "order": 23,
+      "category": "standing",
+      "margin": 8,
+      "equipment": false,
+      "floor": false,
+      "source": "University Hospitals Sussex NHS upper limb exercises"
+    },
+    "filter": {
+      "order": 11,
+      "parts": "chest arms",
+      "kit": "",
+      "manual": false
+    }
+  },
+  {
+    "id": "band-rotation",
+    "title": "长带 · 屈肘外旋",
+    "en": "Band external rotation",
+    "kind": "strength",
+    "gear": "长弹力带",
+    "gearEn": "Long band",
+    "seconds": 48,
+    "tip": "检查带子，双肘弯曲，手腕平直。",
+    "tipEn": "Check your band. Bend your elbows and keep your wrists straight.",
+    "host": {
+      "order": 6,
+      "category": "band",
+      "margin": 10,
+      "equipment": true,
+      "floor": false,
+      "source": "British Heart Foundation, Resistance band exercises, 1 / 3 / 9"
+    },
+    "filter": {
+      "order": 12,
+      "parts": "back arms",
+      "kit": "long",
+      "manual": false,
+      "avoid": "wrist"
+    }
+  },
+  {
+    "id": "band-open",
+    "title": "长带 · 胸前拉开",
+    "en": "Band pull-apart",
+    "kind": "strength",
+    "gear": "长弹力带",
+    "gearEn": "Long band",
+    "seconds": 48,
+    "tip": "检查带子，手肘微弯，远离面部。",
+    "tipEn": "Check the band. Elbows soft, band away from your face.",
+    "host": {
+      "order": 7,
+      "category": "band",
+      "margin": 10,
+      "equipment": true,
+      "floor": false,
+      "source": "British Heart Foundation, Resistance band exercises, 1 / 3 / 9"
+    },
+    "filter": {
+      "order": 13,
+      "parts": "back arms",
+      "kit": "long",
+      "manual": false,
+      "avoid": "wrist"
+    }
+  },
+  {
+    "id": "band-low-pull-proto",
+    "title": "弹力带低位轻拉",
+    "en": "Low band pull",
+    "kind": "strength",
+    "gear": "长弹力带",
+    "gearEn": "Long band",
+    "seconds": 57,
+    "tip": "检查带子，双手在腰前握稳。",
+    "tipEn": "Check the band. Hold it firmly at waist level.",
+    "host": {
+      "order": 5,
+      "category": "band",
+      "margin": 12,
+      "equipment": true,
+      "floor": false,
+      "source": "Royal Devon Exercise Band Safety Advice",
+      "suffix": "（技术样片）"
+    },
+    "filter": {
+      "order": 14,
+      "parts": "back arms",
+      "kit": "long",
+      "manual": false,
+      "avoid": "wrist"
+    }
+  },
+  {
+    "id": "band-seated",
+    "title": "环带 · 坐姿开膝",
+    "en": "Seated loop knee openings",
+    "kind": "strength",
+    "gear": "环形弹力带、稳固无轮座椅",
+    "gearEn": "Loop band, Stable seat",
+    "seconds": 48,
+    "tip": "坐稳，环带放在膝盖上方。",
+    "tipEn": "Sit securely. Place the loop above your knees.",
+    "host": {
+      "order": 8,
+      "category": "band",
+      "margin": 10,
+      "equipment": true,
+      "floor": false,
+      "source": "British Heart Foundation, Resistance band exercises, 1 / 3 / 9"
+    },
+    "filter": {
+      "order": 15,
+      "parts": "legs",
+      "kit": "loop chair",
+      "manual": false,
+      "avoid": "knee"
+    }
+  },
+  {
+    "id": "wall-heel-rise",
+    "title": "靠墙轻提踵",
+    "en": "Wall-supported heel raises",
+    "kind": "mobility",
+    "gear": "实墙",
+    "gearEn": "Wall",
+    "seconds": 40,
+    "tip": "扶稳墙面，双脚平放。",
+    "tipEn": "Place both hands on the wall. Feet flat.",
+    "host": {
+      "order": 39,
+      "category": "wall",
+      "margin": 8,
+      "equipment": true,
+      "floor": false,
+      "source": "Kent Community Health NHS, heel raises"
+    },
+    "filter": {
+      "order": 16,
+      "parts": "ankles",
+      "kit": "wall",
+      "manual": true,
+      "avoid": "wrist"
+    }
+  },
+  {
+    "id": "band-side-tap",
+    "title": "环带 · 扶墙侧点",
+    "en": "Wall-supported loop side taps",
+    "kind": "strength",
+    "gear": "环形弹力带、实墙、稳固无轮座椅",
+    "gearEn": "Loop band, Wall, Stable seat",
+    "seconds": 48,
+    "tip": "扶好墙，检查环带位置。",
+    "tipEn": "Hold the wall. Check the loop band.",
+    "host": {
+      "order": 40,
+      "category": "band",
+      "margin": 8,
+      "equipment": true,
+      "floor": false,
+      "source": "DynamicHealth NHS, side steps with band"
+    },
+    "filter": {
+      "order": 17,
+      "parts": "legs",
+      "kit": "loop wall chair",
+      "manual": true,
+      "avoid": "knee wrist quiet"
+    }
+  },
+  {
+    "id": "band-seated-open",
+    "title": "长带 · 坐姿舒背",
+    "en": "Seated long-band pull-apart",
+    "kind": "strength",
+    "gear": "长弹力带、稳固无轮座椅",
+    "gearEn": "Long band, Stable seat",
+    "seconds": 48,
+    "tip": "坐稳，双脚踩实地面。",
+    "tipEn": "Sit tall. Keep both feet flat.",
+    "host": {
+      "order": 41,
+      "category": "band",
+      "margin": 8,
+      "equipment": true,
+      "floor": false,
+      "source": "NHS Active Against Cancer, upper back"
+    },
+    "filter": {
+      "order": 18,
+      "parts": "back chest",
+      "kit": "long chair",
+      "manual": true,
+      "avoid": "wrist"
+    }
+  },
+  {
+    "id": "ring-gentle-squeeze-proto",
+    "title": "握力圈轻握与松开",
+    "en": "Grip ring squeeze",
+    "kind": "strength",
+    "gear": "握力圈、稳固无轮座椅",
+    "gearEn": "Grip ring, Stable seat",
+    "seconds": 50,
+    "tip": "手腕摆正，先用左手轻握。",
+    "tipEn": "Keep your wrist straight. Squeeze gently with your left hand.",
+    "host": {
+      "order": 9,
+      "category": "grip",
+      "margin": 10,
+      "equipment": true,
+      "floor": false,
+      "source": "Original grip prototype",
+      "suffix": "（技术样片）"
+    },
+    "filter": {
+      "order": 19,
+      "parts": "hands",
+      "kit": "ring chair",
+      "manual": false,
+      "avoid": "wrist"
+    }
+  },
+  {
+    "id": "wall-pushup-proto",
+    "title": "靠墙俯卧撑",
+    "en": "Wall push-up",
+    "kind": "strength",
+    "gear": "实墙",
+    "gearEn": "Wall",
+    "seconds": 52,
+    "tip": "距实墙一臂站稳。",
+    "tipEn": "Face a solid wall at arm's length.",
+    "host": {
+      "order": 4,
+      "category": "wall",
+      "margin": 10,
+      "equipment": true,
+      "floor": false,
+      "source": "NHS Strength Exercises / Mersey Care",
+      "suffix": "（试制）"
+    },
+    "filter": {
+      "order": 20,
+      "parts": "chest arms",
+      "kit": "wall",
+      "manual": true,
+      "avoid": "wrist"
+    }
+  },
+  {
+    "id": "floor-pushup-modified-proto",
+    "title": "地面改良版俯卧撑",
+    "en": "Kneeling push-up",
+    "kind": "strength",
+    "gear": "地垫",
+    "gearEn": "Mat",
+    "seconds": 63,
+    "tip": "先看跪姿示范，检查脚下软垫。",
+    "tipEn": "Watch the knee push-up first. Check your mat.",
+    "host": {
+      "order": 10,
+      "category": "floor",
+      "margin": 12,
+      "equipment": false,
+      "floor": true,
+      "source": "Mayo Clinic Modified Pushup",
+      "suffix": "（跪姿技术样片）"
+    },
+    "filter": {
+      "order": 21,
+      "parts": "chest arms torso",
+      "kit": "mat",
+      "manual": true,
+      "avoid": "knee wrist back"
+    }
+  },
+  {
+    "id": "floor-pushup-standard-proto",
+    "title": "地面标准版俯卧撑",
+    "en": "Standard push-up",
+    "kind": "strength",
+    "gear": "地垫",
+    "gearEn": "Mat",
+    "seconds": 63,
+    "tip": "先看标准俯卧撑示范，检查软垫。",
+    "tipEn": "Watch the full push-up first. Check your mat.",
+    "host": {
+      "order": 11,
+      "category": "floor",
+      "margin": 12,
+      "equipment": false,
+      "floor": true,
+      "source": "Original floor prototype",
+      "suffix": "（技术样片）"
+    },
+    "filter": {
+      "order": 22,
+      "parts": "chest arms torso",
+      "kit": "mat",
+      "manual": true,
+      "avoid": "wrist back"
+    }
+  },
+  {
+    "id": "standing-pole",
+    "title": "站桩 · 松肩抱圆",
+    "en": "Standing meditation",
+    "kind": "calm",
+    "gear": "无需器械或支撑",
+    "gearEn": "No gear or support",
+    "seconds": 48,
+    "tip": "双脚站稳，向前看，放松双肩。",
+    "tipEn": "Stand steady. Look ahead and relax your shoulders.",
+    "host": {
+      "order": 13,
+      "category": "calm",
+      "margin": 8,
+      "equipment": false,
+      "floor": false,
+      "source": "国家体育总局健身气功管理中心 · 站桩"
+    },
+    "filter": {
+      "order": 23,
+      "parts": "full",
+      "kit": "",
+      "manual": false,
+      "avoid": "knee"
+    }
+  },
+  {
+    "id": "standing-pole-60",
+    "title": "站桩 · 抱圆保持 60 秒",
+    "en": "Standing meditation · 60 s hold",
+    "kind": "calm",
+    "gear": "无需器械或支撑",
+    "gearEn": "No gear or support",
+    "seconds": 82,
+    "tip": "双脚站稳，向前看，放松双肩。",
+    "tipEn": "Stand steady. Look ahead and relax your shoulders.",
+    "host": {
+      "order": 14,
+      "category": "calm",
+      "margin": 8,
+      "equipment": false,
+      "floor": false,
+      "source": "国家体育总局健身气功管理中心 · 站桩"
+    },
+    "filter": {
+      "order": 24,
+      "parts": "full",
+      "kit": "",
+      "manual": true,
+      "avoid": "knee"
+    }
+  },
+  {
+    "id": "standing-pole-90",
+    "title": "站桩 · 抱圆保持 90 秒",
+    "en": "Standing meditation · 90 s hold",
+    "kind": "calm",
+    "gear": "无需器械或支撑",
+    "gearEn": "No gear or support",
+    "seconds": 112,
+    "tip": "双脚站稳，向前看，放松双肩。",
+    "tipEn": "Stand steady. Look ahead and relax your shoulders.",
+    "host": {
+      "order": 15,
+      "category": "calm",
+      "margin": 8,
+      "equipment": false,
+      "floor": false,
+      "source": "国家体育总局健身气功管理中心 · 站桩"
+    },
+    "filter": {
+      "order": 25,
+      "parts": "full",
+      "kit": "",
+      "manual": true,
+      "avoid": "knee"
+    }
+  },
+  {
+    "id": "tai-chi-24",
+    "title": "二十四式太极 · 示意",
+    "en": "Tai Chi · 24 forms",
+    "kind": "calm",
+    "gear": "无需器械或支撑",
+    "gearEn": "No gear or support",
+    "seconds": 212,
+    "tip": "双脚站稳，先看示范，放松呼吸。",
+    "tipEn": "Stand steady. Watch first and breathe gently.",
+    "host": {
+      "order": 12,
+      "category": "calm",
+      "margin": 10,
+      "equipment": false,
+      "floor": false,
+      "source": "北京建筑大学体育部 · 二十四式太极拳动作名称"
+    },
+    "filter": {
+      "order": 26,
+      "parts": "full",
+      "kit": "",
+      "manual": false,
+      "avoid": "knee back"
+    }
+  },
+  {
+    "id": "baduanjin",
+    "title": "八段锦 · 八式连贯示意",
+    "en": "Baduanjin · Eight Brocades",
+    "kind": "calm",
+    "gear": "无需器械或支撑",
+    "gearEn": "No gear or support",
+    "seconds": 156,
+    "tip": "双脚站稳，松肩，双手抱圆。",
+    "tipEn": "Stand steady. Soften the shoulders and round your arms.",
+    "host": {
+      "order": 16,
+      "category": "calm",
+      "margin": 8,
+      "equipment": false,
+      "floor": false,
+      "source": "国家体育总局健身气功管理中心、盘锦市卫生健康委员会 · 八段锦动作分解"
+    },
+    "filter": {
+      "order": 27,
+      "parts": "full back legs torso arms",
+      "kit": "",
+      "manual": false,
+      "avoid": "knee back"
+    }
+  },
+  {
+    "id": "baduanjin-full",
+    "title": "八段锦 · 完整次数",
+    "en": "Baduanjin · Full counts",
+    "kind": "calm",
+    "gear": "无需器械或支撑",
+    "gearEn": "No gear or support",
+    "seconds": 500,
+    "tip": "双脚站稳，松肩，双手抱圆。",
+    "tipEn": "Stand steady. Soften the shoulders and round your arms.",
+    "host": {
+      "order": 17,
+      "category": "calm",
+      "margin": 8,
+      "equipment": false,
+      "floor": false,
+      "source": "国家体育总局健身气功管理中心 · 八段锦每式次数"
+    },
+    "filter": {
+      "order": 28,
+      "parts": "full back legs torso arms",
+      "kit": "",
+      "manual": true,
+      "avoid": "knee back"
+    }
+  },
+  {
+    "id": "stand-side-tap",
+    "title": "站姿交替侧点",
+    "en": "Side toe taps",
+    "kind": "cardio",
+    "gear": "无需器械或支撑",
+    "gearEn": "No gear or support",
+    "seconds": 32,
+    "tip": "站稳，侧点收回。",
+    "tipEn": "Steady. Tap sideways.",
+    "host": {
+      "order": 26,
+      "category": "standing",
+      "margin": 8,
+      "equipment": false,
+      "floor": false,
+      "source": "Royal Papworth NHS, Side taps"
+    },
+    "filter": {
+      "order": 29,
+      "parts": "legs full",
+      "kit": "",
+      "manual": false,
+      "avoid": "knee quiet"
+    }
+  },
+  {
+    "id": "stand-heel-tap",
+    "title": "站姿交替点跟",
+    "en": "Alternating heel taps",
+    "kind": "cardio",
+    "gear": "无需器械或支撑",
+    "gearEn": "No gear or support",
+    "seconds": 32,
+    "tip": "脚跟向前轻点。",
+    "tipEn": "Tap heels ahead.",
+    "host": {
+      "order": 27,
+      "category": "standing",
+      "margin": 8,
+      "equipment": false,
+      "floor": false,
+      "source": "NHS, Heel digs"
+    },
+    "filter": {
+      "order": 30,
+      "parts": "legs ankles",
+      "kit": "",
+      "manual": false,
+      "avoid": "knee quiet"
+    }
+  },
+  {
+    "id": "seated-rhythm",
+    "title": "坐姿节奏踏步",
+    "en": "Seated rhythm march",
+    "kind": "cardio",
+    "gear": "稳固无轮座椅",
+    "gearEn": "Stable seat",
+    "seconds": 32,
+    "tip": "坐稳，交替摆臂。",
+    "tipEn": "Sit tall. Swing arms.",
+    "host": {
+      "order": 28,
+      "category": "seated",
+      "margin": 8,
+      "equipment": false,
+      "floor": false,
+      "source": "Gloucestershire Hospitals NHS, seated marching"
+    },
+    "filter": {
+      "order": 31,
+      "parts": "legs",
+      "kit": "chair",
+      "manual": false,
+      "avoid": "knee"
+    }
+  },
+  {
+    "id": "seated-wrist-flex",
+    "title": "坐姿手腕轻屈伸",
+    "en": "Gentle wrist bends",
+    "kind": "mobility",
+    "gear": "稳固无轮座椅",
+    "gearEn": "Stable seat",
+    "seconds": 32,
+    "tip": "前臂稳，手腕动。",
+    "tipEn": "Keep forearms still.",
+    "host": {
+      "order": 29,
+      "category": "seated",
+      "margin": 8,
+      "equipment": false,
+      "floor": false,
+      "source": "Leeds Teaching Hospitals NHS, Wrist exercises"
+    },
+    "filter": {
+      "order": 32,
+      "parts": "hands arms",
+      "kit": "chair",
+      "manual": false,
+      "avoid": "wrist"
+    }
+  },
+  {
+    "id": "stand-scapula",
+    "title": "站姿肩胛轻收",
+    "en": "Shoulder blade squeeze",
+    "kind": "mobility",
+    "gear": "无需器械或支撑",
+    "gearEn": "No gear or support",
+    "seconds": 32,
+    "tip": "沉肩，肩胛轻收。",
+    "tipEn": "Shoulders down. Draw back.",
+    "host": {
+      "order": 30,
+      "category": "standing",
+      "margin": 8,
+      "equipment": false,
+      "floor": false,
+      "source": "NHS DynamicHealth, Shoulder pain"
+    },
+    "filter": {
+      "order": 33,
+      "parts": "back",
+      "kit": "",
+      "manual": false
+    }
+  },
+  {
+    "id": "seated-forearm",
+    "title": "坐姿前臂翻转",
+    "en": "Forearm rotations",
+    "kind": "mobility",
+    "gear": "稳固无轮座椅",
+    "gearEn": "Stable seat",
+    "seconds": 32,
+    "tip": "屈肘，翻转掌心。",
+    "tipEn": "Elbows bent. Turn palms.",
+    "host": {
+      "order": 31,
+      "category": "seated",
+      "margin": 8,
+      "equipment": false,
+      "floor": false,
+      "source": "Leeds Teaching Hospitals NHS, Forearm rotations"
+    },
+    "filter": {
+      "order": 34,
+      "parts": "arms",
+      "kit": "chair",
+      "manual": false,
+      "avoid": "wrist"
+    }
+  },
+  {
+    "id": "band-curl",
+    "title": "长带 · 坐姿弯举",
+    "en": "Seated band curl",
+    "kind": "strength",
+    "gear": "长弹力带、稳固无轮座椅",
+    "gearEn": "Long band, Stable seat",
+    "seconds": 48,
+    "tip": "双脚踩稳，肘贴身。",
+    "tipEn": "Feet firm. Elbows tucked.",
+    "host": {
+      "order": 42,
+      "category": "band",
+      "margin": 8,
+      "equipment": true,
+      "floor": false,
+      "source": "Manitoba Renal Program, resistance bands / BHF, biceps curl"
+    },
+    "filter": {
+      "order": 35,
+      "parts": "arms",
+      "kit": "long chair",
+      "manual": true,
+      "avoid": "wrist"
+    }
+  },
+  {
+    "id": "band-front-raise",
+    "title": "长带 · 坐姿前举",
+    "en": "Seated band front raise",
+    "kind": "strength",
+    "gear": "长弹力带、稳固无轮座椅",
+    "gearEn": "Long band, Stable seat",
+    "seconds": 48,
+    "tip": "踩稳长带，放松肩。",
+    "tipEn": "Pin the band under both feet. Relax your shoulders.",
+    "host": {
+      "order": 43,
+      "category": "band",
+      "margin": 8,
+      "equipment": true,
+      "floor": false,
+      "source": "MD Anderson, front raise / NCHPAD seated adaptation"
+    },
+    "filter": {
+      "order": 36,
+      "parts": "chest back arms",
+      "kit": "long chair",
+      "manual": true,
+      "avoid": "wrist"
+    }
+  },
+  {
+    "id": "band-lateral-raise",
+    "title": "长带 · 坐姿侧举",
+    "en": "Seated band lateral raise",
+    "kind": "strength",
+    "gear": "长弹力带、稳固无轮座椅",
+    "gearEn": "Long band, Stable seat",
+    "seconds": 48,
+    "tip": "双脚踩稳，肘微屈。",
+    "tipEn": "Feet firmly planted. Elbows soft.",
+    "host": {
+      "order": 44,
+      "category": "band",
+      "margin": 8,
+      "equipment": true,
+      "floor": false,
+      "source": "Alabama Cooperative Extension / NCHPAD seated adaptation"
+    },
+    "filter": {
+      "order": 37,
+      "parts": "back arms",
+      "kit": "long chair",
+      "manual": true,
+      "avoid": "wrist"
+    }
+  },
+  {
+    "id": "band-knee-extend",
+    "title": "环带 · 坐姿伸膝",
+    "en": "Seated loop knee extension",
+    "kind": "strength",
+    "gear": "环形弹力带、稳固无轮座椅",
+    "gearEn": "Loop band, Stable seat",
+    "seconds": 48,
+    "tip": "坐稳，环带在踝上。",
+    "tipEn": "Sit tall. Loop above your ankles.",
+    "host": {
+      "order": 45,
+      "category": "band",
+      "margin": 8,
+      "equipment": true,
+      "floor": false,
+      "source": "Alberta Hip and Knee Clinic, resisted knee extension"
+    },
+    "filter": {
+      "order": 38,
+      "parts": "legs",
+      "kit": "loop chair",
+      "manual": true,
+      "avoid": "knee"
+    }
+  },
+  {
+    "id": "band-march",
+    "title": "环带 · 坐姿抬膝",
+    "en": "Seated loop march",
+    "kind": "strength",
+    "gear": "环形弹力带、稳固无轮座椅",
+    "gearEn": "Loop band, Stable seat",
+    "seconds": 48,
+    "tip": "坐稳，环带在膝上。",
+    "tipEn": "Sit tall. Loop above your knees.",
+    "host": {
+      "order": 46,
+      "category": "band",
+      "margin": 8,
+      "equipment": true,
+      "floor": false,
+      "source": "National Association for Continence, seated marching with elastic band"
+    },
+    "filter": {
+      "order": 39,
+      "parts": "legs torso",
+      "kit": "loop chair",
+      "manual": true,
+      "avoid": "knee quiet"
+    }
+  },
+  {
+    "id": "band-hip-back",
+    "title": "环带 · 扶墙后伸",
+    "en": "Wall-supported loop hip extension",
+    "kind": "strength",
+    "gear": "环形弹力带、实墙、稳固无轮座椅",
+    "gearEn": "Loop band, Wall, Stable seat",
+    "seconds": 48,
+    "tip": "扶稳墙，腰背平直。",
+    "tipEn": "Hands on the wall. Back neutral.",
+    "host": {
+      "order": 47,
+      "category": "band",
+      "margin": 8,
+      "equipment": true,
+      "floor": false,
+      "source": "Allina Health, standing hip extension / Prehab, wall support"
+    },
+    "filter": {
+      "order": 40,
+      "parts": "legs",
+      "kit": "loop wall chair",
+      "manual": true,
+      "avoid": "wrist back"
+    }
+  },
+  {
+    "id": "stand-quick-step",
+    "title": "原地小步",
+    "en": "Small steps in place",
+    "kind": "cardio",
+    "gear": "脚下无障碍",
+    "gearEn": "Clear floor",
+    "seconds": 48,
+    "tip": "原地小步，脚下留空。",
+    "tipEn": "Small steps. Clear the floor.",
+    "host": {
+      "order": 32,
+      "category": "practice",
+      "margin": 4,
+      "equipment": false,
+      "floor": false,
+      "source": "NHS · warming up / marching"
+    },
+    "filter": {
+      "order": 41,
+      "parts": "legs full",
+      "kit": "",
+      "manual": true,
+      "label": "Small marching steps",
+      "avoid": "knee quiet",
+      "gearKey": "free clear"
+    }
+  },
+  {
+    "id": "stand-step-touch",
+    "title": "低冲击侧并步",
+    "en": "Step touch",
+    "kind": "cardio",
+    "gear": "两侧留出空间",
+    "gearEn": "Clear space on both sides",
+    "seconds": 48,
+    "tip": "侧并步，先看两边。",
+    "tipEn": "Check both sides first.",
+    "host": {
+      "order": 33,
+      "category": "practice",
+      "margin": 4,
+      "equipment": false,
+      "floor": false,
+      "source": "NHS · sideways walking"
+    },
+    "filter": {
+      "order": 42,
+      "parts": "legs full",
+      "kit": "",
+      "manual": true,
+      "label": "Low-impact side step",
+      "avoid": "knee quiet",
+      "gearKey": "free sides"
+    }
+  },
+  {
+    "id": "stand-mini-squat",
+    "title": "浅幅屈膝",
+    "en": "Shallow knee bend",
+    "kind": "strength",
+    "gear": "平稳地面",
+    "gearEn": "Stable floor",
+    "seconds": 48,
+    "tip": "浅幅屈膝，先站稳。",
+    "tipEn": "Stand steady. Small bend.",
+    "host": {
+      "order": 34,
+      "category": "practice",
+      "margin": 4,
+      "equipment": false,
+      "floor": false,
+      "source": "Royal National Orthopaedic Hospital · mini squat"
+    },
+    "filter": {
+      "order": 43,
+      "parts": "legs torso",
+      "kit": "",
+      "manual": true,
+      "label": "Shallow squat",
+      "avoid": "knee",
+      "gearKey": "free stable"
+    }
+  },
+  {
+    "id": "stand-palm-press",
+    "title": "徒手静力推掌",
+    "en": "Palm press",
+    "kind": "strength",
+    "gear": "无需器械或支撑",
+    "gearEn": "No gear or support",
+    "seconds": 48,
+    "tip": "掌心相对，肩膀放松。",
+    "tipEn": "Palms together. Relax shoulders.",
+    "host": {
+      "order": 35,
+      "category": "practice",
+      "margin": 4,
+      "equipment": false,
+      "floor": false,
+      "source": "Forestime · original standing palm press demonstration"
+    },
+    "filter": {
+      "order": 44,
+      "parts": "chest arms",
+      "kit": "",
+      "manual": true,
+      "label": "Isometric palm press",
+      "avoid": "wrist"
+    }
+  },
+  {
+    "id": "band-chest-press",
+    "title": "长带 · 坐姿推胸",
+    "en": "Seated band chest press",
+    "kind": "strength",
+    "gear": "长弹力带、稳固无轮座椅",
+    "gearEn": "Long band, stable seat",
+    "seconds": 48,
+    "tip": "长带过上背，避开颈部。",
+    "tipEn": "Band on upper back, below neck.",
+    "host": {
+      "order": 36,
+      "category": "band",
+      "margin": 4,
+      "equipment": true,
+      "floor": false,
+      "source": "BHF · seated chest press"
+    },
+    "filter": {
+      "order": 45,
+      "parts": "chest arms",
+      "kit": "long chair",
+      "manual": true,
+      "avoid": "wrist"
+    }
+  },
+  {
+    "id": "band-triceps",
+    "title": "长带 · 坐姿单臂伸肘",
+    "en": "Seated single-arm extension",
+    "kind": "strength",
+    "gear": "长弹力带、稳固无轮座椅",
+    "gearEn": "Long band, stable seat",
+    "seconds": 48,
+    "tip": "坐稳，带子按在大腿上。",
+    "tipEn": "Sit steady. Hold band on thigh.",
+    "host": {
+      "order": 37,
+      "category": "band",
+      "margin": 4,
+      "equipment": true,
+      "floor": false,
+      "source": "BHF · triceps extension"
+    },
+    "filter": {
+      "order": 46,
+      "parts": "arms",
+      "kit": "long chair",
+      "manual": true,
+      "label": "Seated single-arm triceps extension",
+      "avoid": "wrist"
+    }
+  },
+  {
+    "id": "band-loop-step",
+    "title": "环带 · 侧向小步",
+    "en": "Loop band side steps",
+    "kind": "strength",
+    "gear": "环形弹力带、稳固无轮座椅、侧向空间",
+    "gearEn": "Loop band, stable seat and clear space",
+    "seconds": 48,
+    "tip": "环带在膝上，先站稳。",
+    "tipEn": "Band above knees. Stand steady.",
+    "host": {
+      "order": 38,
+      "category": "band",
+      "margin": 4,
+      "equipment": true,
+      "floor": false,
+      "source": "Worcestershire Acute Hospitals NHS · lateral band walk"
+    },
+    "filter": {
+      "order": 47,
+      "parts": "legs full",
+      "kit": "loop chair",
+      "manual": true,
+      "label": "Lateral band walk",
+      "avoid": "knee quiet",
+      "gearKey": "loop chair sides"
+    }
+  }
+]

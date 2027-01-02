@@ -16,7 +16,9 @@ namespace Forestime
         static readonly string[] ProfileFiles = {
             "state.json", "three-lines.json", "home-state.json", "mimo-key.dpapi", "nutstore-password.dpapi",
             "rest-speech.protected", "rest-mimo-pack.protected", "yearbook-local.dat", "sage-paths.dpapi",
-            "sage-voices.protected", "instance.lock", "community-device.dpapi", Marker
+            "sage-voices.protected", "deepseek-key.dpapi", "router-text.dpapi",
+            "community-labs.dpapi", "coach-library.protected", "look-away.protected",
+            "active.protected", "walk-render.protected", "instance.lock", "community-device.dpapi", Marker
         };
 
         static bool Same(string a, string b) { return String.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
@@ -48,7 +50,7 @@ namespace Forestime
                     throw new IOException("请使用非重定向的本地目录。");
                 if (File.Exists(Path.Combine(at.FullName, WebMarker)))
                     throw new IOException("此目录已由浏览器版使用。");
-                if (Same(at.FullName, Path.GetDirectoryName(dir)) && ProfileFiles.Any(f => File.Exists(Path.Combine(at.FullName, f))))
+                if (!Same(at.FullName, dir) && ProfileFiles.Any(f => File.Exists(Path.Combine(at.FullName, f))))
                     throw new IOException("不能在已有用户资料下建立第二份数据目录。");
             }
         }
@@ -95,7 +97,9 @@ namespace Forestime
                     throw new IOException("不兼容的数据目录。");
                 return;
             }
-            // v1.39 标准与便携目录此前没有标记。只添加归属标记，不修改原有文件。
+            // A folder containing unclaimed data must be imported through an explicit preview.
+            if (Directory.EnumerateFileSystemEntries(directory).Any())
+                throw new IOException("此目录已有未标记资料，请改用空目录并手动导入。");
             LocalFiles.Atomic(marker, LocalFiles.Utf8.GetBytes(Stamp));
         }
     }

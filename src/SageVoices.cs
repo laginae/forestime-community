@@ -19,28 +19,31 @@ namespace Forestime
     [DataContract]
     internal sealed class SageVoiceOptions
     {
-        [DataMember] internal int Schema = 1;
+        const int VoiceSchema=2, LegacyCount=4;
+        [DataMember] internal int Schema = VoiceSchema;
         [DataMember] internal string[] Zh = (string[])SageMimo.Presets.Clone();
         [DataMember] internal string[] En = (string[])SageMimo.Presets.Clone();
         [DataMember] internal string PrivateKey = "";
         [DataMember] internal bool ShareRestKey = true;
         internal static readonly string[] Mandarin = {"zh-CN-Bo","zh-CN-Wei","zh-CN-Mei","zh-CN-Lan"};
         internal static readonly string[] English = {"en-GB-Emily","en-GB-Harry","en-US-Grant","en-US-Ethan","en-US-Harper","en-US-Olivia"};
-        internal static readonly string[] NamesZh = {"惠能","王阳明","斯宾诺莎","罗素"};
-        internal static readonly string[] NamesEn = {"Huineng","Wang Yangming","Spinoza","Russell"};
-        internal static readonly string[] StyleZh = {"安静舒缓","清朗笃定","理性温和","明晰风趣"};
-        internal static readonly string[] StyleEn = {"Contemplative","Resolute","Reflective","Wry"};
+        internal static readonly string[] NamesZh = {"惠能","王阳明","斯宾诺莎","罗素","康德"};
+        internal static readonly string[] NamesEn = {"Huineng","Wang Yangming","Spinoza","Russell","Kant"};
+        internal static readonly string[] StyleZh = {"安静舒缓","清朗笃定","理性温和","明晰风趣","严谨从容"};
+        internal static readonly string[] StyleEn = {"Contemplative","Resolute","Reflective","Wry","Measured"};
         internal static readonly string[] TestZh = {
             "山风吹过，先歇一息，再看眼前这件事。",
             "把心中所想，落在今天能做的一小步上。",
             "若能看清这份感受的来由，我们就多了一点自由。",
-            "不妨换个角度，看看有没有另一种解释。"
+            "不妨换个角度，看看有没有另一种解释。",
+            "读到你的来信，我想问，如果人人都这样做，你还会赞同这条准则吗？"
         };
         internal static readonly string[] TestEn = {
             "Let the breeze pass. Take a breath and return to the moment.",
             "Choose one small step you can take today.",
             "Understanding what caused a feeling can give us room to act.",
-            "What evidence would make us reconsider that conclusion?"
+            "What evidence would make us reconsider that conclusion?",
+            "Your letter raises a question. Would you still choose this rule if everyone followed it?"
         };
         internal static string[] All(bool english)
         {
@@ -62,24 +65,44 @@ namespace Forestime
             return (english?En:Zh)[who];
         }
         static string Filename(string dir){return Path.Combine(dir,"sage-voices.protected");}
-        static bool Valid(string[] codes,bool english){return codes!=null&&codes.Length==4&&codes.All(code=>All(english).Contains(code));}
+        static bool Valid(string[] codes,bool english,int count)
+        {
+            if(codes==null||codes.Length!=count)return false;
+            var allowed=All(english);
+            return codes.All(code=>allowed.Contains(code));
+        }
         internal static bool KeyOK(string key)
         {
             return !String.IsNullOrWhiteSpace(key)&&SpeechChoices.Check(new SpeechChoices {Key=key})==null;
         }
-        bool Valid(){return Schema==1&&Valid(Zh,false)&&Valid(En,true)&&PrivateKey!=null&&(PrivateKey==""||KeyOK(PrivateKey));}
+        bool Valid()
+        {
+            int count=Schema==1?LegacyCount:SagePaths.Count;
+            return (Schema==1||Schema==VoiceSchema)&&Valid(Zh,false,count)&&Valid(En,true,count)&&
+                PrivateKey!=null&&(PrivateKey==""||KeyOK(PrivateKey));
+        }
         internal static SageVoiceOptions Load(string dir)
         {
             string file=Filename(dir);
             if(!File.Exists(file))return new SageVoiceOptions();
             var result=LocalFiles.Parse<SageVoiceOptions>(LocalFiles.ReadSecret(file));
             if(result==null||!result.Valid())throw new InvalidDataException();
+            // 旧版两组必须恰好各四项。只在内存中补默认值，用户按保存时才替换原文件。
+            if(result.Schema==1){
+                result.Zh=result.Zh.Concat(SageMimo.Presets.Skip(LegacyCount)).ToArray();
+                result.En=result.En.Concat(SageMimo.Presets.Skip(LegacyCount)).ToArray();
+                result.Schema=VoiceSchema;
+                if(!result.Valid())throw new InvalidDataException();
+            }
             return result;
         }
         internal bool Save(string dir)
         {
-            if(!Valid())return false;
-            try{LocalFiles.SaveSecret(Filename(dir),LocalFiles.Json(this));return true;}
+            if(Schema!=VoiceSchema||!Valid())return false;
+            try{
+                if(File.Exists(Filename(dir)))Load(dir);
+                LocalFiles.SaveSecret(Filename(dir),LocalFiles.Json(this));return true;
+            }
             catch{return false;}
         }
         internal SageVoiceOptions Copy()
@@ -91,6 +114,11 @@ namespace Forestime
         internal static string Translate(string message)
         {
             if(String.IsNullOrEmpty(message))return "";
+            if(message.StartsWith("将发送问题及最近三轮问答"))return "Your question and up to three recent turns go to the selected text service. Transcription uses MiMo with confirmation. Fees may apply.";
+            if(message.StartsWith("请在「AI 工作总结 → 连接设置」配置文本服务")||message.StartsWith("请先在 AI 工作总结的连接设置中配置文本服务"))
+                return "Choose a text provider in AI reports → Connection & timing, or read offline.";
+            if(message.StartsWith("语音转写需单独配置")||message=="Transcription requires a MiMo key.")return "Transcription requires a separate MiMo key.";
+            if(message.StartsWith("文本服务已更改"))return "The text provider changed. Reopen this residence to continue.";
             if(message.StartsWith("MiMo 已配置"))return "MiMo is set up. Check the text before sending.";
             if(message.StartsWith("未配置 MiMo"))return "Add your MiMo key in AI reports → Connection. Offline reading is still available.";
             if(message.StartsWith("MiMo 未接受密钥"))return "MiMo declined the key or model access. Check Connection in AI reports.";
@@ -134,8 +162,19 @@ namespace Forestime
     {
         internal const string Model="microsoft/mai-voice-2.1-flash";
         internal const string Endpoint="https://openrouter.ai/api/v1/audio/speech";
+        // 仅共享语音连接，授权头和正文只属于各自请求。离线使用时不创建客户端。
+        static readonly Lazy<HttpClient> Shared = new Lazy<HttpClient>(() =>
+            CreateClient(new HttpClientHandler { AllowAutoRedirect=false, UseCookies=false }));
+        static HttpClient CreateClient(HttpMessageHandler handler)
+        {
+            return new HttpClient(handler) {
+                Timeout=TimeSpan.FromSeconds(35),
+                MaxResponseContentBufferSize=90*48000
+            };
+        }
         internal static async Task<byte[]> SpeakAsync(string key,string voice,string text,bool english,CancellationToken token,HttpMessageHandler mock=null)
         {
+            MimoClient.CheckInput(text,key);
             if(!SageVoiceOptions.KeyOK(key))throw new MimoProblem(english?"OpenRouter key required. Open voice settings.":"OpenRouter 缺少密钥，请在音色设置中填写。");
             if(!SageVoiceOptions.Router(voice)||String.IsNullOrWhiteSpace(text)||text.Length>160)throw new InvalidDataException();
             var data=new JavaScriptSerializer().Serialize(new {
@@ -143,11 +182,15 @@ namespace Forestime
                 provider=new{data_collection="deny",zdr=true}
             });
             token.ThrowIfCancellationRequested();
-            using(var client=new HttpClient(mock??new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}))
+            if(mock==null)return await SendVoice(Shared.Value,key,data,english,token).ConfigureAwait(false);
+            using(var testClient=CreateClient(mock))
+                return await SendVoice(testClient,key,data,english,token).ConfigureAwait(false);
+        }
+
+        static async Task<byte[]> SendVoice(HttpClient client,string key,string data,bool english,CancellationToken token)
+        {
             using(var req=new HttpRequestMessage(HttpMethod.Post,Endpoint))
             {
-                client.Timeout=TimeSpan.FromSeconds(35);
-                client.MaxResponseContentBufferSize=90*48000;
                 req.Headers.Authorization=new AuthenticationHeaderValue("Bearer",key);
                 req.Content=new StringContent(data,Encoding.UTF8,"application/json");
                 try{
@@ -185,7 +228,7 @@ namespace Forestime
         {
             get{
                 if(sageVoices==null)try{sageVoices=SageVoiceOptions.Load(store.DirectoryPath);}
-                catch{sageVoices=new SageVoiceOptions();sageVoiceReadFailure=true;}
+                catch{sageVoices=new SageVoiceOptions{ShareRestKey=false};sageVoiceReadFailure=true;}
                 return sageVoices;
             }
         }
@@ -210,6 +253,7 @@ namespace Forestime
             if(reminder!=null||speechReminder||duePane!=null||engine.IsBreak&&engine.IsActive&&engine.Remaining(DateTime.UtcNow)<=1600){
                 pane.Status.Text=en?"Please finish the reminder first.":"请先处理提醒，再试听。";return;
             }
+            if(MeetingQuiet){pane.Status.Text=en?"End quiet time before playing a sample.":"请先退出免打扰再试听。";return;}
             if(voicePreview!=null){pane.Status.Text=en?"Stop the current sample before trying another.":"请先停止当前试听，再试另一种声音。";return;}
             if(sageConversation!=null&&sageConversation.HasVoiceOperation)sageConversation.Interrupt();
             if(restSpeech!=null)restSpeech.Stop();
@@ -222,7 +266,7 @@ namespace Forestime
                 using(var api=new SageMimo(digestKey.Read))wav=await ReadSageText(choices,index,english,sample,api,operation.Token);
                 try
                 {
-                    if(voicePreview!=operation||pane!=sageVoicesPane||disposed||exiting)return;
+                    if(voicePreview!=operation||pane!=sageVoicesPane||disposed||exiting||MeetingQuiet)return;
                     previewPlayer=new SageVoiceAudio();
                     previewPlayer.Play(wav,delegate{
                         if(operation!=voicePreview)return;
@@ -246,7 +290,7 @@ namespace Forestime
             bool en=LanguageEnglish;
             if(sageConversation!=null&&sageConversation.HasVoiceOperation)sageConversation.Interrupt();
             var state=SavedVoices.Copy();
-            var pane=sageVoicesPane=new ToolPane(window,en?"Voices in the grove":"林间问道 · 人物音色",585,en?591:570);
+            var pane=sageVoicesPane=new ToolPane(window,en?"Voices in the grove":"林间问道 · 人物音色",596,en?659:634);
             var w=pane.View;w.Name="SageVoiceWindow";EnableDialogEscapeClose(pane);
             if(owner!=null&&owner.IsVisible){w.Owner=owner;w.WindowStartupLocation=WindowStartupLocation.CenterOwner;}
             var row=ToolPane.Row(pane.Body);
@@ -256,8 +300,8 @@ namespace Forestime
             var helper=ToolPane.Label("",false);
             pane.Body.Children.Add(helper);
             int language=locale.SelectedIndex;
-            var picks=new ComboBox[4];
-            var previews=new Button[4];
+            var picks=new ComboBox[SagePaths.Count];
+            var previews=new Button[picks.Length];
             var grid=new Grid{Margin=new Thickness(0,6,0,6)};
             grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(en?143:106)});
             grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
@@ -266,12 +310,13 @@ namespace Forestime
             bool loading=false;
             var names=en?SageVoiceOptions.NamesEn:SageVoiceOptions.NamesZh;
             var styles=en?SageVoiceOptions.StyleEn:SageVoiceOptions.StyleZh;
-            for(int i=0;i<4;i++)
+            for(int i=0;i<picks.Length;i++)
             {
                 grid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
                 var card=new StackPanel{Margin=new Thickness(4,0,3,2)};
                 var title=ToolPane.Label(names[i],true);
                 var tone=ToolPane.Label(styles[i],false);
+                if(i==4)title.ToolTip=en?"Starry Study · Kant correspondence · contemporary replies":"星穹书斋 · 康德通信 · 现代拟答";
                 title.Margin=new Thickness(0,3,0,0);tone.Margin=new Thickness(0,0,0,2);
                 card.Children.Add(title);card.Children.Add(tone);Grid.SetRow(card,i);grid.Children.Add(card);
                 var c=picks[i]=new ComboBox{Name="VoiceChoice"+i,Height=33,Margin=new Thickness(0,4,7,4),VerticalAlignment=VerticalAlignment.Center};
@@ -306,18 +351,19 @@ namespace Forestime
                 forget.IsEnabled=state.PrivateKey!="";
                 if(shared)hint.Text=String.IsNullOrEmpty(Speech.Choices.Key)?
                     (en?"No shared key. Uncheck to enter a separate OpenRouter key.":"尚未保存共享密钥。取消勾选可单独填写 OpenRouter 密钥。"):
-                    (en?"A shared key is available. No credentials are read from Obsidian.":"已找到共享密钥。不会读取 Obsidian 中的密钥。");
+                    (en?"A shared key is available. Only Community settings are used.":"已找到共享密钥。只读取社区版设置。");
                 else hint.Text=String.IsNullOrEmpty(state.PrivateKey)?
-                    (en?"Enter your own OpenRouter API key. No Obsidian credentials are read.":"请填写自己的 OpenRouter API Key。不会读取 Obsidian 中的密钥。"):
+                    (en?"Enter your own OpenRouter API key. Only Community settings are used.":"请填写自己的 OpenRouter API Key。只读取社区版设置。"):
                     (en?"Separate key saved. Leave blank to keep it or enter a replacement.":"已有独立密钥。留空保留，输入新值则替换。");
             };
             Action load=delegate{
                 loading=true;
                 language=locale.SelectedIndex;
-                helper.Text=language==1 ? (en?"For English replies. Select Emily or Harry for UK English.":"此组用于英文回答。英式英语可选 Emily 或 Harry。"):
-                    (en?"For Mandarin replies and the wall inscription. Switch sets for Emily.":"此组用于中文回答与禅壁原文。切换至英文组可选 Emily。");
+                helper.Text=language==1 ? (en?"English readings. Emily and Harry use UK English.":"此组用于英文回答。英式英语可选 Emily 或 Harry。"):
+                    (en?"Mandarin readings and the wall inscription.":"此组用于中文回答与禅壁原文。");
+                helper.Text+=en?" These voices read modern replies without imitating the historical figures.":" 问道答复为现代拟答，使用预置音色，不模仿人物原声。";
                 var codes=SageVoiceOptions.All(language==1);
-                for(int i=0;i<4;i++){
+                for(int i=0;i<picks.Length;i++){
                     picks[i].ItemsSource=codes.Select(v=>SageVoiceOptions.Label(v,en)).ToArray();
                     picks[i].SelectedIndex=Array.IndexOf(codes,state.Selected(i,language==1));
                     previews[i].ToolTip=(language==1?SageVoiceOptions.TestEn:SageVoiceOptions.TestZh)[i];
@@ -329,7 +375,7 @@ namespace Forestime
             key.PasswordChanged+=delegate{edited();};
             locale.SelectionChanged+=delegate{if(locale.SelectedIndex>=0){edited();load();}};
             reset.Click+=delegate{
-                edited();Array.Copy(SageMimo.Presets,language==0?state.Zh:state.En,4);
+                edited();Array.Copy(SageMimo.Presets,language==0?state.Zh:state.En,picks.Length);
                 load();pane.Status.Text=en?"Default voices selected. Save to apply.":"已恢复此组默认音色，保存后生效。";
             };
             forget.Click+=delegate{
@@ -345,7 +391,7 @@ namespace Forestime
                 }
                 return next;
             };
-            for(int i=0;i<4;i++){
+            for(int i=0;i<picks.Length;i++){
                 int index=i;
                 picks[i].SelectionChanged+=delegate{
                     if(loading||picks[index].SelectedIndex<0)return;
@@ -356,7 +402,8 @@ namespace Forestime
                     if(next!=null)PlayVoiceSample(pane,next,index,language==1);
                 };
             }
-            pane.Button(pane.Actions,en?"Save":"保存",delegate{
+            var save=pane.Button(pane.Actions,en?"Save":"保存",delegate{
+                if(sageVoiceReadFailure)return;
                 var next=read();if(next==null)return;
                 CancelVoicePreview();
                 if(!next.Save(store.DirectoryPath)){pane.Status.Text=en?"Could not save voices on this computer.":"无法保存音色，请检查本机数据目录。";return;}
@@ -367,7 +414,11 @@ namespace Forestime
             pane.Button(pane.Actions,en?"Stop preview":"停止试听",delegate{CancelVoicePreview();pane.Status.Text=en?"Preview stopped.":"试听已停止。";},false);
             pane.Button(pane.Actions,en?"Close":"关闭",w.Close,false);
             load();updateKey();
-            if(sageVoiceReadFailure)pane.Status.Text=en?"Previous voice settings could not be read. Saving replaces the local file.":"无法读取原有音色设置。再次保存会替换原文件。";
+            save.Name="SaveSageVoices";reset.Name="ResetSageVoices";
+            if(sageVoiceReadFailure){
+                save.IsEnabled=false;pane.Body.IsEnabled=false;
+                pane.Status.Text=en?"Voice settings could not be read. The original file is protected. Check your Windows account and restart Forestime.":"音色设置读取失败，原文件已保护。请检查 Windows 账户和数据目录后重启森时。";
+            }
             w.Closed+=delegate{
                 CancelVoicePreview();key.Clear();
                 if(sageVoicesPane==pane)sageVoicesPane=null;

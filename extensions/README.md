@@ -1,10 +1,16 @@
+# Forestime Community · Extension studio
+
+社区异境和桌宠只接受受限数据。双击「异境创作台.html」可在本机创建地图。导入前查看作者、标题和文字内容，不写个人资料。请不要把可执行文件、脚本、网页、网络地址或真实用户记录当作场景提交。
+
+Version 2 adds a short author label, a material (jade, lacquer or porcelain), moon gates, bamboo and lotus. A world may contain up to 64 objects, 1–8 labels and 12 large objects. The version 2 budget is 160 points. No executable plugins, external imports or arbitrary URLs are loaded. See worlds/moon.json and run python tools/check_examples.py.
+
 # 为森时做一处异境，或画一只桌宠
 
 先把两个示例放进应用试试。用 UTF-8 保存文件，改名后仍保留 .json 扩展名。只要分享一个数据文件就够了。请勿上传运行目录、密钥、真实笔记、存档或个人跟练标记。
 
 ## 安装与试用
 
-可以在本机浏览器打开源码中的 [扩展工坊](../tools/扩展工坊.html)，拖动景物、调整地标顺序、预览外观后导出。Windows 绿色版和离线浏览器包附带示例，工坊随社区版源码提供。
+可以在本机浏览器打开源码中的 扩展工坊（`tools/扩展工坊.html`），拖动景物、调整地标顺序、预览外观后导出。Windows 绿色版和离线浏览器包附带示例，工坊随社区版源码提供。
 
 | 类型 | 示例 | 入口 | 适用范围 |
 |---|---|---|---|

@@ -1,0 +1,51 @@
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Desktop SDK build. Keep the portable release on .NET Framework 4.8. -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>Forestime</AssemblyName>
+    <UseWPF>true</UseWPF>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableDefaultNoneItems>false</EnableDefaultNoneItems>
+    <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
+    <DefaultItemExcludes>$(DefaultItemExcludes);qa/**;release/**;分享版/**;artifacts/**</DefaultItemExcludes>
+    <EnableDefaultPageItems>false</EnableDefaultPageItems>
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+    <DefineConstants>$(DefineConstants);FORESTIME_BAML</DefineConstants>
+    <PathMap>$(MSBuildProjectDirectory)=/_/forestime</PathMap>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+    <GenerateAssemblyConfigurationAttribute>false</GenerateAssemblyConfigurationAttribute>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+    <Prefer32Bit>false</Prefer32Bit>
+    <ApplicationIcon>assets\icon.ico</ApplicationIcon>
+    <ApplicationManifest>src\app.manifest</ApplicationManifest>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <Deterministic>true</Deterministic>
+    <Optimize>true</Optimize>
+    <CodePage>65001</CodePage>
+    <UseSharedCompilation>false</UseSharedCompilation>
+    <NuGetAudit>false</NuGetAudit>
+    <SdkStage Condition="'$(SdkStage)'==''">$(BaseIntermediateOutputPath)forestime\$(Configuration)</SdkStage>
+    <CompilerResponseFile>$(SdkStage)\resources.rsp</CompilerResponseFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="src\*.cs" />
+    <Page Include="src\MainWindow.xaml;src\MiniWidget.xaml;src\JournalPages.xaml;src\MottoWindow.xaml;src\DigestWindow.xaml;src\RestWorkEditor.xaml" />
+    <Reference Include="System;System.Core;System.Drawing;System.Windows.Forms;System.Runtime.Serialization;System.IO.Compression;System.Xml;System.Xaml;WindowsBase;PresentationCore;PresentationFramework;System.Net.Http;System.Security;System.Web;System.Data;System.Configuration;System.Web.Extensions;System.Speech" />
+    <Reference Include="Microsoft.Web.WebView2.Core" HintPath="vendor\webview2\Microsoft.Web.WebView2.Core.dll" Private="false" />
+    <Reference Include="Microsoft.Web.WebView2.Wpf" HintPath="vendor\webview2\Microsoft.Web.WebView2.Wpf.dll" Private="false" />
+  </ItemGroup>
+  <Target Name="PrepareForestime" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <UsePrepared Condition="'$(PreparedLight)'=='true'">-PreparedLight</UsePrepared>
+    </PropertyGroup>
+    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\BuildInputs.ps1&quot; -EmitResources -BuildStage &quot;$(SdkStage)&quot; $(UsePrepared)" />
+    <ItemGroup>
+      <CustomAdditionalCompileInputs Include="$(SdkStage)\resources.rsp" />
+    </ItemGroup>
+  </Target>
+</Project>
